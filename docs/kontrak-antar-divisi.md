@@ -21,7 +21,7 @@ Setiap divisi bekerja di foldernya. Menyentuh folder divisi lain harus seizin pe
 - **Data Science ke Full-Stack**: dataset bersih beserta kamus datanya, dalam format yang disepakati di papan tugas (kode `H`). Dataset yang dibagikan tidak memuat identitas toko atau sales, hanya agregat.
 - **Full-Stack ke Data Science**: akses baca ke data agregat di database untuk kebutuhan analitik dan peramalan.
 
-Setiap serah terima yang ditunggu divisi lain dicatat sebagai tugas berkode `H` di `docs/papan-tugas.md`, lengkap dengan ukuran selesainya.
+Setiap serah terima yang ditunggu divisi lain dicatat sebagai tugas berkode `H` di papan tugas pada PRD §14, lengkap dengan ukuran selesainya.
 
 ## Aturan bekukan kontrak
 

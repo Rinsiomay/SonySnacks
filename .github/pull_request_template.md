@@ -1,5 +1,5 @@
 ## Kode tugas
-<!-- Contoh: FS-03. Ambil dari docs/papan-tugas.md. Tanpa kode tugas, PR tidak direview. -->
+<!-- Contoh: FS-03. Ambil dari papan tugas di PRD §14. Tanpa kode tugas, PR tidak direview. -->
 
 ## Yang dikerjain
 <!-- Satu PR satu tugas. Jelasin singkat: layar apa, endpoint apa, atau data apa. -->

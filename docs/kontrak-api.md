@@ -1,0 +1,229 @@
+# Kontrak API Sony Snack
+
+Base URL `/api/v1`. Kliennya katalog publik dan dashboard pengelola di browser HP atau desktop. Kontrak ini mengikuti UI Screen Spec Sony Snack dan ERD revisi. Keputusan teknis dan aturan bisnis yang masih menunggu Sony ada di [bagian terakhir](#11-keputusan-yang-masih-terbuka).
+
+## 1. Format umum
+
+| Data | Format |
+|---|---|
+| ID | UUID. SKU, kode mitra, dan nomor transaksi adalah identitas tampilan yang dibuat server dan tetap setelah koreksi. |
+| Tanggal usaha | `YYYY-MM-DD` di zona `Asia/Jakarta`. `from` dan `to` inklusif serta wajib berpasangan. Tanggal transaksi boleh mundur sampai hari ini. `created_at` dan `generated_at` memakai RFC 3339 dengan zona waktu. |
+| Rupiah | String bilangan bulat dasar 10 tanpa `Rp` atau pemisah, misalnya `"14000"`. Harga dan potongan ≥ 0. Laba bisa negatif. Server menghitung dengan aritmetika eksak dan memvalidasi batas penyimpanan. |
+| Jumlah | Integer. Kuantitas transaksi `> 0`, stok awal `>= 0`. Satuan `pak`, `toples`, atau `bal`. |
+| Normalisasi | Teks di-trim. Field opsional yang kosong disimpan `null`. Pada `PATCH`, field yang absen tetap memakai nilai lama. `null` hanya boleh dikirim untuk field yang bisa dikosongkan. |
+| Respons | Objek JSON tunggal untuk detail dan aksi, `201` untuk pembuatan dan `200` untuk baca/pratinjau/perubahan. `204` untuk logout. Field bertanda `?` opsional pada request. Field bertanda `\| null` dapat bernilai `null`. `period` berbentuk `{ from, to }`. |
+| Daftar | `{ data: [...], page, page_size, total }`. `page` mulai dari 1, `page_size` default 20, maksimal 100. Filter dan urutan diterapkan sebelum paginasi. Hasil kosong `200` dengan `data: []`. ID jadi pemecah seri pada urutan yang sama. |
+
+### Error dan pengiriman ulang
+
+Error memakai `application/problem+json` dengan `type`, `title`, `status`, `detail`, `code`, dan `errors[]` bila ada masalah pada field. Setiap entri bisa membawa `path` berbentuk JSON Pointer, `message`, dan nilai pendukung. Contoh stok berubah ketika disimpan. [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457.html)
+
+```json
+{
+  "type": "about:blank",
+  "title": "Conflict",
+  "status": 409,
+  "detail": "Stok Kerupuk tersisa 2 bal.",
+  "code": "STOCK_INSUFFICIENT",
+  "errors": [{ "path": "/items/1/quantity", "message": "Pilih maksimal 2 bal.", "available_quantity": 2 }]
+}
+```
+
+| HTTP | Kode yang dipakai oleh klien |
+|---|---|
+| `400` | `INVALID_REQUEST` untuk JSON/header yang salah format atau header wajib absen. |
+| `401` | `AUTH_REQUIRED` untuk sesi absen/kedaluwarsa dan `INVALID_CREDENTIALS` untuk username atau kata sandi salah. |
+| `403` | `FORBIDDEN` untuk pengguna tanpa akses atau pemeriksaan asal permintaan gagal. |
+| `404` | `NOT_FOUND`, termasuk produk yang sudah tidak tampil di katalog publik. |
+| `409` | `STOCK_INSUFFICIENT`, `PREVIEW_CHANGED`, `PREVIEW_EXPIRED`, `REVISION_CONFLICT`, `DUPLICATE_NAME`, atau `IDEMPOTENCY_IN_PROGRESS`. `PERIOD_CLOSED` tersedia jika aturan tutup buku diaktifkan. |
+| `422` | `VALIDATION_ERROR`, `DISCOUNT_EXCEEDS_BASE`, `DISCOUNT_NOT_ALLOWED` bila kebijakannya menolak, `PRICE_REQUIRED`, `NO_CHANGES`, atau `IDEMPOTENCY_KEY_REUSED`. Sertakan field/baris yang perlu diperbaiki. |
+| `429` | `RATE_LIMITED`, terutama pada percobaan login berulang. |
+
+Header `Idempotency-Key` wajib untuk `POST /products`, `POST /stock-in`, `POST /sales`, dan simpan koreksi. Pakai UUID baru untuk setiap aksi simpan baru. Bila koneksi putus, kirim ulang payload dan key yang sama. Server mengikat key ke admin, operasi dan target, serta hash payload. Simpan hasil sukses bersama perubahan data dalam satu transaksi database. Dalam 24 jam, ulangi respons sukses untuk key dan payload identik, termasuk ketika pratinjau awal sudah kedaluwarsa. Payload berbeda dengan key yang sama mendapat `422`. Permintaan identik yang masih diproses menunggu hasil atau mendapat `409 IDEMPOTENCY_IN_PROGRESS`. Setelah memperbaiki isian atau membuat pratinjau baru, gunakan key baru.
+
+## 2. Login dan katalog publik
+
+Area privat memakai sesi server melalui cookie `HttpOnly`, `Secure`, dan `SameSite=Lax` pada deployment satu origin. Sesi berlaku maksimal 24 jam sejak login. Server memeriksa `Origin` pada permintaan yang mengubah data, termasuk login dan logout. Logout membatalkan sesi server dan menghapus cookie. Endpoint privat mengembalikan `Cache-Control: no-store`. Identitas pencatat selalu berasal dari sesi. Dashboard web menjalankan akses sebagai `admin`.
+
+| Method dan route | Request | Respons |
+|---|---|---|
+| `POST /auth/login` | `username`, `password` | `200` dengan `id`, `username`, `name`, `role`=`admin` dan cookie sesi. |
+| `GET /auth/me` | Cookie sesi | `200` dengan identitas yang sama. |
+| `POST /auth/logout` | Tanpa body | `204`. Sesi yang sudah berakhir tetap bisa dibersihkan dari browser. |
+| `GET /public/business-profile` | Tanpa autentikasi | `name`, `address`, `maps_url`, `contact_name`, `whatsapp_number`. Sumbernya konfigurasi publik Sony Snack. |
+| `GET /public/products` | `page?`, `page_size?` | `PublicProduct[]` dalam respons daftar. Hanya produk aktif, urut nama. |
+| `GET /public/products/{id}` | UUID dari respons katalog | `PublicProduct` atau `404`. |
+
+`PublicProduct` berisi `id`, `name`, `description`, dan `photo_url`. Harga, stok, ketersediaan, transaksi, dan data mitra tetap privat. Frontend menyusun tautan WhatsApp dari nomor publik dan mengisi nama produk pada pesan awal di detail.
+
+## 3. Dashboard, produk dan stok
+
+| Method dan route | Request | Respons |
+|---|---|---|
+| `GET /dashboard/overview` | `from?`, `to?`. Default awal bulan berjalan hingga hari ini. | `period`, `active_product_count` saat ini, `net_sales`, `cost_of_goods`, `profit`, `recent_transactions` sebanyak maksimal 5, urut `created_at` terbaru. Aktivitas memakai `TransactionRow` pada bagian 7. |
+| `GET /products` | `q?` untuk nama, `category?`, paginasi | Daftar `Product` aktif urut nama. Tambahkan `options` dengan `categories` dari konfigurasi dan `units` untuk mengisi filter dan form, termasuk saat hasil kosong. |
+| `POST /products/photo-uploads` | `multipart/form-data`, field `file`, JPEG/PNG/WebP, maksimal 5 MiB. | `201` dengan `upload_id` dan `expires_at`. Unggahan sementara milik sesi pengguna, berlaku 24 jam, dan menjadi foto publik setelah dipakai dalam produk aktif. |
+| `POST /products` | `name`, `category`, `unit`, `opening_stock`, `purchase_price`, `normal_sale_price?`, `description?`, `photo_upload_id?` | `201` dengan `{ product, opening_transaction_id }`. `opening_transaction_id` bernilai `null` bila stok awal `0`. |
+| `GET /products/{id}` | UUID produk | `Product`. |
+| `PATCH /products/{id}` | Sebagian dari `name`, `category`, `description`, `purchase_price`, `normal_sale_price`, `photo_upload_id`. `photo_upload_id: null` menghapus foto. | `200` dengan `Product` terbaru. Modal dan harga normal yang diubah berlaku untuk transaksi berikutnya. |
+| `GET /products/{id}/stock-movements` | Paginasi | Daftar audit urut `sequence` terbaru. Tiap baris memuat `movement_id`, `sequence` sebagai string integer, `transaction_id`, `transaction_number`, `correction_id \| null`, `direction`, `quantity`, `stock_before`, `stock_after`, `created_at`. |
+
+`Product` berisi `id`, `sku`, `name`, `category`, `description`, `photo_url`, `unit`, `stock`, `purchase_price`, `normal_sale_price`, `active`, dan `updated_at`. Nama dan kategori wajib. SKU tetap. Satuan dan stok dibaca saja saat edit. `opening_stock > 0` menghasilkan barang masuk `source=opening_stock` pada tanggal pembuatan sesuai zona usaha. Produk, barang masuk awal, item, dan mutasi disimpan atomik. **Riwayat pada Detail Produk** memakai `GET /transactions?product_id=...` dan memakai `matched_quantity` untuk jumlah terbaru produk terpilih. Ledger per mutasi tersedia untuk audit.
+
+## 4. Mitra dan harga acuan
+
+| Method dan route | Request | Respons |
+|---|---|---|
+| `GET /partners` | `q?` untuk nama, `type?`=`toko`/`sales`, paginasi | Daftar `Partner` aktif, urut nama. |
+| `POST /partners` | `name`, `type`, `contact?`, `terms_note?` | `201` dengan `Partner`. |
+| `GET /partners/{id}` | UUID mitra | `Partner`. |
+| `PATCH /partners/{id}` | Sebagian dari `name`, `type`, `contact`, `terms_note` | `200` dengan `Partner`. |
+| `GET /partners/{id}/price-references` | `product_id?` untuk mencari acuan satu produk dari wizard, paginasi | Daftar urut nama produk. Tiap entri berisi `product_id`, `name`, `unit`, `sale_price`, dan `updated_at`. |
+| `PATCH /partners/{id}/price-references` | `{ items: [{ product_id, sale_price }] }` | `200` dengan `{ items: [...] }` berisi baris yang disimpan dalam bentuk yang sama dengan daftar acuan. |
+
+`Partner` berisi `id`, `code`, `name`, `type`, `contact`, `terms_note`, `active`, dan `updated_at`. Kode dibuat server. Produk dan mitra dengan nama yang sama setelah trim dan pencocokan tanpa beda kapital masing-masing mendapat `409 DUPLICATE_NAME`. Satu batch harga bisa menambah dan mengubah beberapa acuan. Produk yang sama hanya boleh muncul sekali per batch. Perubahan disimpan bersama dan acuan yang tidak dikirim tetap berlaku. Saat penjualan, acuan dipilih per produk. Harga normal menjadi nilai awal ketika acuan tidak ada. Jika keduanya kosong, pengelola mengisi harga manual.
+
+## 5. Barang masuk
+
+| Method dan route | Request | Respons |
+|---|---|---|
+| `POST /stock-in` | `product_id`, `quantity`, `transaction_date`, `note?` | `201` dengan `TransactionDetail` jenis `barang_masuk`. Memuat `source=pabrik` dan stok sebelum/sesudah yang benar-benar dibukukan. |
+
+Penerimaan manual mengikuti wizard satu produk. Pratinjau jumlah pada UI memakai stok terakhir yang dibaca. Saat simpan, server menggunakan stok aktual dan harga beli tetap. Sumber `opening_stock` hanya dibuat otomatis dari tambah produk. Histori penerimaan bisa dibuka lewat `GET /transactions?type=barang_masuk`.
+
+## 6. Catat penjualan
+
+| Method dan route | Request | Respons |
+|---|---|---|
+| `POST /sales/calculate-preview` | `SaleDraft` | `200` dengan `preview_token`, `expires_at`, `buyer`, `transaction_date`, `items[]`, `totals`, dan `warnings[]`. Pakai ulang untuk **Periksa & simpan** apabila isian berubah. |
+| `POST /sales` | Field `SaleDraft` ditambah `preview_token` | `201` dengan `TransactionDetail` jenis `penjualan`, termasuk UUID, nomor transaksi, jumlah akhir, dan mutasi aktual. |
+
+```json
+{
+  "transaction_date": "2026-06-30",
+  "buyer": { "type": "partner", "partner_id": "3fa85f64-5717-4562-b3fc-2c963f66afa6" },
+  "items": [
+    {
+      "product_id": "de305d54-75b4-431b-adb2-eb6b9e546014",
+      "quantity": 5,
+      "price_mode": "auto",
+      "discount": { "type": "rp", "value": "5000" }
+    },
+    {
+      "product_id": "2cf4f7e4-ff2e-4d6f-83bc-55a10144c1b1",
+      "quantity": 3,
+      "price_mode": "normal"
+    }
+  ],
+  "discount": { "type": "persen", "value": "10" }
+}
+```
+
+- `buyer` berbentuk `{ type: "partner", partner_id }` atau `{ type: "direct", name? }`. Jika nama pembeli langsung kosong, tampilkan **Pembeli langsung**. ID mitra harus aktif untuk penjualan baru. `note?` dapat dikirim jika klien menyediakan isian catatan.
+- `items` berisi satu atau lebih produk aktif. Tiap produk muncul satu kali. `price_mode` wajib. `auto` memakai acuan mitra lalu harga normal yang tersedia, `normal` memilih harga normal secara eksplisit, dan `manual` mewajibkan `sale_price` dari pengelola. `sale_price` hanya boleh dikirim untuk `manual`. Jika mode `auto` atau `normal` tidak menghasilkan harga, kembalikan `422 PRICE_REQUIRED` agar pengguna bisa memilih harga manual. Respons menyatakan `price_source` yang benar-benar dipakai sebagai `mitra`, `normal`, atau `manual`.
+- `discount` boleh absen atau `null`. `rp` memakai string rupiah bulat. `persen` memakai string desimal bertitik dengan hingga dua angka pecahan, misalnya `"2.50"`. Persentase maksimal 100. Pada satu item, potongan rupiah berlaku untuk seluruh baris. Potongan yang melebihi basis ditolak pada field terkait.
+- Hitung **jumlah × harga jual → diskon item → diskon transaksi dari subtotal sesudah diskon item**. Bulatkan potongan persen ke rupiah terdekat dengan setengah rupiah dibulatkan naik. Bagikan potongan transaksi proporsional ke subtotal item sesudah diskon item. Bulatkan tiap jatah ke bawah, lalu bagikan sisa rupiah mulai pecahan terbesar. Jika pecahan sama, `product_id` terurut menentukan giliran. Bila basis nol, semua alokasi nol. Total alokasi harus sama dengan potongan transaksi.
+- `totals` memuat `gross_sales`, `item_discount`, `after_item_discounts`, `transaction_discount`, `net_sales`, `cost_of_goods`, `profit`. `cost_of_goods` = jumlah × modal snapshot dan `profit` = `net_sales - cost_of_goods`. Bentuk `items` mengikuti item penjualan pada bagian 7. Pada pratinjau, `id` dan `original_stock_change` absen, `stock_change` masih proyeksi, dan `warnings[]` berisi `{ code, message }` jika ada `NEGATIVE_PROFIT` atau `ZERO_NET_SALES`.
+- Pratinjau berlaku 10 menit, terikat pada admin, draft ternormalisasi dan angka/proyeksi yang ditampilkan. Pratinjau tidak mengurangi atau memesan stok. Saat simpan, server mengunci produk dalam urutan ID yang tetap, memeriksa lagi stok dan harga, dan membandingkan hasil dengan pratinjau. Perubahan harga acuan memakai kunci produk yang sama agar harga stabil selama simpan. Stok tidak cukup menghasilkan `409 STOCK_INSUFFICIENT`. Perubahan lain yang memengaruhi angka atau proyeksi menghasilkan `409 PREVIEW_CHANGED`. Simpan transaksi, item, stok, mutasi, dan hasil idempotensi dalam satu transaksi database.
+
+## 7. Riwayat dan detail transaksi
+
+| Method dan route | Request | Respons |
+|---|---|---|
+| `GET /transactions` | `from?`, `to?`, `type?`, `product_id?`, `partner_name?`, paginasi | Daftar `TransactionRow` urut `transaction_date` terbaru, lalu `created_at` terbaru. Tanpa date filter, tampilkan semua tanggal secara bertahap. |
+| `GET /transactions/{id}` | UUID transaksi | `TransactionDetail` yang juga dipakai oleh respons simpan dan hasil koreksi. |
+
+- `TransactionRow` punya `id`, `number`, `type`, `transaction_date`, `created_at`, `item_count`, `product_summary` (daftar `{ product_id, name, sku, quantity, unit }`), `buyer`, `source`, `net_sales`, dan `matched_quantity`. `buyer` dan `net_sales` bernilai `null` pada barang masuk. `source` bernilai `pabrik`/`opening_stock` untuk barang masuk atau `null` untuk penjualan. `matched_quantity` adalah jumlah terkini untuk produk yang difilter, dan `null` jika tanpa filter produk.
+- Filter `product_id` mencari transaksi yang mengandung produk itu. Transaksi tetap muncul sekali dan link detail membuka semua item. `partner_name` mencari snapshot nama mitra, tanpa membedakan kapital. Pencarian nama pembeli langsung dapat ditambahkan setelah aturan UI disepakati.
+- `TransactionDetail` memuat `id`, `number`, `type`, `transaction_date`, `created_at`, `recorded_by`, `revision`, `buyer`, `source`, `channel`, `note`, `items[]`, `discount`, dan `totals`. `recorded_by` memuat `id` dan `name`. `buyer` penjualan memuat `type`, `partner_id` (nullable), dan `name` untuk ditampilkan. `discount` dan `totals` bernilai `null` untuk barang masuk.
+- Kolom bersama setiap item berupa `id`, `product_id`, `name`, `sku`, `unit`, `quantity`, `purchase_price`, dan `stock_change` berisi `{ before, after }`. Pada detail tersimpan, `stock_change` menunjukkan mutasi terakhir yang berkaitan dengan item itu. `original_stock_change` menunjukkan mutasi saat pertama disimpan. Keduanya menggambarkan stok saat pencatatan masing-masing. Gunakan Detail Produk untuk stok terkini.
+- Item penjualan juga memuat `sale_price`, `price_source`, `discount`, `gross_sales`, `item_discount`, `allocated_transaction_discount`, `net_sales`, `cost_of_goods`, dan `profit`. `discount` adalah input potongan item atau `null`. Pada item barang masuk field penjualan tersebut absen. Nama produk dan nama mitra memakai snapshot. Perubahan harga master tidak mengubah nominal historis.
+
+## 8. Koreksi jumlah transaksi
+
+| Method dan route | Request | Respons |
+|---|---|---|
+| `POST /transactions/{id}/corrections/dry-run` | `revision`, `items: [{ item_id, quantity }]` | `200` dengan `preview_token`, `expires_at`, `revision`, `changes[]`, `totals_before`, dan `totals_after`. `changes[]` memuat `item_id`, `product_id`, `quantity_before`, `quantity_after`, `stock_delta`, `stock_before`, `stock_after`. Pada penjualan tambahkan `items_before` dan `items_after` untuk menampilkan perubahan angka per item, termasuk perubahan alokasi diskon. Kedua `totals` bernilai `null` untuk barang masuk. |
+| `POST /transactions/{id}/corrections/commit` | Payload yang sama ditambah `preview_token` | `201` dengan `correction_id`, `changes[]` aktual, dan `transaction` berupa `TransactionDetail` yang sudah diperbarui. |
+
+- Pengelola mengoreksi jumlah item yang sudah ada. Harga beli, harga jual, sumber harga, pembeli, produk, tanggal, dan input diskon ikut transaksi asli. Kirim hanya perubahan yang diperlukan, dengan jumlah akhir positif. Penambahan/penghapusan baris dan pembatalan seluruh transaksi berada di luar layar koreksi jumlah. Bila hasilnya sama seperti sebelumnya, `422 NO_CHANGES`.
+- Nomor transaksi tetap sama. Untuk penjualan 5 → 4, stok bertambah 1. Untuk barang masuk 20 → 18, stok berkurang 2 bila masih mencukupi. Nilai `stock_delta` bertanda. Server menerapkan selisih pada stok aktual, menulis satu log sebelum/sesudah per aksi, menambah revisi, dan membuat satu mutasi selisih per item yang berubah. Mutasi awal tetap tersimpan.
+- Hitung ulang diskon persen, potongan aktual dan pembagian diskon transaksi dengan harga snapshot. Diskon nominal tetap digunakan jika masih valid. Jika nominal melebihi basis baru, tolak dengan `422 DISCOUNT_EXCEEDS_BASE` dan jelaskan potongan yang perlu ditinjau. Mengubah diskon melalui layar koreksi memerlukan keputusan terpisah dari Sony.
+- Pada commit, periksa revisi dan hasil pratinjau di bawah kunci transaksi dan produk. Revisi yang sudah berubah mendapat `409 REVISION_CONFLICT`. Stok aktual yang tidak cukup mendapat `409 STOCK_INSUFFICIENT`. Perubahan dampak lain mendapat `409 PREVIEW_CHANGED`. Kehilangan respons setelah sukses ditangani oleh idempotensi yang sama.
+
+## 9. Rekap, cetak, dan analitik
+
+| Method dan route | Request | Respons |
+|---|---|---|
+| `GET /reports/sales-summary` | `from`, `to` | `period`, `generated_at`, `transaction_count`, `net_sales`, `cost_of_goods`, `profit`, dan `products[]` berisi `product_id`, `name`, `quantity`, `unit`, `net_sales`. |
+| `GET /analytics/trends-forecast` | `from`, `to`, `group_by`=`day`/`week`/`month` | `period`, `as_of` (tanggal usaha hari ini), `group_by`, `revenue`, `data_mode`, `series[]`, `forecasts[]`. `series[]` memuat `from`, `to`, `revenue`, `source`. `forecasts[]` memuat `horizon`=`week`/`month`, `from`, `to`, `revenue`, `status`, `method`, `updated_at`, `reason`. |
+
+- Dashboard, Detail, Rekap, dan Cetak memakai penjualan sesudah diskon dan modal barang yang terjual. Rekap menghitung satu transaksi per pesanan dan membaca revisi yang berlaku. Kelompokkan rincian berdasarkan `product_id` dan satuan. Jumlah `products[].net_sales` harus seimbang dengan total rekap. Periode kosong memberi nol dan `products: []`. Laporan dapat dibuka dan dicetak kapan saja, termasuk untuk rentang kosong.
+- **Lihat transaksi** membuka filter `from`, `to` yang sama dengan `type=penjualan`. **Cetak rekap** memakai hasil rekap yang sudah dimuat, profil usaha, dan tata letak A4 di frontend. Cetak mempertahankan periode dan angka yang sedang ditinjau. Tutup buku adalah aturan penulisan transaksi terpisah dari waktu laporan diakses.
+- Analitik memakai pendapatan rupiah. Definisi setelah diskon = penjualan bersih sebelum dikurangi modal; histori dengan definisi kotor atau belum diketahui perlu dipetakan sebelum digabung. Tetapkan satu sumber per hari dan tanggal mulai operasional melalui konfigurasi. Sebelum cakupan operasional, gunakan satu sumber historis yang disetujui dan sepadan definisinya. Mulai tanggal cakupan operasional, gunakan transaksi operasional, termasuk hari nol yang cakupannya terverifikasi. Hari tanpa cakupan ditandai sebagai data absen. Koreksi tercermin melalui transaksi terbaru. Rekap dan riwayat transaksi tetap membaca data operasional.
+- `data_mode` bernilai `actual` atau `dummy`. Seri dummy hanya dipakai di lingkungan demo dan dipisahkan dari angka aktual. `source` periode di seri bisa `operational`, `historical`, `combined`, `dummy`, atau `missing`. `revenue` per periode bernilai `null` jika periode belum punya cakupan penuh. Pada kondisi itu, tampilkan jeda pada grafik dan nilai belum tersedia di tabel. Total pendapatan untuk rentang juga `null` jika ada cakupan yang belum lengkap. Agregasi mingguan mulai Senin. Kelompok pertama/terakhir dipotong sesuai rentang tanggal yang dipilih.
+- Proyeksi selalu untuk minggu kalender berikutnya dan bulan kalender berikutnya di zona usaha. Status `available` memuat nilai dan tanggal pembaruan. `insufficient_data` atau `not_configured` memuat `revenue: null` serta `reason`. Tren tetap tersedia saat proyeksi belum bisa dibuat.
+- `method` pada `forecasts[]` adalah label sumber estimasi yang ditampilkan ke pengelola, misalnya nama model terpilih atau `baseline_rata_rata_bergerak` bila nilai berasal dari baseline sesuai FR-15. Hasil perkiraan disimpan di tabel `revenue_forecasts` pada ERD dan diperbarui oleh proses tim data, bukan dihitung ulang saat dashboard meminta.
+
+## 10. Aturan skema dan contoh pengujian
+
+| Aturan skema | Penegakan |
+|---|---|
+| Master | Validasi SKU dan kode unik, serta nama produk atau mitra unik menurut bentuk ternormalisasi. Pertahankan referensi master dari transaksi historis. `harga_mitra` unik pada `(pihak_id, product_id)`. |
+| Jenis transaksi | Barang masuk wajib memiliki `asal_barang_masuk`, dan field pembeli serta diskon transaksi kosong/nol. Item barang masuk tanpa harga jual, sumber harga, dan diskon penjualan. Penjualan wajib punya harga jual dan sumber per item. Penjualan ke mitra punya snapshot nama mitra dan `nama_pembeli` kosong. Aturan yang melibatkan header dan item divalidasi dalam operasi database yang sama. |
+| Mutasi awal dan koreksi | Unique index parsial pada `stock_movements(transaksi_item_id) WHERE koreksi_log_id IS NULL` memastikan paling banyak satu mutasi awal. Proses simpan atomik membuat satu untuk setiap item baru. Unique index pada `(koreksi_log_id, transaksi_item_id)` untuk mutasi koreksi mencegah mutasi item ganda dalam satu koreksi. Gunakan FK komposit `(transaksi_id, transaksi_item_id)` dan `(transaksi_id, koreksi_log_id)` ke tabel asal, dengan target `UNIQUE (transaksi_id, id)`. Stok sebelum/sesudah tidak negatif dan selisihnya harus sesuai arah dan jumlah. Mutasi hanya ditambahkan. [Dokumentasi PostgreSQL](https://www.postgresql.org/docs/17/indexes-partial.html) |
+| Revisi dan stok | `transaksi.revisi` mulai 1. Tiap koreksi menaikkan tepat satu dan log unik pada `(transaksi_id, revisi_sesudah)`. Jumlah item unik per pasangan transaksi–produk. `products.stok` dan ledger diperbarui atomik. Stok ada satu satuan per produk. |
+| Periode dan histori | Periode tertutup memakai interval inklusif yang tidak boleh tumpang tindih. Histori impor unik pada `(tanggal, sumber)` dan menyimpan definisi pendapatan. `idempotency_requests` unik per `(user_id, operasi, request_key)`. |
+
+Gunakan contoh `TRX-025` yang konsisten di semua layar. Basreng `5 bal × Rp14.000` dan Kerupuk `3 bal × Rp10.000` memberi Rp100.000 kotor. Potongan item Basreng Rp5.000, lalu potongan transaksi 10% × Rp95.000 = Rp9.500. Alokasi potongan transaksi Rp6.500 untuk Basreng dan Rp3.000 untuk Kerupuk. Rincian rekap memberi Basreng Rp58.500, Kerupuk Rp27.000, total penjualan **Rp85.500**, modal **Rp76.000**, dan laba **Rp9.500**. Untuk contoh ini, samakan satuan dan acuan harga dengan data master yang dipakai wizard.
+
+| Skenario | Hasil yang diperiksa |
+|---|---|
+| Retry setelah koneksi putus | ID transaksi dan hasil sama; stok hanya berubah sekali. |
+| Dua pengelola menjual stok terakhir | Hanya transaksi yang masih cukup stok yang tersimpan. Transaksi yang gagal tidak meninggalkan item atau mutasi sebagian. |
+| Koreksi penjualan `5 → 4` | ID dan nomor sama, revisi naik, ada satu mutasi `masuk +1`, detail dan rekap memakai angka baru. |
+| Koreksi penerimaan `20 → 18` saat stok aktual 1 | Simpan ditolak; stok asli dan revisi tetap berlaku. |
+| Harga kosong saat simpan beberapa acuan | Respons menunjuk baris yang perlu diperbaiki; seluruh batch belum disimpan. |
+| Buka katalog tanpa login, lalu cetak rekap dari dashboard | Katalog tidak mengirim harga/stok. Rekap dan cetak menunjukkan periode dan angka yang sama. |
+
+## 11. Keputusan yang masih terbuka
+
+| Topik | Perlakuan pada versi ini |
+|---|---|
+| Diskon pembeli langsung, nilai nol, dan laba negatif | Diskon dua tingkat disetujui. Sebagai asumsi sementara, skema menerima diskon pada kedua tipe pembeli, sampai 100%, dengan peringatan untuk nilai jual nol atau laba negatif. Verifikasi tiga pilihan itu sebelum rilis. |
+| Koreksi dengan diskon yang sudah tidak valid | Draft menolak koreksi yang membuat potongan nominal melebihi basis baru. Konfirmasi apakah Sony ingin dapat mengubah diskon lewat proses yang sama. |
+| Tutup buku | `periode_tutup_buku` menyiapkan pencatatan periode. Tanggal penutupan, pihak yang menutup, dan perlakuan koreksi/backdate setelah ditutup masih menunggu Sony. Aturan blokir dan endpoint penutupan belum diaktifkan pada kontrak ini. Laporan selalu dapat dibuka dan dicetak. |
+| Analitik | Tentukan identitas dataset, definisi pendapatan yang bisa dipakai, tanggal mulai operasional dan ambang data cukup sebelum proyeksi aktif. Draft sudah menentukan bentuk respons ketika proyeksi belum tersedia. |
+| Fitur di luar desain saat ini | Arsip/hapus produk atau mitra, penghapusan harga acuan, dan pencatatan lewat bot WhatsApp belum punya aksi dashboard. Tautan kontak WhatsApp publik memakai profil usaha. |
+
+## 12. Webhook WhatsApp dan kontrak Express ke FastAPI
+
+Bagian ini mengatur jalur bot pemilik sesuai PRD FR-16 dan keputusan mentoring 27 November 2026. Kliennya bukan browser: pengirimnya adalah BSP WhatsApp (pengujian memakai Kapso) dan layanan AI internal (`apps/ai-service`, FastAPI). Endpoint di bagian ini tidak dapat diakses publik tanpa pemeriksaan yang tertulis di sini.
+
+### Gerbang masuk: webhook di Express
+
+| Method dan route | Pemeriksaan wajib | Hasil |
+|---|---|---|
+| `POST /webhooks/whatsapp` | Verifikasi tanda tangan webhook dari BSP, lalu cek nomor pengirim ada di whitelist nomor pemilik. | Nomor di luar whitelist: berhenti, tidak diteruskan, tidak ada perubahan data. Nomor berizin: isi pesan diteruskan ke ai-service lewat kontrak di bawah. |
+
+Express adalah satu satunya penerima pesan WhatsApp. Ai-service tidak pernah menerima pesan langsung dari WhatsApp atau BSP.
+
+### Express ke ai-service: terjemahkan pesan
+
+| Method dan route | Request | Respons |
+|---|---|---|
+| `POST /internal/interpret` | `message_id` (id pesan dari BSP, untuk mencegah pemrosesan ganda), `text` (isi pesan persis seperti dikirim pemilik), `business_date` | `intent`, `items[]`, `partner_name_raw \| null`, `missing_fields[]`, dan `answer_text \| null` (hanya untuk intent `tanya_profil`). |
+
+- `intent` adalah label singkat dari intent classifier: `catat_penjualan`, `cek_stok`, `tanya_profil`, atau `di_luar_konteks`.
+- `items[]` memuat `product_name_raw` (nama persis dari pesan), `product_id` (terisi bila nama cocok ke katalog resmi, `null` bila tidak dikenali), `matched` (boolean), `quantity`, dan `unit`. Nama yang tidak dikenali tidak pernah ditebak: `matched=false` dan Express meminta pemilik memperjelas sebelum lanjut.
+- Untuk `cek_stok`, ai-service membaca stok dari PostgreSQL (akses baca saja) dan mengembalikan `items[]` berisi `product_id` dan `stock` terkini. Express yang menyusun kalimat balasan ke pemilik.
+- Untuk `tanya_profil`, `answer_text` berasal dari RAG atas informasi statis (profil UMKM, SOP). RAG tidak dipakai untuk stok, harga, omzet, atau laba.
+- Untuk `di_luar_konteks`, `items[]` kosong dan Express membalas penolakan sopan.
+- Ai-service tidak menulis apa pun ke database pada jalur mana pun.
+
+### Konfirmasi dan penyimpanan
+
+1. Untuk intent `catat_penjualan` dengan data lengkap dan semua produk `matched`, Express menyusun draf penjualan dari hasil terjemahan (penerima, sumber harga, jumlah, stok) memakai aturan yang sama dengan pratinjau penjualan di bagian 6, lalu mengirim ringkasannya ke pemilik lewat WhatsApp sebagai permintaan konfirmasi.
+2. Penjualan hanya dibukukan setelah pemilik membalas menyetujui. Pembukuan memakai jalur simpan penjualan yang sama dengan dashboard, dengan `channel=whatsapp` dan kunci idempotensi yang diturunkan dari `message_id`, sehingga pengiriman ulang pesan yang sama oleh BSP tidak menggandakan transaksi.
+3. Setelah tersimpan, Express membalas nomor transaksi, sisa stok, dan laba. Bila pemilik tidak menyetujui atau data kurang, tidak ada perubahan data.
+

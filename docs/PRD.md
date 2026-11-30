@@ -1,0 +1,521 @@
+# PRD Sony Snack
+
+**Status** Draft terkoreksi konteks tim (hasil mentoring 27 November 2026 dan keputusan workflow tim)  
+**Versi** 0.3 · 1 Desember 2026  
+**Produk** Katalog publik, pengelolaan inventori, dan analitik Sony Snack. Web mengutamakan HP dan mendukung desktop. Bot WhatsApp operasional mengikuti cakupan capstone di §3 dan §7.
+
+[Alur pengguna](#5-alur-dan-navigasi) · [Kebutuhan inti](#6-kebutuhan-fungsional-p0) · [Analitik dan WhatsApp](#7-analitik-data-historis-dan-fitur-tambahan) · [Aturan bisnis](#8-aturan-bisnis-lintas-layar) · [Keputusan terbuka](#11-keputusan-terbuka) · [Jadwal dan hasil kerja](#12-jadwal-hasil-kerja-dan-validasi)
+
+## 1. Masalah pengguna
+
+Mas Sony dan ibunya mencatat penerimaan dari pabrik serta penjualan gudang dengan buku tulis dan menghitung laba dengan kalkulator. Harga beli per satuan tetap menjadi acuan modal, sedangkan harga jual dan diskon bisa berbeda tiap transaksi, sehingga pengelola perlu menelusuri lagi perubahan jumlah, stok, dan laba saat membuat rekap bulanan. Saat sales menanyakan produk lewat WhatsApp, pengelola juga perlu mengetahui stok yang tersedia untuk menjawab.
+
+Calon pembeli perlu melihat contoh produk serta menemukan alamat dan kontak Sony Snack. Harga dan ketentuan penjualan dibicarakan langsung karena bisa berbeda untuk tiap pembeli.
+
+## 2. Tujuan
+
+| ID | Hasil yang diinginkan | Tanda berhasil |
+|---|---|---|
+| G-01 | Calon pembeli menemukan produk, lokasi, dan kontak Sony Snack tanpa akun. | Pengunjung di HP bisa membuka detail produk, Google Maps, dan WhatsApp dari tugas uji. Data privat tetap terlindungi. |
+| G-02 | Pengelola mencatat satu penjualan gudang berisi beberapa produk, baik ke mitra maupun tanpa mitra. | Pengelola menyelesaikan kedua alur dari HP dan bisa menemukan transaksi tersimpan dari layar sukses atau riwayat. |
+| G-03 | Stok tetap sesuai pencatatan saat transaksi diulang atau jumlah dikoreksi. | Uji perubahan stok menghasilkan tepat satu mutasi awal per item dan menerapkan selisih hanya saat koreksi berhasil. |
+| G-04 | Pengelola mengetahui penjualan setelah potongan, modal barang terjual, dan laba untuk periode pilihannya. | Transaksi, dashboard untuk periode yang sama, rekap, dan cetak memakai definisi uang yang sama. Jumlah penjualan per produk tepat sama dengan total rekap. |
+| G-05 | Pengelola memakai tren dan perkiraan pendapatan untuk membantu merencanakan pembelian ke pabrik. | Grafik dan tabel konsisten dengan sumbernya. Tim menguji proyeksi mingguan dan bulanan terhadap rata-rata bergerak. Dashboard menunjukkan status jika estimasi belum tersedia. |
+
+## 3. Cakupan produk
+
+**P0 · Wajib untuk MVP.** Katalog publik, dashboard privat, produk dan stok, mitra dan harga acuan, barang masuk, penjualan, riwayat transaksi dan mutasi stok, koreksi jumlah, serta rekap dan cetak. Project Plan juga mewajibkan digitalisasi data penjualan harian, dashboard tren, dan model perkiraan pendapatan mingguan serta bulanan. Tim dapat mengerjakan data dan model paralel dengan dashboard. Status kesiapan data menentukan angka yang dapat ditampilkan.
+
+**Bot WhatsApp.** Bot adalah hasil kerja resmi capstone (prototipe bot WhatsApp di daftar hasil kerja Project Plan), bukan tambahan. Arah integrasinya sudah diputuskan pada sesi mentoring 27 November 2026: Sony Snack tidak memiliki NIB sehingga verifikasi bisnis Meta terkendala; jalur pengujian memakai BSP Kapso (instant setup, nomor digital untuk pengujian), dengan bot Telegram sebagai cadangan resmi bila WhatsApp terkendala. Mode coexisting Kapso dan gateway tidak resmi (WAHA, OpenWA) tidak dipakai. Arsitektur dan pagar bot mengikuti §7 FR-16: Express adalah gerbang (validasi webhook dan whitelist nomor pemilik), layanan AI FastAPI terpisah dan hanya membaca database, dan tidak ada penyimpanan sebelum pemilik mengonfirmasi hasil terjemahan. Pencatatan melalui web tetap tersedia saat WhatsApp terkendala.
+
+**P1 · Tambahan.** Peringatan stok minimum per produk. Fitur ini memiliki kriteria penerimaan di §7.
+
+**Kebijakan tutup buku.** Project Plan mencatat kebiasaan tutup buku bulanan tanggal 5. Sony masih mengonfirmasi jadwal, pelaksana, dan aturan perubahan transaksi. Kontrak saat ini belum mengaktifkan aksi penutupan periode. Rekap dan cetak tetap bisa dibuka kapan saja.
+
+### Di luar cakupan rilis inti
+
+| Area | Batas cakupan |
+|---|---|
+| Toko online dan aplikasi untuk pembeli | Katalog berfungsi sebagai promosi dan mengarahkan komunikasi ke kontak Sony Snack. Keranjang, checkout, pembayaran, portal mitra, dan penerbitan nota otomatis berada di luar alur ini. Cetak rekap internal tetap tersedia. |
+| Operasional eceran dan konversi satuan | Gudang memakai satu satuan per produk. Penjualan eceran dengan stok terpisah, konversi antarunit, dan pemindahan antarstok memerlukan alur sendiri. |
+| Penagihan dan akuntansi lengkap | Ketentuan mitra disimpan sebagai catatan. Piutang, pelunasan, biaya operasional, dan laporan keuangan lengkap memerlukan pencatatan tambahan. |
+| Pembatalan transaksi dan pengelolaan arsip | Koreksi bekerja pada jumlah item yang sudah tercatat. Refund, pembatalan total, arsip atau hapus master, dan penghapusan harga acuan memerlukan aturan tersendiri. |
+| Integrasi dengan sistem eksternal | Sistem pabrik, marketplace, aplikasi kasir, dan integrasi layanan peta berada di luar cakupan. Alamat publik disertai tautan langsung ke Google Maps yang disetujui Sony. |
+
+## 4. Pengguna dan kebutuhan mereka
+
+| Pengguna | Peran dalam produk |
+|---|---|
+| Pengunjung publik | Melihat katalog tanpa akun. Calon mitra dan pembeli dapat menggunakan alamat, Maps, dan WhatsApp publik. |
+| Pengelola Sony Snack | Mas Sony dan ibunya menggunakan dashboard dengan akses `admin` untuk mengelola produk dan mitra, mencatat dan mengoreksi transaksi, serta membuka laporan. Bot, bila terintegrasi, dipakai oleh pengelola yang diberi akses. |
+| Mitra toko atau sales | Pihak yang dipilih saat penjualan. Pengelola menyimpan profil dan harga acuannya. |
+| Pembeli langsung | Pihak dalam penjualan gudang tanpa mitra terdaftar. Pengelola dapat mencatat nama bila tersedia. |
+
+### Pengunjung publik
+
+- Sebagai calon pembeli, saya ingin melihat foto dan deskripsi camilan agar tahu apa yang bisa saya tanyakan ke Sony Snack.
+- Sebagai calon mitra, saya ingin langsung membuka lokasi atau menghubungi Sony Snack agar bisa menanyakan harga dan ketentuan pemesanan.
+
+### Pengelola Sony Snack
+
+- Sebagai pengelola, saya ingin mencatat beberapa produk dalam satu penjualan agar pesanan dan riwayatnya bisa saya lihat sebagai satu transaksi.
+- Sebagai pengelola, saya ingin harga acuan toko atau sales terisi otomatis dan masih bisa saya ubah untuk satu penjualan agar mudah mengikuti harga yang disepakati.
+- Sebagai pengelola, saya ingin mencatat pembeli tanpa mitra dan memakai harga normal bila ada agar stok keluar tetap tercatat tanpa membuat profil mitra.
+- Sebagai pengelola, saya ingin memberi potongan pada produk tertentu dan pada total penjualan agar harga akhir dan laba mengikuti transaksi sebenarnya.
+- Sebagai pengelola, saya ingin mencatat stok baru dan memperbaiki jumlah yang salah agar stok sesuai perubahan aktual dan riwayatnya bisa ditelusuri.
+- Sebagai pengelola, saya ingin mendapat penjelasan saat input, harga, atau stok bermasalah agar saya bisa memperbaikinya tanpa mengulang seluruh pengisian.
+- Sebagai pengelola, saya ingin mencari satu transaksi dan mencetak rekap untuk periode yang saya pilih agar bisa memeriksa angka kapan saja.
+- Sebagai pengelola, saya ingin menelusuri perubahan stok per produk agar bisa mengecek saldo sebelum dan sesudah pencatatan atau koreksi.
+- Sebagai pengelola, saya ingin melihat tren dan perkiraan pendapatan agar bisa mempertimbangkan kapan perlu membeli stok dari pabrik.
+- Sebagai pengelola, saya ingin bisa mengecek stok atau mencatat penjualan lewat WhatsApp agar dapat melakukannya dari kanal yang biasa saya pakai saat bekerja.
+
+## 5. Alur dan navigasi
+
+| Alur | Langkah dan hasil |
+|---|---|
+| Katalog publik | Landing → pilih produk → detail → tanya produk via WhatsApp. Lokasi & Kontak di landing → Google Maps atau WhatsApp. |
+| Tambah produk | Informasi produk → Stok dan modal → Periksa & simpan → Lihat produk. |
+| Barang masuk | Pilih produk → Jumlah & tanggal → Periksa & simpan → Lihat produk. Dari Detail Produk, pemilih sudah terisi dan wizard langsung ke langkah jumlah. |
+| Kelola harga acuan | Daftar Mitra → Detail Mitra → tambah atau kelola harga acuan → periksa dan simpan beberapa baris sekaligus. |
+| Catat penjualan | Mitra atau pembeli langsung & tanggal → pilih produk, jumlah, harga, dan diskon item → periksa dampak dan isi diskon transaksi → simpan → Lihat transaksi. Dari Detail Produk, produk terkait sudah terpilih. |
+| Catat penjualan lewat bot | Pengelola berizin mengirim pesan → Express memvalidasi webhook dan memeriksa nomor pengirim ada di whitelist pemilik → ai-service mengenali maksud dan menerjemahkan pesan → bot mengirim kembali hasil terjemahan untuk dikonfirmasi pemilik → pemilik menyetujui → Express membukukan penjualan → bot mengirim nomor transaksi, sisa stok, dan laba → transaksi terlihat di dashboard. Tanpa konfirmasi pemilik, tidak ada data yang tersimpan. |
+| Koreksi jumlah | Detail Transaksi → Ubah data → Periksa dampak → Selesai → kembali ke transaksi dengan nomor yang sama. |
+| Rekap | Pilih tanggal awal/akhir → lihat ringkasan dan rincian → Lihat transaksi untuk rentang yang sama atau Cetak rekap → pratinjau A4. |
+
+Di HP, halaman privat utama dan detail memakai navigasi bawah **Dashboard**, **Stok**, **Riwayat**, dan **Menu**. Dari Menu, pengelola membuka **Mitra**, **Rekap Penjualan**, dan **Analitik**. Form dan wizard memiliki aksi kembali dan tombol langkah yang sesuai. Pratinjau cetak memakai toolbar sendiri. Di desktop, sidebar menampilkan keenam bagian utama. Rujuk UI Screen Spec §1–2 dan Shared Components untuk tampilan, urutan kontrol, dan keadaan layar.
+
+## 6. Kebutuhan fungsional P0
+
+### FR-01 · Katalog, lokasi, dan kontak publik
+
+Landing dan detail produk bisa dibuka tanpa akun. Landing memuat foto, nama, dan deskripsi singkat produk aktif, alamat usaha, tautan Google Maps, nama kontak, serta WhatsApp publik. Detail mengisi nama produk pada pesan WhatsApp awal. Sesuai konfirmasi setelah Project Plan terbit, harga jual, harga beli, dan ketersediaan stok tetap privat. Calon pembeli membicarakan harga dan ketentuan langsung dengan Sony karena penawaran dapat berbeda menurut pembeli dan transaksi.
+
+**Kriteria penerimaan**
+
+- [ ] Dari HP dan desktop, pengunjung dapat membuka katalog, memilih satu produk, dan kembali ke katalog.
+- [ ] Tautan Maps membuka lokasi Sony Snack. CTA WhatsApp membuka nomor usaha yang disetujui Sony. Pesan dari detail membawa nama produk yang benar.
+- [ ] Respons publik produk hanya berisi `id`, `name`, `description`, dan `photo_url`. Harga, modal, stok, status ketersediaan, dan data mitra/transaksi tidak dikirim ke browser publik. Produk aktif dengan stok nol masih dapat dipromosikan.
+- [ ] Untuk produk nonaktif atau ID yang tidak ditemukan, respons `404` ditangani dengan pesan yang memberi jalan kembali ke katalog.
+
+**Rujukan** UI `PUB-01–02`. API §2. Project Plan §D dan §F untuk alur dan skenario publik, dengan aturan visibilitas terbaru di atas. Detail tampilan untuk `404` memakai pola keadaan bersama dan masih perlu disiapkan oleh frontend.
+
+### FR-02 · Akses pengelola dan dashboard
+
+Pengelola masuk dengan username dan kata sandi. Dashboard membuka akses cepat ke Catat Penjualan, Barang Masuk, dan Tambah Produk. Ringkasan menampilkan periode, jumlah produk aktif saat ini, omzet, dan laba. Aktivitas terbaru menunjukkan maksimal lima transaksi menurut waktu pencatatan, dengan informasi yang sesuai untuk penjualan dan barang masuk.
+
+**Kriteria penerimaan**
+
+- [ ] Kredensial yang benar membuka Dashboard. Kredensial salah menampilkan pesan di login. Kontrol tampil/sembunyikan kata sandi bekerja dan status menunggu terlihat saat permintaan berjalan.
+- [ ] Sesi yang tidak berlaku mengarahkan pengguna ke login dan akses API privat ditolak. Logout mengakhiri sesi server.
+- [ ] Ringkasan awal memakai awal bulan berjalan sampai hari ini dalam zona usaha. Masa tanpa penjualan menunjukkan omzet dan laba `Rp0`. Jumlah produk aktif tetap mengikuti data produk.
+- [ ] Aktivitas penjualan menunjukkan nomor, penerima, waktu, dan nilai penjualan setelah diskon. Barang masuk menunjukkan identitas produk dan jumlah bersatuan. Tautan riwayat dan analitik membuka tujuan yang sesuai.
+
+**Rujukan** UI `ADM-01–02`. API §2–3. ERD `users`, `auth_sessions`, `transaksi`.
+
+### FR-03 · Daftar dan detail produk gudang
+
+Pengelola dapat mencari produk berdasarkan nama dan kategori, melihat stok bersatuan dan modal per satuan, lalu membuka Detail Produk. Detail juga menampilkan harga jual normal bila ada dan riwayat transaksi produk.
+
+**Kriteria penerimaan**
+
+- [ ] Filter kategori dan pencarian nama dapat dipakai bersamaan. Saat hasil filter kosong, pengelola dapat membersihkan pencarian. Stok `0` tampil sebagai angka valid dengan satuan.
+- [ ] Detail memuat foto bila ada, nama, SKU, kategori, deskripsi, stok saat ini, satuan, harga beli, dan harga jual normal bila terisi. Aksi edit, barang masuk, dan penjualan membawa konteks produk yang benar.
+- [ ] Riwayat di Detail Produk hanya berisi transaksi yang memuat produk tersebut. Setiap transaksi muncul sekali dengan jumlah terbaru untuk produk itu. Tautan detail membuka transaksi lengkap, termasuk item lain.
+- [ ] Produk tanpa transaksi memiliki keadaan riwayat kosong. Pengelola juga dapat membuka **Riwayat mutasi stok** per produk untuk melihat kejadian awal dan selisih koreksi. Sediakan jalur dari Detail Produk di HP dan desktop. Letak kontrol mengikuti Q-06.
+- [ ] Riwayat mutasi menampilkan arah, jumlah, saldo sebelum dan sesudah, waktu pencatatan, serta nomor transaksi dengan tautan ke detail. Mutasi koreksi diberi penanda. Setelah penjualan `5 → 4` dikoreksi, riwayat menunjukkan mutasi awal `keluar 5` dan mutasi koreksi `masuk 1`, sedangkan daftar transaksi produk menampilkan kuantitas penjualan terkini `4`.
+
+**Rujukan** Project Plan §D alur admin. UI `INV-01`, `INV-03`, `D-05`. API §3 dan §7, termasuk `GET /products/{id}/stock-movements`. ERD `products`, `transaksi_item`, `stock_movements`. Canvas sekarang menggambar daftar transaksi. Tampilan mutasi per kejadian perlu dirancang menggunakan data audit yang sudah ada di kontrak.
+
+### FR-04 · Tambah dan edit produk
+
+Wizard Tambah Produk menyimpan nama, kategori, satuan, stok awal, dan harga beli per satuan. Deskripsi, foto, serta harga jual normal bersifat opsional. Pengelola memeriksa nilai yang akan disimpan sebelum menuntaskan wizard. Pada Edit Produk, satuan dan stok ditampilkan sebagai informasi baca saja.
+
+**Kriteria penerimaan**
+
+- [ ] Nama dan kategori wajib. Satuan yang tersedia `pak`, `toples`, dan `bal`. Stok awal berupa bilangan bulat minimal nol. Nilai `2,5` untuk jumlah dan harga negatif ditolak pada field terkait.
+- [ ] SKU dibuat sistem. Nama produk duplikat setelah trim dan pencocokan tanpa beda kapital ditolak. Produk yang tersimpan dapat langsung dibuka dari konfirmasi.
+- [ ] Stok awal `0` menghasilkan produk tanpa transaksi stok awal. Stok awal positif menghasilkan produk, transaksi barang masuk awal, item, dan mutasi sekaligus. Bila simpan gagal, seluruh perubahan batal.
+- [ ] Pengelola dapat menambah, mengganti, atau mengosongkan foto sesuai kontrak. Unggahan menerima JPEG, PNG, atau WebP hingga 5 MiB.
+- [ ] Perubahan harga beli atau harga normal berlaku untuk transaksi berikutnya. Harga, modal, dan satuan yang sudah tercatat pada transaksi sebelumnya tetap mengikuti snapshot.
+
+**Rujukan** UI `INV-02`, `INV-04`. API §1 dan §3. ERD `products`, `transaksi`, `transaksi_item`, `stock_movements`.
+
+### FR-05 · Barang masuk
+
+Pengelola mencatat satu produk per penerimaan manual dari pabrik. Wizard meminta produk, jumlah diterima, tanggal, dan catatan opsional. Stok sebelum dan sesudah terlihat saat diperiksa, lalu diperbarui sesuai hasil pembukuan.
+
+**Kriteria penerimaan**
+
+- [ ] Dari Detail Produk, wizard mulai dari Jumlah & tanggal dengan produk terpilih. Pengelola dapat kembali ke langkah pemilih jika ingin menggantinya.
+- [ ] Jumlah wajib berupa bilangan bulat positif dalam satuan produk. Input desimal atau nol ditolak. Tanggal masa depan ditolak. Tanggal transaksi dan waktu pencatatan tersimpan terpisah.
+- [ ] Jika stok saat simpan `36 pak` dan penerimaan `20 pak`, hasil simpan menunjukkan `56 pak`, nomor barang masuk, dan catatan mutasi `+20`. Jika stok berubah selama pengisian, layar sukses memakai nilai aktual yang dibukukan server.
+- [ ] Barang masuk manual berlabel asal pabrik. Barang masuk otomatis dari Tambah Produk berlabel stok awal. Keduanya muncul di riwayat tanpa nilai penjualan.
+
+**Rujukan** UI `INV-05`, `TRX-02–03`. API §3, §5, dan §7. ERD `transaksi`, `transaksi_item`, `stock_movements`.
+
+### FR-06 · Profil mitra
+
+Pengelola dapat mencari nama, menyaring jenis **Toko** atau **Sales**, serta menambah, membuka, dan mengedit profil. Nama dan jenis wajib. Kontak telepon/email dan catatan ketentuan bersifat opsional.
+
+**Kriteria penerimaan**
+
+- [ ] Sistem membuat kode mitra. Nama yang sama setelah trim dan pencocokan tanpa beda kapital ditolak. Mitra tersimpan bisa dipilih saat mencatat penjualan selama aktif.
+- [ ] Daftar menampilkan nama, kode, jenis, dan kontak. Tampilkan **Belum ada kontak** bila kosong. Daftar yang belum berisi mitra menawarkan aksi Tambah Mitra.
+- [ ] Edit mitra mengubah data master. Nama mitra pada penjualan lama tetap memakai nama yang tercatat pada penjualan tersebut.
+
+**Rujukan** UI `MTR-01–03`. API §4 dan §7. ERD `pihak`, `transaksi`.
+
+### FR-07 · Harga acuan beberapa produk untuk satu mitra
+
+Editor harga acuan menyimpan beberapa produk untuk satu mitra dalam satu aksi. Setiap pasangan mitra dan produk memiliki satu harga jual per satuan. Editor menampilkan satuan otomatis dan memperbolehkan pengelola mengubah harga baris lama serta menambah baris produk lain.
+
+**Kriteria penerimaan**
+
+- [ ] Pada HP dan desktop, pengelola bisa mengubah harga produk lama dan menambah harga produk lain dalam batch yang sama. Produk baris tersimpan tetap, dan produk yang sudah ada tidak bisa dipilih ulang di baris baru.
+- [ ] Jika ada baris duplikat, harga kosong, atau nilai tidak valid, tampilkan kesalahan pada baris tersebut dan jangan simpan perubahan pada baris mana pun.
+- [ ] Harga yang tidak dikirim dalam batch, harga milik mitra lain, dan transaksi lama tetap mengikuti data masing-masing.
+- [ ] Form HP bisa digulir saat keyboard terbuka. Pengelola tetap bisa melihat dan mengedit baris yang ditandai bermasalah.
+
+**Rujukan** UI `MTR-02`, `MTR-04`. API §4. ERD `harga_mitra`, `pihak`, `products`.
+
+### FR-08 · Pembeli, item, dan harga pada Catat Penjualan
+
+Setiap stok keluar dalam alur gudang dicatat sebagai penjualan. Pengelola memilih **Mitra terdaftar** atau **Tanpa mitra**, mengisi tanggal, dan menambahkan satu atau lebih produk aktif. Setiap produk hanya muncul sekali dalam satu transaksi dan memiliki jumlah bilangan bulat positif.
+
+| Kondisi | Harga yang ditawarkan |
+|---|---|
+| Mitra punya acuan untuk produk | Pakai harga mitra sebagai nilai awal. Opsi harga normal tersedia jika produk memiliki harga normal. Pengelola juga dapat mengisi harga manual. |
+| Mitra belum punya acuan untuk produk | Pakai harga normal jika tersedia. Jika kosong, minta harga manual. |
+| Tanpa mitra | Pakai harga normal jika tersedia, atau isi harga manual. Nama pembeli boleh kosong. |
+
+**Kriteria penerimaan**
+
+- [ ] Cabang mitra mewajibkan toko atau sales aktif. Cabang tanpa mitra menerima nama opsional dan tidak membuat data master baru. Nama kosong tampil sebagai **Pembeli langsung** di tampilan transaksi.
+- [ ] Satu transaksi dapat memiliki item dengan sumber harga berbeda. Tampilkan sumber harga yang benar-benar dipakai. Bila harga tidak bisa ditentukan, tandai item yang perlu diisi sebelum lanjut.
+- [ ] Edit harga pada satu penjualan hanya mengubah harga transaksi tersebut. Jumlah, satuan, modal, harga jual, dan sumber harga tercatat per item.
+- [ ] Pratinjau menampilkan penerima, tanggal, produk, jumlah, stok sebelum dan sesudah, serta ringkasan angka. Kembali atau Ubah mempertahankan isian. Konfirmasi menyajikan nomor penjualan, total akhir, hasil stok aktual, dan tautan Lihat transaksi.
+
+**Rujukan** UI `TRX-01`, `D-04`, `D-06`. API §6–7. ERD `harga_mitra`, `transaksi`, `transaksi_item`.
+
+### FR-09 · Diskon item, diskon transaksi, dan laba
+
+Sony dapat memakai diskon item dan diskon transaksi secara bersamaan. Pada item, pengelola dapat memasukkan nominal Rp atau persen. Nominal Rp memotong satu baris untuk seluruh jumlah item. Pada langkah pemeriksaan transaksi, pengelola dapat memasukkan diskon tambahan Rp atau persen dari subtotal setelah diskon item.
+
+**Kriteria penerimaan**
+
+- [ ] Ringkasan menampilkan subtotal awal, potongan item, subtotal setelah potongan item, potongan transaksi, total akhir, modal, dan laba. Rincian potongan tetap tersedia dalam data transaksi agar angka dapat ditelusuri dari Detail dan Rekap.
+- [ ] Laba tiap produk pada Detail Transaksi sama dengan penjualan produk setelah alokasi diskon dikurangi modal barang terjualnya. Jumlah laba seluruh item harus sama dengan laba transaksi. Sebagai kasus uji dari Project Plan, penjualan `20 bal` dengan margin `Rp15.000` per bal dan tanpa diskon menghasilkan laba `Rp300.000`. Uji juga produk atau mitra dengan harga jual berbeda.
+- [ ] Diskon yang melebihi dasar potongan ditolak pada editor yang bersangkutan. Nilai hasil terkait belum tersedia sampai input kembali valid. `110%` pada diskon transaksi ditolak.
+- [ ] Potongan tingkat transaksi dibagikan ke item secara proporsional setelah diskon item. Jumlah bagian yang dibagikan tepat sama dengan potongan transaksi dan total per produk tepat sama dengan total penjualan.
+- [ ] Pratinjau, hasil simpan, detail, dan rekap memakai perhitungan server yang sama. Fixture `TRX-025` pada §8 menjadi contoh uji integrasi.
+
+**Rujukan** UI `TRX-01`, `TRX-03`, `D-01–02`. API §6–7, §10–11. ERD `transaksi`, `transaksi_item`. Aturan diskon untuk pembeli langsung, transaksi nol, dan jual rugi masih mengikuti keputusan terbuka Q-02.
+
+### FR-10 · Penyimpanan transaksi dan pemulihan saat gagal
+
+Penjualan baru dan koreksi dibukukan setelah server memeriksa kembali angka yang disetujui, stok aktual, dan versi transaksi yang relevan. Proses simpan menulis transaksi, item, dan mutasi stok sebagai satu kesatuan. Pratinjau penjualan dan koreksi berlaku 10 menit sesuai kontrak serta tidak mencadangkan stok.
+
+**Kriteria penerimaan**
+
+- [ ] Jika pengelola meminta 3 bal saat stok hanya 2 bal, tampilkan produk yang bermasalah beserta batas 2 bal. Isian lain tetap tersedia dan tidak ada stok atau transaksi yang berubah sebagian.
+- [ ] Bila harga, proyeksi stok, atau dampak koreksi berubah sejak ditinjau, tampilkan pratinjau terbaru dan minta pengelola meninjaunya lagi sebelum simpan. Jika pratinjau kedaluwarsa sebelum transaksi tersimpan, buat pratinjau baru dari isian yang masih ada.
+- [ ] Bila dua sesi mencoba menjual stok terakhir, hanya penjualan yang masih memenuhi stok yang dapat dibukukan. Stok tidak boleh negatif.
+- [ ] Pengiriman ulang data dan kunci permintaan yang sama setelah respons hilang mengembalikan hasil simpan yang sama dalam 24 jam, termasuk jika pratinjau awal sudah kedaluwarsa. Uji tambah produk, barang masuk, penjualan, dan koreksi. Stok hanya berubah sekali. Gunakan kunci baru ketika pengelola mengubah isian atau menyetujui pratinjau baru.
+
+**Rujukan** UI `TRX-01`, `TRX-04`, `D-09`. API §1, §5–6, dan §8–10. ERD `idempotency_requests`, `stock_movements`.
+
+### FR-11 · Riwayat dan detail transaksi
+
+Riwayat menampilkan penjualan dan barang masuk dari pencatatan operasional. Pengelola bisa menyaring rentang tanggal, jenis transaksi, produk, dan nama mitra. Detail menampilkan satu transaksi lengkap serta menyediakan aksi koreksi jumlah.
+
+**Kriteria penerimaan**
+
+- [ ] Satu penjualan dengan dua produk tampil sebagai satu entri. Filter salah satu produk tetap membuka seluruh transaksi. Rentang tanggal mencakup tanggal awal dan akhir. Hasil kosong menampilkan aksi Reset filter.
+- [ ] Pencarian nama mitra memakai nama pada saat transaksi dicatat. Penjualan pembeli langsung tampil dengan nama yang dicatat atau **Pembeli langsung**. Kontrak sekarang menyediakan filter nama mitra saja.
+- [ ] Detail penjualan memuat penerima, tanggal, nomor, catatan jika tersedia, jumlah, satuan, harga yang dipakai, modal, dan laba. Untuk transaksi berdiskon, rincian dan total cocok dengan hasil simpan. Posisi dan bentuk rincian diskon perlu ditambahkan pada desain detail.
+- [ ] Detail barang masuk memuat produk, asal, jumlah, dan konteks stok sebelum/sesudah saat pembukuan. Detail Produk menyediakan angka stok terkini. Penjualan dan barang masuk yang dikoreksi menampilkan jumlah dan nilai terbaru dengan nomor yang sama.
+
+**Rujukan** UI `TRX-02–04`, `D-02`, `D-06`. API §7–8. ERD `transaksi`, `transaksi_item`, `stock_movements`.
+
+### FR-12 · Koreksi jumlah penjualan dan barang masuk
+
+Pengelola dapat mengoreksi jumlah item yang sudah ada. Sebelum menyimpan, ia melihat jumlah sebelumnya dan jumlah baru, selisih stok, serta perubahan penjualan, modal, dan laba bila relevan. Koreksi mempertahankan tanggal, produk, pembeli, dan harga yang tercatat. Nomor transaksi dan ID tetap sama.
+
+**Kriteria penerimaan**
+
+- [ ] Koreksi penjualan `5 → 4` menambah `1` pada stok aktual. Koreksi penerimaan `20 → 18` mengurangi stok aktual sebesar `2`. Jika stok aktual hanya `1`, koreksi penerimaan tersebut ditolak dan revisi tetap berlaku.
+- [ ] Satu simpan koreksi menaikkan satu revisi dan membuat satu log sebelum/sesudah untuk perubahan itu, dengan pencatat dan waktu. Setiap item yang berubah mendapat satu mutasi selisih. Mutasi asli tetap dapat ditelusuri.
+- [ ] Jumlah akhir harus positif. Input tanpa perubahan ditolak. Jika transaksi sudah dikoreksi dari sesi lain, pengelola perlu melihat revisi terbaru sebelum mengirim ulang koreksi.
+- [ ] Diskon persen dan pembagian potongan transaksi dihitung ulang dengan harga snapshot. Potongan Rp tetap dipakai jika masih muat dalam dasar potongan baru. Jika melebihi dasar, draft kontrak mengembalikan pesan pada potongan terkait dan tidak menyimpan koreksi. Keputusan mengedit potongan dari alur koreksi ada di Q-03.
+- [ ] Koreksi yang berhasil memperbarui Detail Produk, Riwayat, Detail Transaksi, dan laporan sesuai konteks layar. Jumlah pesanan di rekap tetap satu dan transaksi tetap mengikuti tanggal penjualan awal.
+
+**Rujukan** UI `TRX-04`, `D-03`. API §8–11. ERD `koreksi_log`, `stock_movements`, `transaksi`, `transaksi_item`.
+
+### FR-13 · Rekap penjualan dan cetak
+
+Pengelola memilih rentang tanggal bebas dan melihat jumlah transaksi, total penjualan setelah potongan, modal barang terjual, laba, serta rincian jumlah, satuan, dan penjualan per produk. Rekap memakai penjualan operasional yang berlaku pada rentang itu dan tersedia tanpa menunggu tutup buku.
+
+**Kriteria penerimaan**
+
+- [ ] Ringkasan menghitung transaksi per pesanan. Rincian dikelompokkan per produk dan satuan. Barang masuk serta agregat pendapatan historis tidak ikut membentuk rekap penjualan.
+- [ ] **Lihat transaksi** membuka riwayat dengan tanggal awal, tanggal akhir, dan jenis **Penjualan** yang sama. Koreksi yang sudah tersimpan tercermin di hasil rekap yang dimuat ulang.
+- [ ] Rentang tanpa penjualan menampilkan jumlah `0`, penjualan, modal dan laba `Rp0`, serta rincian kosong. Kontrak saat ini membolehkan cetak untuk rentang kosong.
+- [ ] **Cetak rekap** membuka pratinjau A4 potret dengan nama usaha, periode, tanggal cetak, angka ringkasan, rincian produk, dan nomor halaman. Hasil cetak memuat angka dan periode yang sedang ditinjau. Opsi simpan PDF mengikuti dukungan dialog cetak perangkat.
+- [ ] Pada laporan panjang, kepala tabel muncul lagi pada halaman berikutnya dan toolbar tidak ikut tercetak. Uji hasil cetak dari browser desktop dan pratinjau pada HP.
+
+**Rujukan** UI `REP-01–02`, `D-07`. API §9. ERD `transaksi`, `transaksi_item`.
+
+## 7. Analitik, data historis, dan fitur tambahan
+
+### FR-14 · Tren pendapatan dan digitalisasi data (P0)
+
+Pengelola memilih rentang dan pengelompokan harian, mingguan, atau bulanan. Grafik dan tabel menampilkan seri pendapatan yang sama. Pendapatan analitik berarti penjualan setelah diskon sebelum modal. Setiap tanggal memakai satu sumber yang berlaku, sesuai cakupan histori dan tanggal mulai operasional yang ditetapkan tim.
+
+**Kriteria penerimaan**
+
+- [ ] Grafik, tabel, dan total agregat memakai rentang serta kelompok yang sama. Minggu mulai Senin. Kelompok awal dan akhir mengikuti batas tanggal yang dipilih.
+- [ ] Sebelum tanggal mulai operasional, sistem memakai satu sumber histori yang disetujui dan punya definisi pendapatan sepadan. Sejak tanggal mulai operasional, sistem memakai transaksi operasional. Satu tanggal tidak terhitung ganda.
+- [ ] Hari operasional tanpa penjualan bernilai nol jika cakupannya terverifikasi. Jika cakupan sebuah kelompok tidak lengkap, grafik menunjukkan jeda dan tabel menunjukkan angka belum tersedia. Total rentang juga belum tersedia bila ada celah cakupan.
+- [ ] Data dummy hanya tampil di demo dan diberi label **DUMMY**. Data historis agregat tidak membentuk transaksi, data mitra, stok, atau rincian produk.
+
+#### Persiapan dan pembaruan data harian
+
+Project Plan menyebut data historis Sony periode 2023–2025 berupa catatan buku, nota, dan kuitansi, dengan total pendapatan harian tanpa rincian produk atau identitas pembeli. Tim data memprioritaskan 3–6 bulan terakhir yang catatannya paling lengkap dari sumber yang tersedia. Dataset akhir menyimpan tanggal, nilai rupiah, sumber, definisi pendapatan, dan status dummy. Kamus data dan catatan transformasi menyertai dataset.
+
+**Hasil audit dataset (sesi mentoring 27 November 2026, wajib diikuti tim data).** Dataset berbentuk satu variabel: tanggal dan satu nilai target (omzet atau laba harian). Nilai `0` dan data kosong (NaN) berbeda arti: `0` berarti tercatat nol, NaN berarti tidak ada catatan, tutup, atau tidak terfoto, dan alasan tiap kekosongan ditelusuri lalu didokumentasikan. Lembar `Cek_Harian` mencakup 1.183 hari (31 Juli 2023 sampai 25 Oktober 2026) dalam tiga blok. Blok 1 (31 Juli 2023 sampai 12 Oktober 2025) hampir lengkap. Blok 2 (13 Oktober 2025 sampai 24 Mei 2026) foto catatannya tidak ada, jadi blok ini tidak dipaksakan menjadi data latih. Blok 3 (25 Mei sampai 25 Oktober 2026) cakupannya sebagian. Lembar `Rekap_Harian` dibandingkan dengan `Cek_Harian`: 28 hari di Blok 3 yang terisi 0 atau "libur" padahal seharusnya kosong dikembalikan menjadi NaN. Kolom identitas toko dan sales (`nama_toko`, `daftar_toko`) dihapus sebelum dataset dibagikan ke mana pun; yang disimpan hanya agregat dan jumlah toko sebagai angka bila diperlukan. Dataset final selesai paling lambat **3 Desember 2026**.
+
+- [ ] Cocokkan total yang sudah didigitalkan dengan rekap Sony untuk tanggal yang sama jika pembanding tersedia. Catat selisih, duplikasi, tanggal yang hilang, dan keputusan perbaikannya. Nilai yang belum diketahui tetap ditandai sebagai data absen.
+- [ ] Tim dapat memperbarui data analitik lewat impor file atau pembaruan basis data. Pengulangan impor untuk sumber dan tanggal yang sama tidak menambah nilai rangkap. Setelah pembaruan, grafik dan tabel memakai data terbaru yang sudah divalidasi. Cara impor ada di Q-04.
+- [ ] Bila data Sony kurang, dataset sintetis berlabel **DUMMY** dapat mendukung demo, riset, atau pengujian. Data ritel publik yang digunakan sebagai pembanding dicatat sumbernya. Dokumentasikan cara pembuatan atau pemilihan data pengganti. Pendapatan aktual Sony dan metrik operasional hanya memakai sumber aktual yang telah disetujui.
+
+**Rujukan** Project Plan §B, §D–F. UI `REP-03`, `D-08`. API §9, §11. ERD `pendapatan_harian_historis`, `transaksi`, `transaksi_item`. Dataset, metode impor, dan tanggal mulai operasional mengikuti Q-04.
+
+### FR-15 · Perkiraan pendapatan dan evaluasi model (P0)
+
+Pengelola melihat perkiraan total pendapatan untuk minggu kalender berikutnya dan bulan kalender berikutnya menurut zona waktu usaha. Kartu menampilkan periode, nilai rupiah saat tersedia, dan waktu pembaruan. Input model adalah seri pendapatan agregat. Perkiraan ini membantu keputusan pembelian ke pabrik dan tidak menghasilkan rekomendasi kuantitas per produk.
+
+**Kriteria penerimaan**
+
+- [ ] Nilai hanya muncul dengan status `available`. Tampilkan label **Perkiraan**, tanggal periode masing-masing horizon, serta waktu pembaruan.
+- [ ] Untuk `insufficient_data` atau `not_configured`, tampilkan alasan dan kosongkan nilai perkiraan. Tren dari data yang tersedia tetap tampil.
+- [ ] Tim data menjalankan dua eksperimen sesuai arahan mentoring 27 November 2026 dan membandingkannya pada data yang sama: (1) pendekatan sadar data hilang, dengan baseline rata-rata bergerak 7 hari yang sadar cakupan dan model SARIMAX atau state-space; (2) pendekatan imputasi berpola, dengan Kalman smoother atau state-space dan interpolasi berbasis STL, hanya mengisi celah catatan yang hilang dan bukan hari libur resmi. Perbandingan memakai potongan data berdasarkan urutan waktu (data latih lebih lama dari data uji) dan metrik MAE serta MAPE. Pilih MAE sebagai metrik utama saat nilai aktual nol membuat MAPE tidak dapat dihitung.
+- [ ] Target Project Plan adalah galat model lebih rendah dari baseline. Jika model belum unggul dan baseline masih layak, tampilkan rata-rata historis sebagai **perkiraan awal**, dengan label sumber estimasi yang jelas dan hasil evaluasi tetap dicatat. Bila data tidak memadai untuk keduanya, gunakan status perkiraan belum tersedia.
+- [ ] Dashboard menerima perkiraan yang sudah dihitung untuk periode, nilai, waktu pembaruan, dan status yang benar. Tim perlu menyepakati bagaimana informasi baseline ditampilkan dan dikirim, karena respons perkiraan yang sekarang belum punya field khusus untuk metode.
+
+**Rujukan** Project Plan §B, §D–F. UI `REP-03`, `D-08`. API §9, §11. Pilihan model, data minimum, periode evaluasi, dan jadwal pembaruan mengikuti Q-05.
+
+### FR-16 · Bot WhatsApp pemilik (hasil kerja capstone)
+
+Bot menerima pesan teks dari pengelola berizin untuk mengecek stok atau mencatat penjualan. Contoh Project Plan adalah "Ambil 5 bal seblak, toko B". Data modal, laba, dan stok hanya dibalas ke pengelola berizin. Tautan kontak WhatsApp di katalog tetap dipakai untuk pertanyaan calon pembeli dan tidak terhubung ke bot ini.
+
+**Arsitektur dan pagar (keputusan mentoring 27 November 2026, tidak dapat ditawar).**
+
+- Kanal memakai BSP resmi. Jalur pengujian adalah Kapso dengan instant setup dan nomor digital untuk pengujian, karena Sony Snack belum memiliki NIB untuk verifikasi bisnis Meta. Mode coexisting Kapso tidak dipakai (risiko privasi dan tetap butuh verifikasi). Gateway tidak resmi (WAHA, OpenWA) dilarang karena risiko pemblokiran nomor. Bila WhatsApp terkendala, cadangan resminya adalah bot Telegram lewat BotFather.
+- Express (`apps/api`) adalah gerbang satu satunya: ia memvalidasi webhook dan memeriksa nomor pengirim terhadap whitelist nomor pemilik sebelum pesan diteruskan. Pesan dari nomor di luar whitelist ditolak dan tidak diteruskan.
+- Penerjemahan pesan dilakukan layanan AI terpisah (`apps/ai-service`, FastAPI): intent classifier menghasilkan label maksud, lalu percabangan if/elif/else mengarahkan pesan. Pertanyaan statis (profil UMKM, SOP) dijawab dari RAG. Data yang berubah ubah (stok, harga, omzet, laba) selalu diambil dari PostgreSQL, tidak dari RAG.
+- Layanan AI hanya membaca database. Ia tidak pernah menulis, mengubah, atau menghapus data. Semua penyimpanan dilakukan Express lewat Prisma setelah validasi Joi, dengan aturan transaksi yang sama seperti pencatatan lewat web.
+- **Konfirmasi sebelum simpan adalah langkah wajib.** Bot mengirim kembali hasil terjemahan (produk, jumlah, penerima, harga yang dipakai) ke pemilik, dan penjualan hanya dibukukan setelah pemilik menyetujui. Nama produk bahasa sehari hari dicocokkan ke katalog resmi lewat kamus nama; nama yang tidak dikenali tidak ditebak, bot bertanya balik.
+- Alur percakapan digambar sebagai flowchart sebelum pengkodean. Evaluasi bot didokumentasikan di README repo, termasuk pengujian pertanyaan di luar konteks (minimal 10 pertanyaan) dan ukuran kesesuaian jawaban.
+
+**Kriteria penerimaan**
+
+- [ ] Pesan dari nomor di luar whitelist ditolak tanpa diteruskan dan tanpa perubahan data. Pesan cek stok dari nomor berizin menampilkan saldo produk tanpa membuat penjualan atau mutasi.
+- [ ] Pesan penjualan dengan data lengkap dan stok cukup menghasilkan ringkasan terjemahan yang dikirim balik untuk konfirmasi. Penjualan hanya tercatat setelah pemilik menyetujui, memakai kanal `whatsapp`, dan balasan bot memuat nomor transaksi, sisa stok, dan laba.
+- [ ] Pesan yang ambigu, kurang data, memuat produk tak dikenal, atau stoknya kurang tidak mengubah data apa pun; bot meminta pemilik melengkapi atau memperbaiki.
+- [ ] Penjualan dari bot dapat dibuka di Riwayat dan tercermin di stok serta rekap setelah data dimuat ulang. Pengiriman ulang pesan yang sama dari gateway tidak menggandakan transaksi atau mengurangi stok dua kali.
+- [ ] Pengelola tetap dapat memakai Catat Penjualan di web ketika kanal WhatsApp bermasalah, dan perilaku cadangan Telegram (bila diaktifkan) mengikuti pagar yang sama.
+
+**Rujukan** Project Plan §A–F. Notulensi mentoring 27 November 2026. UI `D-10`. ERD `transaksi.kanal` menyediakan nilai `whatsapp`. Bentuk pesan antara Express dan ai-service diatur di kontrak API bagian Express ke FastAPI (lihat Lampiran A).
+
+### FR-17 · Peringatan stok minimum (P1)
+
+Pengelola dapat mengatur batas minimum per produk. Dashboard privat memberi peringatan ketika saldo stok aktual berada di bawah batas produk tersebut.
+
+**Kriteria penerimaan**
+
+- [ ] Batas minimum dapat disimpan sebagai bilangan bulat nonnegatif dengan satuan produk. Jika batas dikosongkan, produk tidak menghasilkan peringatan.
+- [ ] Untuk batas `5 bal`, stok `4 bal` menampilkan peringatan dan stok `5 bal` atau lebih tidak menampilkannya. Barang masuk, penjualan, atau koreksi memperbarui hasil setelah data dimuat ulang.
+- [ ] Peringatan mengidentifikasi produk, stok aktual bersatuan, dan batasnya di dashboard privat. Katalog publik tetap mengikuti visibilitas FR-01.
+
+**Rujukan** Project Plan §B menandai fitur ini sebagai tambahan. ERD memiliki `products.stok_minimum`. Pengaturan batas dan penyajian peringatan belum ditentukan di UI Screen Spec dan kontrak API. Detail penempatan mengikuti Q-09.
+
+### FR-18 · Kemampuan yang bisa dibahas untuk versi berikutnya (P2)
+
+| Kemampuan | Syarat penerimaan jika masuk cakupan versi berikutnya |
+|---|---|
+| Arsip produk/mitra dan penghapusan acuan harga | Data lama tetap terbaca dari snapshot. Perilaku katalog, pemilih transaksi, dan acuan harga setelah arsip atau penghapusan diverifikasi. |
+| Penerimaan manual beberapa produk | Satu penerimaan bisa menyimpan beberapa produk, masing-masing dengan jumlah, satuan, dan mutasi. Jika satu baris gagal, seluruh penerimaan batal. |
+
+Tutup buku mengikuti keputusan Q-01. Koreksi harga/diskon mengikuti Q-03. Prioritas keduanya belum ditetapkan karena alur dan kebijakannya menunggu Sony.
+
+## 8. Aturan bisnis lintas layar
+
+### Uang dan perhitungan
+
+| Nilai | Cara menghitung |
+|---|---|
+| Subtotal awal item | Jumlah × harga jual per satuan yang dicatat. |
+| Subtotal setelah diskon item | Subtotal awal item − potongan item. Jumlah seluruh subtotal ini menjadi dasar diskon transaksi. |
+| Penjualan setelah potongan per item | Subtotal setelah diskon item − bagian potongan transaksi yang dialokasikan ke item. |
+| Penjualan setelah potongan per transaksi | Jumlah penjualan setelah potongan dari semua item. Ini juga nilai penjualan yang dipakai untuk omzet dashboard dan rekap pada periode yang sesuai. |
+| Modal barang terjual | Jumlah terjual × harga beli per satuan yang tercatat saat transaksi, lalu dijumlahkan sesuai kebutuhan. |
+| Laba penjualan | Penjualan setelah potongan − modal barang terjual. Perhitungan ini mencakup modal produk yang terjual. Biaya operasional usaha berada di luar cakupan laporan. |
+
+Sesuai kontrak, potongan persen dibulatkan ke rupiah terdekat dengan nilai setengah dibulatkan naik. Potongan tingkat transaksi dibagi sesuai porsi subtotal setelah potongan item. Bulatkan jatah ke bawah, lalu bagikan sisa rupiah mulai dari pecahan terbesar. Jika pecahan sama, gunakan urutan `product_id`. Server mengembalikan breakdown untuk UI dan menggunakan rupiah eksak. UI memformat angka dalam rupiah, sementara API mengirim jumlah rupiah sebagai string bilangan bulat dan input persen sebagai string desimal hingga dua angka pecahan.
+
+**Fixture QA `TRX-025`** untuk satu penjualan dua produk. Samakan satuan dan harga pada data uji di seluruh layar. Gunakan Rp85.500 sebagai nilai penjualan akhir pada fixture ini.
+
+| Produk | Jumlah × harga jual | Kotor | Diskon item | Alokasi diskon transaksi | Penjualan setelah potongan |
+|---|---:|---:|---:|---:|---:|
+| Basreng | 5 bal × Rp14.000 | Rp70.000 | Rp5.000 | Rp6.500 | Rp58.500 |
+| Kerupuk | 3 bal × Rp10.000 | Rp30.000 | Rp0 | Rp3.000 | Rp27.000 |
+| Total | 1 transaksi | Rp100.000 | Rp5.000 | Rp9.500 | Rp85.500 |
+
+Diskon transaksi 10% dihitung dari Rp95.000. Modal fixture Rp76.000 menghasilkan laba Rp9.500. Nilai Rp100.000 adalah subtotal kotor. Di data uji, kedua produk memakai `bal`. Tim dapat memakai mode harga normal secara eksplisit untuk Kerupuk jika data uji mitra juga menyimpan acuan lain.
+
+### Tanggal, stok, dan riwayat
+
+- **Tanggal usaha** memakai `Asia/Jakarta`. Rekap membaca tanggal transaksi dengan kedua batas inklusif. Waktu pencatatan dipakai untuk aktivitas terbaru, audit, dan urutan kejadian. Kontrak saat ini mengizinkan tanggal hari ini atau tanggal sebelumnya. Aturan periode tertutup menunggu Q-01.
+- **Mutasi stok** mencatat setiap perubahan yang dibukukan. Barang masuk manual dan stok awal positif menambah stok. Penjualan mengurangi stok. Koreksi menerapkan selisih berdasarkan arah transaksi asal. Nilai stok sesudah harus sama dengan stok sebelum ditambah atau dikurangi kuantitas mutasi.
+- **Snapshot transaksi** mempertahankan nama produk, satuan, harga beli, harga jual dan sumbernya, serta nama mitra bila dipakai. Perubahan master tidak menghitung ulang nominal lama. Koreksi jumlah memakai snapshot tersebut dan membuat revisi baru pada transaksi yang sama. SKU diambil dari master produk karena SKU bersifat tetap.
+- **Dua tampilan stok** memiliki tujuan berbeda. Detail Produk menunjukkan saldo stok saat ini dan daftar transaksi dengan kuantitas terkini untuk produk tersebut. Ledger menunjukkan kronologi mutasi asli dan selisih koreksi, lengkap dengan saldo sebelum dan sesudah tiap kejadian.
+- **Tutup buku** di sini berarti aturan perubahan transaksi untuk periode yang ditutup. Rekap, riwayat, dan cetak tetap dapat dibaca ketika aturan tutup buku nanti diberlakukan. Perlakuan penjualan bertanggal mundur dan koreksi periode tertutup belum diputuskan.
+
+## 9. Kebutuhan lintas perangkat dan sistem
+
+| ID | Kebutuhan | Pemeriksaan penerimaan |
+|---|---|---|
+| NFR-01 | HP sebagai perangkat utama dan desktop tetap didukung. Pakai komponen bersama, token `asah.*`, dan pola halaman di UI Screen Spec. | Uji alur inti pada lebar acuan HP 390 px dan desktop. Form panjang, keyboard ponsel, navigasi bawah, dan safe area tetap memberi akses ke field, kesalahan, dan tombol tindakan. |
+| NFR-02 | Kontrol bisa digunakan dengan sentuhan, keyboard desktop, dan pembaca layar. | Target sentuh utama minimal 44 × 44 px sesuai acuan desain. Kontrol ikon diberi nama yang dapat dibaca. Fokus terlihat, label dan pesan melekat ke input, dan status bisa dibedakan melalui teks atau bentuk. |
+| NFR-03 | Keadaan memuat, kosong, gagal, dan berhasil terlihat di alur yang membutuhkannya. | Bedakan daftar kosong, filter tanpa hasil, kegagalan koneksi, dan sukses. Error item menunjuk baris yang harus diperbaiki. Isian tetap ada saat kembali antarlangkah dan saat penyimpanan gagal selama alur masih terbuka. Persistensi draft saat halaman ditutup belum ditetapkan. |
+| NFR-04 | Data privat hanya dapat ditarik oleh sesi pengelola yang sah. | Uji akses tanpa sesi ke daftar produk gudang, harga acuan, transaksi, rekap, dan analitik. Cookie sesi memakai `HttpOnly`, `Secure`, `SameSite=Lax`, dan masa berlaku maksimal 24 jam. Respons privat memakai `no-store` dan permintaan perubahan data memeriksa asalnya sesuai kontrak. |
+| NFR-05 | Penyimpanan tahan konflik, klik ganda, dan respons yang hilang. | Uji pengiriman ulang, dua penjualan bersamaan, perubahan harga sejak pratinjau, konflik revisi, dan kegagalan batch. Periksa bahwa setiap hasil konsisten di transaksi, stok, dan ledger. |
+
+## 10. Ukuran keberhasilan
+
+Target di bawah ini adalah **usulan untuk uji coba**, karena belum ada pengukuran waktu atau tingkat keberhasilan pencatatan sebelumnya. Tim dapat menguji alur dengan Sony dan operator yang ditunjuk, mencatat jumlah percobaan, lalu menilai hasil bersama. Metrik penggunaan hanya memakai transaksi gudang yang termasuk cakupan proyek.
+
+| Metrik | Cara ukur dan waktu evaluasi | Target awal | Target lanjutan |
+|---|---|---|---|
+| Tugas katalog selesai | Uji dari HP pada pekan pertama. Satu tugas berhasil bila peserta menemukan produk, membuka Maps, dan membuka WhatsApp sesuai skenario. | 9 dari 10 percobaan | 10 dari 10 |
+| Penjualan gudang berhasil dicatat | Uji 10 percobaan di HP dengan variasi mitra, tanpa mitra, dua produk, dan diskon. Percobaan berhasil bila pengelola menyimpan dan membuka detail tanpa bantuan tester. | 9 dari 10 percobaan pada pekan pertama | 10 dari 10 |
+| Waktu mencatat pesanan dua produk | Ukur median dari membuka Catat Penjualan sampai layar sukses. Gunakan skenario dengan produk dan data harga sudah disiapkan. | Maksimal 2 menit pada pekan pertama | Maksimal 90 detik setelah satu bulan uji coba |
+| Proporsi penjualan gudang tercatat | Bandingkan transaksi valid di dashboard dengan daftar penjualan gudang yang dikonfirmasi Sony selama empat minggu pertama. Laporkan pembilang dan penyebutnya. | Minimal 90% | 100% |
+| Kecocokan rekap dengan transaksi | Setiap pekan selama empat minggu pertama, cocokkan satu rekap pilihan Sony dengan rincian transaksi yang sama dan pratinjau cetaknya. | 4 dari 4 tanpa selisih | Pertahankan setiap pekan selama uji coba |
+
+### Pemeriksaan penerimaan capstone
+
+- Perlindungan data privat, stok nonnegatif, pencegahan transaksi ganda, dan hitungan uang wajib lulus pada seluruh kasus uji inti. Uji laba dengan perbandingan hitungan manual untuk produk dan mitra dengan harga berbeda.
+- Untuk tanggal yang punya pembanding, total data harian cocok dengan rekap Sony setelah selisih diselesaikan atau hari tersebut ditandai belum tervalidasi. Laporan data mencatat cakupan aktual dan sumber demo secara terpisah.
+- Laporan evaluasi menyajikan galat model dan baseline rata-rata bergerak untuk masing-masing horizon saat data uji cukup. Target Project Plan adalah galat model lebih rendah. Jika target belum tercapai, catat hasilnya dan terapkan keadaan baseline atau belum tersedia sesuai FR-15.
+- Mas Sony mencoba alur penting secara langsung. Tim mencatat hasil tugas, bagian yang menyulitkan, dan kesesuaian output dengan kebutuhan lapangan.
+
+## 11. Keputusan terbuka
+
+| ID | Keputusan yang dibutuhkan | Penanggung jawab yang diusulkan | Kapan diperlukan |
+|---|---|---|---|
+| Q-01 | Project Plan menyebut tanggal 5. Apakah itu hari pelaksanaan tutup buku, batas periode transaksi, atau keduanya? Siapa yang menutup periode dan bagaimana menangani transaksi mundur atau koreksi sesudahnya? | Sony Snack + product + backend | Sebelum mengaktifkan tutup buku. Rekap dan cetak sudah bisa dikembangkan dengan rentang bebas. |
+| Q-02 | Apakah pembeli langsung bisa mendapat diskon? Apakah harga beli atau harga jual dasar Rp0 boleh dicatat? Bagaimana kebijakan diskon 100%, total akhir Rp0, dan penjualan di bawah modal? Draft menerima diskon pada kedua tipe pembeli hingga 100% dan memberi peringatan pada total Rp0 atau laba negatif. | Sony Snack + product | Sebelum merilis kebijakan penjualan kepada pengelola. Kombinasi diskon item dan transaksi sudah disetujui. |
+| Q-03 | Jika koreksi jumlah membuat diskon Rp melebihi subtotal baru, apakah pengelola boleh mengganti diskon dari alur yang sama? Draft saat ini menolak koreksi tersebut dan mengarahkan perhatian ke potongan yang perlu ditinjau. | Sony Snack + product + desain | Sebelum memperluas koreksi dari jumlah ke harga atau diskon. Uji penolakan pada alur yang sekarang. |
+| Q-04 | Bagian mana dari catatan 2023–2025 yang sudah lengkap dan bisa dipakai? Apakah nilainya kotor atau setelah diskon? Tentukan tanggal mulai dan kanal operasional yang tercakup, cara pembaruan (impor file atau basis data), serta siapa yang memvalidasi impor. | Sony Snack + tim Data Science + backend | Sebelum menggabungkan seri sebagai data aktual dan mengaktifkan impor operasional. |
+| Q-05 | Berapa data minimum per horizon, jendela rata-rata bergerak, periode uji, dan jadwal pembaruan? Pilih MAE atau MAPE sebagai metrik utama. Sepakati penanda baseline pada respons API dan kartu perkiraan. | Tim AI, Data Science + product + backend | Sebelum mengaktifkan angka di dashboard. Analisis data, baseline, dan kartu status dapat berjalan lebih dulu. |
+| Q-06 | Di mana akses Riwayat mutasi stok di Detail Produk serta rincian diskon di Detail Transaksi untuk HP dan desktop? Apakah pencarian pembeli langsung dan field catatan penjualan dibutuhkan? | Sony Snack + desain + frontend | Saat finalisasi layar. Kontrak sudah menyediakan data mutasi dan potongan, serta menerima catatan opsional. |
+| Q-07 | Apa alamat, URL Maps, dan nomor kontak publik yang sah, serta daftar kategori produk untuk filter dan form? | Sony Snack + product | Sebelum publikasi katalog dan pengisian data awal. Pengembangan dapat memakai data uji yang ditandai. |
+| Q-08 | ~~Bentuk demo dan integrasi bot WhatsApp~~ **SUDAH DIPUTUSKAN** pada mentoring 27 November 2026: pengujian lewat Kapso instant setup dengan nomor digital, cadangan bot Telegram, akses lewat whitelist nomor pemilik di Express, dan konfirmasi pemilik wajib sebelum simpan. Lihat FR-16. | Tim AI + Full-Stack | Selesai. |
+| Q-09 | Di bagian mana pengelola mengatur batas stok minimum dan membaca peringatannya? | Sony Snack + desain + tim web | Sebelum mengerjakan fitur tambahan stok minimum. |
+| Q-10 | Apakah istilah *income/outcome* di Project Plan cukup dilayani oleh rekap penjualan, modal barang terjual, laba, dan riwayat barang masuk? Jika Sony juga membutuhkan ringkasan uang pembelian stok pada periode tersebut, sepakati metrik dan tampilan privatnya. | Sony Snack + product + backend | Saat validasi isi laporan. Rekap periode bebas yang sekarang tetap dapat dibangun. |
+
+## 12. Jadwal, hasil kerja, dan validasi
+
+### Jangkar tanggal dan hasil kerja
+
+Jadwal rinci di Project Plan bersifat arahan, bukan janji; tim menyesuaikan urutan kerja dengan ketersediaan masing masing anggota. Yang mengikat adalah jangkar program dan hasil mentoring berikut:
+
+| Tanggal | Jangkar |
+|---|---|
+| 3 Desember 2026 | Dataset final tim Data Science selesai (batas dari sesi mentoring). |
+| 4–6 Desember 2026 | Laporan Kemajuan program. |
+| 10 Desember 2026 | Target satu alur jalan ujung ke ujung: web, api, database, dan jalur bot sesuai FR-16. |
+| 20 Desember 2026 | Final Deliverables: MVP, dataset dan kamus data final, model dan laporan evaluasi, prototipe bot, panduan, dan dokumentasi. |
+
+Di antara jangkar itu, pekerjaan dipecah kecil kecil di papan tugas §14 supaya bisa diambil kapan pun tanpa menunggu rantai panjang. Sinkronisasi tim dilakukan seminggu sekali untuk membongkar tabrakan kontrak; sisanya berjalan lewat Pull Request.
+
+### Hasil kerja dan bukti penerimaan
+
+| Hasil kerja | Bukti yang disiapkan tim | Penanggung jawab di Project Plan |
+|---|---|---|
+| MVP web dan kode sumber | Katalog, dashboard privat, pencatatan, rekap, serta analitik dapat dijalankan. Data produk awal terisi dan alur utama sudah diuji di HP serta desktop. | Rindra (dashboard dan kalkulasi) dan Rizky Fajar (database dan API stok). |
+| Dataset dan kamus data | Dataset pendapatan harian yang sudah dibersihkan, sumber dan cakupan per tanggal, hasil pencocokan ke rekap Sony, dan penjelasan untuk data **DUMMY** bila digunakan. | Ananta dan Rizki Utama. |
+| Model dan hasil evaluasi | Kode atau artefak model yang dapat dijalankan ulang, keluaran mingguan dan bulanan ketika data mencukupi, tabel perbandingan dengan baseline, serta keputusan nilai yang ditampilkan di dashboard. | Faried, dengan data yang disiapkan tim Data Science. |
+| Laporan analisis tren harian | Dokumen untuk Mas Sony berisi periode, sumber, temuan, batasan data, serta rekomendasi untuk operasional dan pembelian stok. Rekap A4 di aplikasi tetap berisi angka penjualan untuk rentang yang dipilih. | Ridho. |
+| Prototipe bot WhatsApp | Cara menjalankan, cakupan demo, skenario pesan, dan hasil uji. Jalur pengujian Kapso instant setup, cadangan Telegram, dan pagar FR-16 didokumentasikan. Web tetap menjadi jalur pencatatan bila kanal bermasalah. | Faried untuk integrasi. Bentuk demo mengikuti FR-16. |
+| Panduan, dokumentasi teknis, dan laporan uji | Panduan pengelola mencakup penerimaan, penjualan, baca laba, rekap, dan analitik. Dokumentasi teknis menjelaskan cara menjalankan proyek, data, dan integrasinya. Laporan mencatat skenario, hasil aktual, status, bug, penanggung jawab perbaikan, waktu uji ulang, serta umpan balik demo Mas Sony. | Seluruh tim. |
+
+### Skenario uji bersama tim
+
+| Skenario | Hasil yang diharapkan |
+|---|---|
+| Penerimaan, penjualan, dan koreksi lewat web | Penerimaan `+50 bal` mengubah stok dan ledger. Penjualan `10 bal` ke Toko A menyimpan penerima dan mengurangi stok sekali. Input kosong, negatif, desimal, teks, dan stok kurang ditolak. Koreksi menerapkan selisih terhadap stok aktual. |
+| Harga, laba, dan laporan bulanan | Uji beberapa produk dengan margin berbeda. Cocokkan laba `Rp300.000` pada contoh tanpa diskon dan fixture `TRX-025` yang memakai dua tingkat diskon. Jumlahkan manual satu periode dan cocokkan dengan rekap dan cetak. |
+| Katalog dan login | Dari HP dan desktop, uji nama, foto, deskripsi, Maps, dan kontak. Periksa respons publik bebas harga, stok, dan laba. Uji login salah, login benar, serta akses privat tanpa sesi. |
+| Tren dan perkiraan | Gunakan fixture 30 hari untuk memeriksa pengelompokan, dua sumber pada tanggal tumpang tindih, hari kosong, dan label dummy. Uji model pada periode dengan aktual diketahui serta keadaan saat data belum cukup. |
+| Bot sesuai cakupan demo | Uji cek stok, pesan valid, format salah, produk tak dikenal, pesan berulang, dan pengirim tanpa izin. Jika integrasi aktif, cocokkan transaksi, sisa stok, dan laba dengan dashboard. |
+
+Project Plan menempatkan pengujian sejak pengembangan tiap fitur. Tim mencatat hasil di lembar uji bersama, mencatat bug di GitHub Issues, lalu menjalankan ulang kasus yang diperbaiki sebelum demo dan pengumpulan.
+
+## 13. Rujukan lintas dokumen
+
+`[Asah 2026] Project Plan - A26-CS134.pdf` menjadi acuan cakupan capstone dan hasil kerja. UI Screen Spec menjadi acuan tampilan dan alur web. Kontrak API dan ERD menjadi acuan pertukaran data, relasi, snapshot, dan audit. Untuk harga dan stok publik, diskon dua tingkat, serta akses rekap, PRD mengikuti konfirmasi Sony setelah Project Plan terbit.
+
+| Bagian Project Plan | Penerapan di PRD |
+|---|---|
+| §A–B · Ringkasan, fitur, dan hasil kerja (halaman PDF 3–7) | Prioritas wajib tren dan model, digitalisasi data, prototipe bot, serta fitur tambahan integrasi dan peringatan stok minimum. |
+| §C · Jadwal (halaman PDF 8–9) | Milestone integrasi 10 Desember dan tahap pengujian, demo, dokumentasi, serta pengumpulan. |
+| §D–E · Sistem, sumber data, dan risiko (halaman PDF 10–15) | Kanal WhatsApp privat, mutasi stok, data agregat, baseline prediksi, fallback web dan estimasi. Tanggal 5 dicatat sebagai konteks yang menunggu konfirmasi. |
+| §F · Pengujian (halaman PDF 16–18) | Uji stok, margin, rekap bulanan, validasi formulir, tren, forecast, dan skenario bot. Skenario katalog memakai aturan terbaru pada FR-01. |
+
+| Area | UI Screen Spec Sony Snack.md | API contract - Sony Snack.md | ERD Sony Snack.mmd |
+|---|---|---|---|
+| Publik, login, dashboard | `PUB-01–02`, `ADM-01–02` | §2–3 | `users`, `auth_sessions`, `products`, `transaksi`. Profil publik berasal dari konfigurasi sesuai kontrak. |
+| Produk, stok awal, barang masuk | `INV-01–05` | §3, §5, §7, §10 | `products`, `transaksi`, `transaksi_item`, `stock_movements` |
+| Mitra dan acuan harga | `MTR-01–04` | §4, §6 | `pihak`, `harga_mitra`, `products` |
+| Penjualan, riwayat, koreksi | `TRX-01–04` | §6–8, §10–11 | `transaksi`, `transaksi_item`, `stock_movements`, `koreksi_log`, `idempotency_requests` |
+| Rekap, cetak, analitik | `REP-01–03` | §9–11 | `transaksi`, `transaksi_item`, `pendapatan_harian_historis`, `periode_tutup_buku` |
+| Bot WhatsApp | UI web hanya memuat kontak publik. `D-10` mencatat bot belum tergambar. | Memuat kanal transaksi dan aturan penjualan. Akses pengelola lewat WhatsApp, gerbang Express, dan kontrak Express ke FastAPI mengikuti FR-16 dan Lampiran A. | `transaksi.kanal`, `users`, `stock_movements`, `idempotency_requests` |
+| Peringatan stok minimum | Belum ada rancangan kontrol. | Belum menjabarkan pengaturan batas atau peringatan. | `products.stok_minimum` |
+
+## 14. Papan tugas
+
+Papan tugas resmi tim tinggal di bagian ini: kode tugas, pemilik, yang ditunggu, dan ukuran selesai. Tugas dianggap selesai hanya bila ukuran selesainya terbukti. Kode: `FS` Full-Stack, `AI` Next-Gen AI, `DS` Data Science, `H` serah terima antar divisi.
+
+| Kode | Tugas | Pemilik | Menunggu | Selesai jika |
+|---|---|---|---|---|
+| H-01 | Bekukan ERD dan kontrak API versi 1 dari UI Spec, termasuk kontrak Express ke FastAPI (Lampiran A) | Rindra (pemilik kontrak), semua divisi usul | - | Dokumen di repo, semua divisi menyatakan bisa mulai dari dokumen itu |
+| FS-01 | Database PostgreSQL + skema Prisma dari ERD + data seed sementara | Ridho | H-01 | Skema jalan dari ERD, seed terisi tanpa data identitas toko atau sales |
+| FS-02 | Katalog publik (alur bukti pertama, ujung ke ujung) | Rindra | FS-01 | Daftar produk tampil dari database lewat api, respons publik tanpa harga dan stok |
+| FS-03 | Login pengelola dan dashboard privat | Ridho, Rizky | FS-01 | Sesi yang sah membuka dashboard, akses tanpa sesi ditolak |
+| FS-04 | Produk, stok, dan barang masuk | Ridho, Rizky | FS-03 | Tambah produk dan barang masuk mengubah stok dan tercatat di mutasi |
+| FS-05 | Mitra dan harga acuan | Rizky | FS-03 | Harga acuan per mitra tersimpan dan terpakai sebagai nilai awal penjualan |
+| FS-06 | Catat penjualan, diskon dua tingkat, dan laba | Rindra, Ridho | FS-04, FS-05 | Fixture TRX-025 cocok: bersih Rp85.500, modal Rp76.000, laba Rp9.500 |
+| FS-07 | Riwayat, koreksi jumlah, rekap, dan cetak | Rizky, Rindra | FS-06 | Koreksi 5 ke 4 mengembalikan stok 1, rekap cocok dengan rincian transaksi |
+| AI-01 | Uji Kapso instant setup dengan nomor digital pengujian; siapkan cadangan bot Telegram | Faried | - | Pesan uji masuk ke webhook percobaan, hasil dan kendalanya tertulis |
+| AI-02 | Flowchart alur percakapan bot dan definisi intent | Faried | - | Flowchart disetujui ketua tim sebelum pengkodean |
+| AI-03 | Intent classifier dan penerjemah pesan di FastAPI (hanya baca) | Faried | AI-02, H-01 | Contoh pesan Project Plan diterjemahkan ke data terstruktur, nama tak dikenal dikembalikan sebagai tak dikenali |
+| FS-08 | Gerbang webhook WhatsApp di Express: validasi, whitelist nomor pemilik, teruskan ke ai-service, konfirmasi, simpan | Ridho | AI-03, AI-01 | Pesan luar whitelist ditolak, penjualan tersimpan hanya setelah konfirmasi pemilik |
+| DS-01 | Audit dan bersihkan dataset: bedakan 0 dan NaN, perbaiki 28 hari Blok 3, hapus kolom identitas | Ananta, Rizki | - | Dataset final dan kamus data selesai paling lambat 3 Desember 2026 |
+| DS-02 | Eksplorasi data dan seri pendapatan untuk analitik | Ananta, Rizki | DS-01 | Seri harian tersedia dengan status cakupan per tanggal |
+| DS-03 | Dua eksperimen perkiraan (sadar data hilang dan imputasi berpola) + laporan evaluasi | Ananta, Rizki | DS-02 | MAE dan MAPE kedua pendekatan tercatat pada potongan waktu yang sama, pemenang dan alasannya tertulis |
+| H-02 | Hasil perkiraan tersimpan dan terbaca dashboard | Faried, Rindra | DS-03 | Kartu perkiraan di dashboard menampilkan nilai atau status belum tersedia dari data tersimpan |
+| H-03 | Laporan Kemajuan | Seluruh tim | - | Terkumpul pada rentang 4 sampai 6 Desember 2026 |
+| H-04 | Paket Final Deliverables | Seluruh tim | Semua tugas di atas | MVP, dataset, laporan evaluasi, prototipe bot, panduan, dan dokumentasi siap pada 20 Desember 2026 |
+
+## Lampiran A · Koreksi wajib untuk ERD dan kontrak API
+
+Koreksi berikut berlaku sebelum kedua dokumen dibekukan sebagai versi 1:
+
+1. **Kontrak Express ke FastAPI ditambahkan ke kontrak API.** Isinya minimal: bentuk pesan yang dikirim Express ke ai-service (isi pesan, nomor pengirim yang sudah terverifikasi, konteks produk), bentuk hasil terjemahan yang dikembalikan (maksud, produk, jumlah, penerima, status nama produk dikenali atau tidak), dan bentuk jawaban baca untuk cek stok. Tanpa bagian ini divisi AI tidak punya kontrak untuk dikerjakan.
+2. **Satu bahasa untuk nama field.** ERD memakai nama Indonesia (`nama`, `satuan`, `harga_beli`, tabel `pihak`) sedangkan kontrak API memakai nama Inggris (`name`, `unit`, `purchase_price`, `partners`). Pilih satu bahasa untuk nama tabel dan kolom sebelum skema Prisma dibuat, dan samakan kedua dokumen. Nama di kontrak API yang menghadap web dan nama di database tidak harus sama huruf per huruf, tetapi pemetaannya harus tertulis, bukan ditebak.
+3. **Tabel hasil perkiraan ditambahkan ke ERD**, misalnya `perkiraan_pendapatan` berisi horizon, periode, nilai, status, alasan, dan waktu pembaruan, supaya respons `forecasts[]` di kontrak API punya sumber data.
+4. **Kolom `pedes` pada tabel products dihapus.** Kolom itu tidak berasal dari Project Plan maupun UI Spec dan tidak dipakai kebutuhan mana pun di PRD ini.
+5. **Kolom dan tabel yang belum dipakai ditandai jelas sebagai cadangan**: `products.stok_minimum` menunggu FR-17 dikerjakan, dan `periode_tutup_buku` menunggu keputusan Q-01. Keduanya tidak boleh dianggap fitur aktif.
+

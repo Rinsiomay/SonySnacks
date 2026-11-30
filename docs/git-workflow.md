@@ -3,7 +3,7 @@
 ## Branch
 
 - Tidak ada push langsung ke `main`. Semua perubahan lewat Pull Request.
-- Satu branch untuk satu kode tugas dari `docs/papan-tugas.md`.
+- Satu branch untuk satu kode tugas dari papan tugas di PRD §14.
 - Nama branch: `divisi/kode-tugas-ringkasannya`, huruf kecil semua, kata dipisah strip.
   Contoh: `web/FS-01-katalog-produk`, `api/FS-04-webhook-whatsapp`, `ai/AI-02-intent-classifier`.
 - Branch dihapus setelah PR-nya di-merge.
