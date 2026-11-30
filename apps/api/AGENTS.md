@@ -1,0 +1,17 @@
+# Aturan lokal: apps/api (backend Express)
+
+Baca `AGENTS.md` di root repo dulu, lalu file ini.
+
+## Wilayah
+
+- Folder ini backend dan gerbang satu satunya sistem: webhook WhatsApp, otorisasi pengirim, dan semua akses tulis ke database PostgreSQL lewat Prisma.
+
+## Aturan
+
+- Setiap pesan WhatsApp yang masuk wajib divalidasi di sini: verifikasi webhook dan cek nomor pengirim ada di whitelist nomor pemilik UMKM. Pesan dari nomor tidak dikenal tidak diteruskan ke mana pun.
+- Pesan tidak pernah diteruskan langsung dari WhatsApp ke ai-service tanpa lewat folder ini.
+- Semua operasi tulis dan hapus ke database hanya dari sini, lewat Prisma, setelah parameter lolos validasi skema Joi.
+- Kontrak dengan ai-service: api mengirim isi pesan lewat HTTP (Axios), ai-service mengembalikan hasil terjemahan terstruktur. Hasilnya dikonfirmasi balik ke pemilik sebelum disimpan.
+- Jawaban API mengikuti bentuk di `docs/kontrak-api.md`, termasuk format errornya.
+- Kanal WhatsApp hanya lewat jalur resmi (BSP seperti Kapso). Gateway tidak resmi (WAHA, OpenWA) dilarang. Mode coexisting Kapso dilarang.
+- Pisahkan endpoint katalog publik dari endpoint dasbor dan analitik privat.
