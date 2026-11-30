@@ -4,11 +4,13 @@ File ini aturan bersama untuk semua yang bekerja di repo ini, manusia maupun asi
 
 ## Urutan baca sebelum mulai kerja
 
-1. `docs/papan-tugas.md` — cari kode tugasmu. Kalau belum ada kode tugas untuk yang mau kamu kerjakan, berhenti dan tanya ketua tim dulu.
-2. `docs/kontrak-api.md` — endpoint dan bentuk data yang jadi tanggung jawabmu.
-3. `docs/erd.md` — tabel database dan relasinya.
-4. `docs/git-workflow.md` — aturan branch, commit, dan Pull Request.
-5. `AGENTS.md` di folder aplikasimu (`apps/web`, `apps/api`, atau `apps/ai-service`) — aturan lokal folder itu.
+1. `docs/kontrak-antar-divisi.md` — kesepakatan antar divisi: siapa mengerjakan apa, serah terima antar divisi bentuknya apa, dan aturan bekukan kontrak. Ini jangkar repo ini.
+2. `docs/PRD.md` — dokumen produk. Berlaku setelah PRD dibuat (di workflow tim ini PRD ditulis terakhir). Sebelum PRD ada, pegang `docs/papan-tugas.md`.
+3. `docs/papan-tugas.md` — cari kode tugasmu. Kalau belum ada kode tugas untuk yang mau kamu kerjakan, berhenti dan tanya ketua tim dulu.
+4. `docs/kontrak-api.md` — endpoint dan bentuk data yang jadi tanggung jawabmu.
+5. `docs/erd.md` — tabel database dan relasinya.
+6. `docs/git-workflow.md` — aturan branch, commit, dan Pull Request.
+7. `AGENTS.md` di folder aplikasimu (`apps/web`, `apps/api`, atau `apps/ai-service`) — aturan lokal folder itu.
 
 ## Aturan bersama
 

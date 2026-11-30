@@ -23,6 +23,7 @@ Alurnya: pesan WhatsApp masuk ke api, api memeriksa pengirimnya, lalu meneruskan
 
 ## Isi repo
 
+- `docs/kontrak-antar-divisi.md`, kesepakatan pembagian wilayah dan serah terima antar divisi, jangkar cara kerja tim.
 - `docs/PRD.md`, dokumen produk (ditulis terakhir, setelah kontrak stabil).
 - `docs/papan-tugas.md`, daftar tugas berkode dengan pemilik dan ukuran selesainya.
 - `docs/kontrak-api.md`, daftar endpoint dan bentuk data antar bagian.
