@@ -82,14 +82,6 @@ erDiagram
         timestamptz updated_at
     }
 
-    closing_periods {
-        uuid id PK
-        date from_date "inklusif"
-        date to_date "inklusif, periode tidak boleh bertumpang tindih"
-        uuid closed_by FK
-        timestamptz closed_at
-    }
-
     transactions {
         uuid id PK
         varchar number UK "TRX-### atau BM-###, dibuat server"
@@ -164,7 +156,6 @@ erDiagram
 
     users ||--o{ auth_sessions : "memiliki sesi"
     users ||--o{ idempotency_requests : "mengirim permintaan"
-    users ||--o{ closing_periods : "menutup periode (CADANGAN, menunggu Q-01)"
     users ||--o{ transactions : "mencatat"
     users ||--o{ correction_logs : "mengoreksi"
     users ||--o{ stock_movements : "mencatat mutasi"

@@ -30,7 +30,7 @@ Calon pembeli perlu melihat contoh produk serta menemukan alamat dan kontak Sony
 
 **P1 · Tambahan.** Peringatan stok minimum per produk. Fitur ini memiliki kriteria penerimaan di §7.
 
-**Kebijakan tutup buku.** Project Plan mencatat kebiasaan tutup buku bulanan tanggal 5. Sony masih mengonfirmasi jadwal, pelaksana, dan aturan perubahan transaksi. Kontrak saat ini belum mengaktifkan aksi penutupan periode. Rekap dan cetak tetap bisa dibuka kapan saja.
+**Tidak ada tutup buku (diputuskan 1 Des 2026).** Sony mengonfirmasi langsung bahwa Sony Snack tidak punya praktik tutup buku. Yang ada hanya stok bulanan: hitung stok fisik, biasanya tanggal 1-7, dan itu praktik di luar sistem, bukan fitur aplikasi. Tidak ada periode terkunci, tidak ada aksi penutupan periode. Transaksi boleh ditulis dan dikoreksi kapan saja, dan rekap serta cetak memakai rentang tanggal bebas kapan saja. Idealnya stok di sistem cocok dengan hitungan fisik saat stok bulanan dilakukan; tidak ada fitur opname baru dalam cakupan ini, catatan ini hanya konteks.
 
 ### Di luar cakupan rilis inti
 
@@ -253,7 +253,7 @@ Pengelola dapat mengoreksi jumlah item yang sudah ada. Sebelum menyimpan, ia mel
 
 ### FR-13 · Rekap penjualan dan cetak
 
-Pengelola memilih rentang tanggal bebas dan melihat jumlah transaksi, total penjualan setelah potongan, modal barang terjual, laba, serta rincian jumlah, satuan, dan penjualan per produk. Rekap memakai penjualan operasional yang berlaku pada rentang itu dan tersedia tanpa menunggu tutup buku.
+Pengelola memilih rentang tanggal bebas dan melihat jumlah transaksi, total penjualan setelah potongan, modal barang terjual, laba, serta rincian jumlah, satuan, dan penjualan per produk. Rekap memakai penjualan operasional yang berlaku pada rentang itu dan tersedia kapan saja dengan rentang tanggal bebas; tidak ada periode terkunci.
 
 **Kriteria penerimaan**
 
@@ -346,7 +346,7 @@ Pengelola dapat mengatur batas minimum per produk. Dashboard privat memberi peri
 | Arsip produk/mitra dan penghapusan acuan harga | Data lama tetap terbaca dari snapshot. Perilaku katalog, pemilih transaksi, dan acuan harga setelah arsip atau penghapusan diverifikasi. |
 | Penerimaan manual beberapa produk | Satu penerimaan bisa menyimpan beberapa produk, masing-masing dengan jumlah, satuan, dan mutasi. Jika satu baris gagal, seluruh penerimaan batal. |
 
-Tutup buku mengikuti keputusan Q-01. Koreksi harga/diskon mengikuti Q-03. Prioritas keduanya belum ditetapkan karena alur dan kebijakannya menunggu Sony.
+Tidak ada tutup buku (Q-01 diputuskan 1 Des 2026: Sony tidak punya praktik tutup buku). Koreksi harga/diskon mengikuti Q-03.
 
 ## 8. Aturan bisnis lintas layar
 
@@ -375,11 +375,11 @@ Diskon transaksi 10% dihitung dari Rp95.000. Modal fixture Rp76.000 menghasilkan
 
 ### Tanggal, stok, dan riwayat
 
-- **Tanggal usaha** memakai `Asia/Jakarta`. Rekap membaca tanggal transaksi dengan kedua batas inklusif. Waktu pencatatan dipakai untuk aktivitas terbaru, audit, dan urutan kejadian. Kontrak saat ini mengizinkan tanggal hari ini atau tanggal sebelumnya. Aturan periode tertutup menunggu Q-01.
+- **Tanggal usaha** memakai `Asia/Jakarta`. Rekap membaca tanggal transaksi dengan kedua batas inklusif. Waktu pencatatan dipakai untuk aktivitas terbaru, audit, dan urutan kejadian. Kontrak saat ini mengizinkan tanggal hari ini atau tanggal sebelumnya. Tidak ada periode tertutup.
 - **Mutasi stok** mencatat setiap perubahan yang dibukukan. Barang masuk manual dan stok awal positif menambah stok. Penjualan mengurangi stok. Koreksi menerapkan selisih berdasarkan arah transaksi asal. Nilai stok sesudah harus sama dengan stok sebelum ditambah atau dikurangi kuantitas mutasi.
 - **Snapshot transaksi** mempertahankan nama produk, satuan, harga beli, harga jual dan sumbernya, serta nama mitra bila dipakai. Perubahan master tidak menghitung ulang nominal lama. Koreksi jumlah memakai snapshot tersebut dan membuat revisi baru pada transaksi yang sama. SKU diambil dari master produk karena SKU bersifat tetap.
 - **Dua tampilan stok** memiliki tujuan berbeda. Detail Produk menunjukkan saldo stok saat ini dan daftar transaksi dengan kuantitas terkini untuk produk tersebut. Ledger menunjukkan kronologi mutasi asli dan selisih koreksi, lengkap dengan saldo sebelum dan sesudah tiap kejadian.
-- **Tutup buku** di sini berarti aturan perubahan transaksi untuk periode yang ditutup. Rekap, riwayat, dan cetak tetap dapat dibaca ketika aturan tutup buku nanti diberlakukan. Perlakuan penjualan bertanggal mundur dan koreksi periode tertutup belum diputuskan.
+- **Tidak ada tutup buku.** Tidak ada periode yang dikunci, jadi penjualan bertanggal mundur dan koreksi transaksi boleh dilakukan kapan saja. Rekap, riwayat, dan cetak tetap dapat dibaca kapan saja. Stok bulanan tanggal 1-7 adalah hitung stok fisik di luar sistem.
 
 ## 9. Kebutuhan lintas perangkat dan sistem
 
@@ -414,7 +414,7 @@ Target di bawah ini adalah **usulan untuk uji coba**, karena belum ada pengukura
 
 | ID | Keputusan yang dibutuhkan | Penanggung jawab yang diusulkan | Kapan diperlukan |
 |---|---|---|---|
-| Q-01 | Project Plan menyebut tanggal 5. Apakah itu hari pelaksanaan tutup buku, batas periode transaksi, atau keduanya? Siapa yang menutup periode dan bagaimana menangani transaksi mundur atau koreksi sesudahnya? | Sony Snack + product + backend | Sebelum mengaktifkan tutup buku. Rekap dan cetak sudah bisa dikembangkan dengan rentang bebas. |
+| Q-01 — DIPUTUSKAN 1 Des 2026 | Project Plan menyebut tutup buku bulanan tanggal 5. Sony mengonfirmasi langsung (1 Des 2026): tidak ada tutup buku, hanya stok bulanan berupa hitung stok fisik, biasanya tanggal 1-7. Akibatnya: tidak ada fitur penguncian periode, tabel `closing_periods` dihapus dari ERD, dan kode `PERIOD_CLOSED` dihapus dari kontrak API. | Sony Snack + product + backend | Sudah diputuskan. |
 | Q-02 | Apakah pembeli langsung bisa mendapat diskon? Apakah harga beli atau harga jual dasar Rp0 boleh dicatat? Bagaimana kebijakan diskon 100%, total akhir Rp0, dan penjualan di bawah modal? Draft menerima diskon pada kedua tipe pembeli hingga 100% dan memberi peringatan pada total Rp0 atau laba negatif. | Sony Snack + product | Sebelum merilis kebijakan penjualan kepada pengelola. Kombinasi diskon item dan transaksi sudah disetujui. |
 | Q-03 | Jika koreksi jumlah membuat diskon Rp melebihi subtotal baru, apakah pengelola boleh mengganti diskon dari alur yang sama? Draft saat ini menolak koreksi tersebut dan mengarahkan perhatian ke potongan yang perlu ditinjau. | Sony Snack + product + desain | Sebelum memperluas koreksi dari jumlah ke harga atau diskon. Uji penolakan pada alur yang sekarang. |
 | Q-04 | Bagian mana dari catatan 2023–2025 yang sudah lengkap dan bisa dipakai? Apakah nilainya kotor atau setelah diskon? Tentukan tanggal mulai dan kanal operasional yang tercakup, cara pembaruan (impor file atau basis data), serta siapa yang memvalidasi impor. | Sony Snack + tim Data Science + backend | Sebelum menggabungkan seri sebagai data aktual dan mengaktifkan impor operasional. |
@@ -480,7 +480,7 @@ Project Plan menempatkan pengujian sejak pengembangan tiap fitur. Tim mencatat h
 | Produk, stok awal, barang masuk | `INV-01–05` | §3, §5, §7, §10 | `products`, `transaksi`, `transaksi_item`, `stock_movements` |
 | Mitra dan acuan harga | `MTR-01–04` | §4, §6 | `pihak`, `harga_mitra`, `products` |
 | Penjualan, riwayat, koreksi | `TRX-01–04` | §6–8, §10–11 | `transaksi`, `transaksi_item`, `stock_movements`, `koreksi_log`, `idempotency_requests` |
-| Rekap, cetak, analitik | `REP-01–03` | §9–11 | `transaksi`, `transaksi_item`, `pendapatan_harian_historis`, `periode_tutup_buku` |
+| Rekap, cetak, analitik | `REP-01–03` | §9–11 | `transaksi`, `transaksi_item`, `pendapatan_harian_historis` |
 | Bot WhatsApp | UI web hanya memuat kontak publik. `D-10` mencatat bot belum tergambar. | Memuat kanal transaksi dan aturan penjualan. Akses pengelola lewat WhatsApp, gerbang Express, dan kontrak Express ke FastAPI mengikuti FR-16 dan Lampiran A. | `transaksi.kanal`, `users`, `stock_movements`, `idempotency_requests` |
 | Peringatan stok minimum | Belum ada rancangan kontrol. | Belum menjabarkan pengaturan batas atau peringatan. | `products.stok_minimum` |
 
@@ -517,5 +517,5 @@ Koreksi berikut berlaku sebelum kedua dokumen dibekukan sebagai versi 1:
 2. **Satu bahasa untuk nama field.** ERD memakai nama Indonesia (`nama`, `satuan`, `harga_beli`, tabel `pihak`) sedangkan kontrak API memakai nama Inggris (`name`, `unit`, `purchase_price`, `partners`). Pilih satu bahasa untuk nama tabel dan kolom sebelum skema Prisma dibuat, dan samakan kedua dokumen. Nama di kontrak API yang menghadap web dan nama di database tidak harus sama huruf per huruf, tetapi pemetaannya harus tertulis, bukan ditebak.
 3. **Tabel hasil perkiraan ditambahkan ke ERD**, misalnya `perkiraan_pendapatan` berisi horizon, periode, nilai, status, alasan, dan waktu pembaruan, supaya respons `forecasts[]` di kontrak API punya sumber data.
 4. **Kolom `pedes` pada tabel products dihapus.** Kolom itu tidak berasal dari Project Plan maupun UI Spec dan tidak dipakai kebutuhan mana pun di PRD ini.
-5. **Kolom dan tabel yang belum dipakai ditandai jelas sebagai cadangan**: `products.stok_minimum` menunggu FR-17 dikerjakan, dan `periode_tutup_buku` menunggu keputusan Q-01. Keduanya tidak boleh dianggap fitur aktif.
+5. **Kolom yang belum dipakai ditandai jelas sebagai cadangan**: `products.stok_minimum` menunggu FR-17 dikerjakan dan tidak boleh dianggap fitur aktif. Tabel `periode_tutup_buku` (`closing_periods`) sudah DIHAPUS dari ERD menyusul keputusan Q-01 tanggal 1 Des 2026 (Sony tidak punya tutup buku).
 
