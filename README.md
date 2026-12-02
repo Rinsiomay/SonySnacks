@@ -6,7 +6,7 @@ Sony Snack adalah distributor makanan ringan. Selama ini stok dicatat di buku tu
 
 ## Yang dibangun
 
-- **Katalog publik** untuk pelanggan: daftar produk dan harga jual.
+- **Katalog publik** untuk pelanggan: daftar produk berupa foto, nama, dan deskripsi. Harga dan stok tidak ditampilkan karena privat, sesuai permintaan Sony.
 - **Dasbor pemilik**: kelola produk dan stok, lihat catatan penjualan.
 - **Dasbor analitik penjualan**: omzet, laba, dan produk terlaris, plus prediksi sederhana dari data historis.
 - **Chatbot WhatsApp khusus pemilik**: pemilik mencatat stok dan penjualan dengan bahasa sehari hari, sistem menerjemahkannya jadi data terstruktur. Chatbot ini untuk pencatatan pribadi pemilik, bukan untuk pelanggan memesan.

@@ -88,7 +88,7 @@ Di HP, halaman privat utama dan detail memakai navigasi bawah **Dashboard**, **S
 
 ### FR-01 · Katalog, lokasi, dan kontak publik
 
-Landing dan detail produk bisa dibuka tanpa akun. Landing memuat foto, nama, dan deskripsi singkat produk aktif, alamat usaha, tautan Google Maps, nama kontak, serta WhatsApp publik. Detail mengisi nama produk pada pesan WhatsApp awal. Sesuai konfirmasi setelah Project Plan terbit, harga jual, harga beli, dan ketersediaan stok tetap privat. Calon pembeli membicarakan harga dan ketentuan langsung dengan Sony karena penawaran dapat berbeda menurut pembeli dan transaksi.
+Landing dan detail produk bisa dibuka tanpa akun. Landing memuat foto, nama, dan deskripsi singkat produk aktif, alamat usaha, tautan Google Maps, nama kontak, serta WhatsApp publik. Detail mengisi nama produk pada pesan WhatsApp awal. Sesuai permintaan langsung Sony yang dikonfirmasi ulang pada 3 Desember 2026, katalog publik hanya menampilkan foto, nama, dan deskripsi produk. Harga jual, harga beli, dan ketersediaan stok tetap privat dan tidak ditampilkan di katalog publik. Calon pembeli membicarakan harga dan ketentuan langsung dengan Sony karena penawaran dapat berbeda menurut pembeli dan transaksi.
 
 **Kriteria penerimaan**
 
@@ -492,7 +492,7 @@ Papan tugas resmi tim tinggal di bagian ini: kode tugas, pemilik, yang ditunggu,
 |---|---|---|---|---|
 | H-01 | Bekukan ERD dan kontrak API versi 1 dari UI Spec, termasuk kontrak Express ke FastAPI (Lampiran A) | Rindra (pemilik kontrak), semua divisi usul | - | Dokumen di repo, semua divisi menyatakan bisa mulai dari dokumen itu |
 | FS-01 | Database PostgreSQL + skema Prisma dari ERD + data seed sementara | Ridho | H-01 | Skema jalan dari ERD, seed terisi tanpa data identitas toko atau sales |
-| FS-02 | Katalog publik (alur bukti pertama, ujung ke ujung) | Rindra | FS-01 | Daftar produk tampil dari database lewat api, respons publik tanpa harga dan stok |
+| FS-02 | Katalog publik (alur bukti pertama, ujung ke ujung) | Rindra | FS-01 | Daftar produk tampil dari database lewat api, respons publik tanpa harga dan stok. Catatan urutan: desain landing page belum dibuat, jadi pengerjaan frontend dimulai dari setup, token, komponen, dan layar lain dulu; halaman katalog publik dikerjakan terakhir setelah desainnya ada. |
 | FS-03 | Login pengelola dan dashboard privat | Ridho, Rizky | FS-01 | Sesi yang sah membuka dashboard, akses tanpa sesi ditolak |
 | FS-04 | Produk, stok, dan barang masuk | Ridho, Rizky | FS-03 | Tambah produk dan barang masuk mengubah stok dan tercatat di mutasi |
 | FS-05 | Mitra dan harga acuan | Rizky | FS-03 | Harga acuan per mitra tersimpan dan terpakai sebagai nilai awal penjualan |
