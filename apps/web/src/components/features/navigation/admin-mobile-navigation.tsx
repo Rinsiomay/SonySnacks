@@ -1,0 +1,147 @@
+"use client";
+
+import { ArrowRight, Menu, X } from "lucide-react";
+import Link from "next/link";
+import { type KeyboardEvent, type Ref, useEffect, useId, useRef, useState } from "react";
+
+import { adminNavigationIcons, type AdminNavigationLink } from "./navigation-link";
+
+export interface AdminMobileNavigationProps {
+  links: readonly AdminNavigationLink[];
+  currentHref?: string;
+  menuLinks?: readonly AdminNavigationLink[];
+}
+
+export interface AdminMobileMenuPanelProps {
+  links: readonly AdminNavigationLink[];
+  currentHref?: string;
+  onClose: () => void;
+  closeButtonRef?: Ref<HTMLButtonElement>;
+}
+
+const focus = "focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-asah-action-strong";
+const navigationItem = "flex min-h-[52px] min-w-0 flex-col items-center justify-center gap-[3px] rounded-2xl px-asah-4 py-asah-4 text-center text-[11px] leading-tight font-[550] text-asah-text-secondary [overflow-wrap:anywhere] hover:bg-asah-surface";
+
+export function AdminMobileMenuPanel({
+  links,
+  currentHref,
+  onClose,
+  closeButtonRef,
+}: AdminMobileMenuPanelProps) {
+  return (
+    <div className="rounded-2xl border border-asah-line bg-asah-white p-asah-12 font-asah-sans text-asah-ink">
+      <div aria-hidden="true" className="mx-auto my-asah-4 h-asah-4 w-asah-32 rounded-full bg-asah-line" />
+      <div className="flex min-h-[44px] items-center justify-between gap-asah-12">
+        <p className="text-[19px] font-bold">Menu</p>
+        <button
+          type="button"
+          ref={closeButtonRef}
+          aria-label="Tutup menu"
+          onClick={onClose}
+          className={`flex size-[44px] shrink-0 items-center justify-center rounded-lg bg-asah-surface hover:bg-asah-cream ${focus}`}
+        >
+          <X aria-hidden="true" size={20} />
+        </button>
+      </div>
+      <nav aria-label="Menu admin">
+        <ul>
+          {links.map(({ href, label, icon }) => {
+            const Icon = adminNavigationIcons[icon];
+            return (
+              <li key={href}>
+                <Link
+                  href={href}
+                  aria-current={currentHref === href ? "page" : undefined}
+                  onClick={onClose}
+                  className={`flex min-h-asah-48 items-center gap-asah-10 border-b border-asah-line px-asah-10 py-asah-4 text-sm font-[650] hover:bg-asah-surface aria-[current=page]:bg-asah-cream aria-[current=page]:text-asah-action-strong ${focus}`}
+                >
+                  <Icon aria-hidden="true" size={19} className="shrink-0" />
+                  <span className="min-w-0 flex-1 [overflow-wrap:anywhere]">{label}</span>
+                  <ArrowRight aria-hidden="true" size={16} className="shrink-0 text-asah-text-secondary" />
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      </nav>
+    </div>
+  );
+}
+
+export function AdminMobileNavigation({
+  links,
+  currentHref,
+  menuLinks = [],
+}: AdminMobileNavigationProps) {
+  const [open, setOpen] = useState(false);
+  const panelId = useId();
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const menuVisible = open && menuLinks.length > 0;
+
+  useEffect(() => {
+    if (menuVisible) closeButtonRef.current?.focus();
+  }, [menuVisible]);
+
+  function closeMenu() {
+    setOpen(false);
+    triggerRef.current?.focus();
+  }
+
+  function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+    if (event.key === "Escape" && menuVisible) {
+      event.preventDefault();
+      event.stopPropagation();
+      closeMenu();
+    }
+  }
+
+  return (
+    <div onKeyDown={onKeyDown} className="font-asah-sans min-[810px]:hidden">
+      {menuLinks.length > 0 && (
+        <div id={panelId} hidden={!menuVisible} className="mb-asah-8">
+          <AdminMobileMenuPanel
+            links={menuLinks}
+            currentHref={currentHref}
+            closeButtonRef={closeButtonRef}
+            onClose={closeMenu}
+          />
+        </div>
+      )}
+      <nav aria-label="Navigasi admin" className="rounded-3xl border border-asah-line bg-asah-white px-asah-6 py-[5px]">
+        <ul className="flex gap-asah-4">
+          {links.map(({ href, label, icon }) => {
+            const Icon = adminNavigationIcons[icon];
+            return (
+              <li key={href} className="min-w-0 flex-1">
+                <Link
+                  href={href}
+                  aria-current={currentHref === href ? "page" : undefined}
+                  className={`${navigationItem} aria-[current=page]:bg-asah-cream aria-[current=page]:font-bold aria-[current=page]:text-asah-action-strong ${focus}`}
+                >
+                  <Icon aria-hidden="true" size={22} className="shrink-0" />
+                  {label}
+                </Link>
+              </li>
+            );
+          })}
+          {menuLinks.length > 0 && (
+            <li className="min-w-0 flex-1">
+              <button
+                type="button"
+                ref={triggerRef}
+                aria-expanded={menuVisible}
+                aria-controls={panelId}
+                onClick={() => setOpen(!menuVisible)}
+                className={`${navigationItem} w-full aria-expanded:bg-asah-cream aria-expanded:font-bold aria-expanded:text-asah-action-strong ${focus}`}
+              >
+                <Menu aria-hidden="true" size={22} className="shrink-0" />
+                Menu
+              </button>
+            </li>
+          )}
+        </ul>
+      </nav>
+    </div>
+  );
+}
