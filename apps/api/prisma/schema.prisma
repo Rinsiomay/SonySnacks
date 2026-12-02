@@ -1,0 +1,360 @@
+// Skema database Sony Snack, turunan langsung dari docs/erd.md (ERD v1).
+// Nama tabel, kolom, dan nilai enum di database persis mengikuti ERD.
+// Aturan yang tidak bisa ditulis di file ini (CHECK, unique parsial, unique nama
+// ternormalisasi, FK komposit ke log koreksi, mutasi hanya ditambahkan) ada di
+// SQL migrasi awal: prisma/migrations/*_init/migration.sql.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ---------- Enum (ERD: kolom bertipe enum) ----------
+
+enum PartnerType {
+  toko
+  sales
+
+  @@map("partner_type")
+}
+
+enum RevenueDefinition {
+  setelah_diskon
+  kotor
+  belum_diketahui
+
+  @@map("revenue_definition")
+}
+
+enum ForecastHorizon {
+  week
+  month
+
+  @@map("forecast_horizon")
+}
+
+enum ForecastStatus {
+  available
+  insufficient_data
+  not_configured
+
+  @@map("forecast_status")
+}
+
+enum TransactionType {
+  penjualan
+  barang_masuk
+
+  @@map("transaction_type")
+}
+
+enum StockInSource {
+  pabrik
+  opening_stock
+
+  @@map("stock_in_source")
+}
+
+enum TransactionChannel {
+  dashboard
+  whatsapp
+
+  @@map("transaction_channel")
+}
+
+enum DiscountType {
+  rp
+  persen
+
+  @@map("discount_type")
+}
+
+enum PriceSource {
+  mitra
+  normal
+  manual
+
+  @@map("price_source")
+}
+
+enum MovementDirection {
+  in
+  out
+
+  @@map("movement_direction")
+}
+
+// ---------- Akses pengelola ----------
+
+model User {
+  id           String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  username     String   @unique @db.VarChar(50)
+  passwordHash String   @map("password_hash") @db.VarChar(255)
+  name         String   @db.VarChar(100)
+  /// ERD: varchar, hanya "admin". Ditegakkan CHECK users_role_check.
+  role         String   @default("admin") @db.VarChar(20)
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  sessions            AuthSession[]
+  idempotencyRequests IdempotencyRequest[]
+  transactions        Transaction[]
+  correctionLogs      CorrectionLog[]
+  stockMovements      StockMovement[]
+
+  @@map("users")
+}
+
+model AuthSession {
+  id        String    @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  tokenHash String    @unique @map("token_hash") @db.VarChar(128)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz(6)
+  revokedAt DateTime? @map("revoked_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId])
+  @@map("auth_sessions")
+}
+
+model IdempotencyRequest {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  userId         String   @map("user_id") @db.Uuid
+  /// Mencakup ID target jika ada, misalnya "corrections:<transaction_id>".
+  operation      String   @db.VarChar(200)
+  requestKey     String   @map("request_key") @db.VarChar(100)
+  requestHash    String   @map("request_hash") @db.VarChar(128)
+  responseStatus Int      @map("response_status")
+  responseBody   Json     @map("response_body")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  expiresAt      DateTime @map("expires_at") @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, operation, requestKey])
+  @@index([expiresAt])
+  @@map("idempotency_requests")
+}
+
+// ---------- Master ----------
+
+model Product {
+  id              String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  /// Dibuat server dan tetap.
+  sku             String   @unique @db.VarChar(32)
+  /// Unik juga menurut lower(btrim(name)): index products_name_normalized_key.
+  name            String   @unique @db.VarChar(150)
+  category        String   @db.VarChar(50)
+  description     String?
+  photoUrl        String?  @map("photo_url") @db.VarChar(500)
+  /// ERD: varchar, pak/toples/bal. Ditegakkan CHECK products_unit_check.
+  unit            String   @db.VarChar(10)
+  /// Rupiah per satuan.
+  purchasePrice   BigInt   @map("purchase_price")
+  /// Rupiah per satuan.
+  normalSalePrice BigInt?  @map("normal_sale_price")
+  stock           Int      @default(0)
+  /// CADANGAN: belum dipakai UI, menunggu FR-17.
+  minimumStock    Int?     @map("minimum_stock")
+  active          Boolean  @default(true)
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  partnerPrices    PartnerPrice[]
+  transactionItems TransactionItem[]
+
+  @@index([category])
+  @@map("products")
+}
+
+model Partner {
+  id        String      @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  /// Dibuat server dan tetap.
+  code      String      @unique @db.VarChar(32)
+  /// Unik juga menurut lower(btrim(name)): index partners_name_normalized_key.
+  name      String      @unique @db.VarChar(150)
+  type      PartnerType
+  contact   String?     @db.VarChar(150)
+  termsNote String?     @map("terms_note")
+  active    Boolean     @default(true)
+  createdAt DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime    @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  prices       PartnerPrice[]
+  transactions Transaction[]
+
+  @@map("partners")
+}
+
+model PartnerPrice {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  partnerId String   @map("partner_id") @db.Uuid
+  productId String   @map("product_id") @db.Uuid
+  /// Rupiah per satuan.
+  salePrice BigInt   @map("sale_price")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  partner Partner @relation(fields: [partnerId], references: [id], onDelete: Restrict)
+  product Product @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@unique([partnerId, productId])
+  @@index([productId])
+  @@map("partner_prices")
+}
+
+// ---------- Analitik ----------
+
+model HistoricalDailyRevenue {
+  id                String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  date              DateTime          @db.Date
+  /// Rupiah.
+  revenue           BigInt
+  /// Identitas dataset.
+  source            String            @db.VarChar(100)
+  revenueDefinition RevenueDefinition @map("revenue_definition")
+  isDummy           Boolean           @default(false) @map("is_dummy")
+  createdAt         DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([date, source])
+  @@map("historical_daily_revenue")
+}
+
+model RevenueForecast {
+  id         String          @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  horizon    ForecastHorizon
+  periodFrom DateTime        @map("period_from") @db.Date
+  periodTo   DateTime        @map("period_to") @db.Date
+  /// Rupiah, null bila status bukan available.
+  revenue    BigInt?
+  status     ForecastStatus
+  /// Label sumber estimasi: nama model atau baseline.
+  method     String?         @db.VarChar(100)
+  /// Terisi bila status bukan available.
+  reason     String?         @db.VarChar(255)
+  updatedAt  DateTime        @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([horizon, periodFrom])
+  @@map("revenue_forecasts")
+}
+
+// ---------- Transaksi, koreksi, dan mutasi stok ----------
+
+model Transaction {
+  id             String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  /// TRX-### atau BM-###, dibuat server.
+  number         String             @unique @db.VarChar(20)
+  type           TransactionType
+  /// Tanggal usaha (Asia/Jakarta) untuk laporan.
+  date           DateTime           @db.Date
+  stockInSource  StockInSource?     @map("stock_in_source")
+  partnerId      String?            @map("partner_id") @db.Uuid
+  /// Snapshot nama mitra saat transaksi.
+  partnerName    String?            @map("partner_name") @db.VarChar(150)
+  buyerName      String?            @map("buyer_name") @db.VarChar(150)
+  note           String?
+  channel        TransactionChannel
+  discountType   DiscountType?      @map("discount_type")
+  /// Rupiah bulat atau persen sampai 2 desimal.
+  discountValue  Decimal?           @map("discount_value") @db.Decimal(14, 2)
+  /// Rupiah.
+  discountAmount BigInt             @default(0) @map("discount_amount")
+  revision       Int                @default(1)
+  recordedBy     String             @map("recorded_by") @db.Uuid
+  createdAt      DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  partner        Partner?          @relation(fields: [partnerId], references: [id], onDelete: Restrict)
+  recorder       User              @relation(fields: [recordedBy], references: [id], onDelete: Restrict)
+  items          TransactionItem[]
+  correctionLogs CorrectionLog[]
+  stockMovements StockMovement[]
+
+  @@index([date])
+  @@index([createdAt])
+  @@index([partnerId])
+  @@map("transactions")
+}
+
+model TransactionItem {
+  id                           String        @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  transactionId                String        @map("transaction_id") @db.Uuid
+  productId                    String        @map("product_id") @db.Uuid
+  /// Snapshot saat transaksi.
+  productName                  String        @map("product_name") @db.VarChar(150)
+  quantity                     Int
+  /// Snapshot saat transaksi.
+  unit                         String        @db.VarChar(10)
+  /// Snapshot per satuan, null untuk barang masuk.
+  salePrice                    BigInt?       @map("sale_price")
+  /// Snapshot per satuan.
+  purchasePrice                BigInt        @map("purchase_price")
+  priceSource                  PriceSource?  @map("price_source")
+  discountType                 DiscountType? @map("discount_type")
+  discountValue                Decimal?      @map("discount_value") @db.Decimal(14, 2)
+  discountAmount               BigInt        @default(0) @map("discount_amount")
+  allocatedTransactionDiscount BigInt        @default(0) @map("allocated_transaction_discount")
+
+  transaction    Transaction     @relation(fields: [transactionId], references: [id], onDelete: Restrict)
+  product        Product         @relation(fields: [productId], references: [id], onDelete: Restrict)
+  stockMovements StockMovement[]
+
+  @@unique([transactionId, productId])
+  /// Target FK komposit dari stock_movements.
+  @@unique([transactionId, id])
+  @@index([productId])
+  @@map("transaction_items")
+}
+
+model CorrectionLog {
+  id             String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  transactionId  String   @map("transaction_id") @db.Uuid
+  revisionBefore Int      @map("revision_before")
+  revisionAfter  Int      @map("revision_after")
+  /// Snapshot transaksi dan item.
+  dataBefore     Json     @map("data_before")
+  /// Snapshot transaksi dan item.
+  dataAfter      Json     @map("data_after")
+  createdBy      String   @map("created_by") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  transaction    Transaction     @relation(fields: [transactionId], references: [id], onDelete: Restrict)
+  creator        User            @relation(fields: [createdBy], references: [id], onDelete: Restrict)
+  stockMovements StockMovement[]
+
+  @@unique([transactionId, revisionAfter])
+  /// Target FK komposit dari stock_movements (FK-nya ditulis di SQL migrasi).
+  @@unique([transactionId, id])
+  @@map("correction_logs")
+}
+
+model StockMovement {
+  id                String            @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  /// Urutan kejadian, dibuat saat insert (setelah produk dikunci).
+  sequence          BigInt            @unique @default(autoincrement())
+  transactionId     String            @map("transaction_id") @db.Uuid
+  transactionItemId String            @map("transaction_item_id") @db.Uuid
+  /// NULL untuk mutasi awal.
+  correctionLogId   String?           @map("correction_log_id") @db.Uuid
+  direction         MovementDirection
+  quantity          Int
+  stockBefore       Int               @map("stock_before")
+  stockAfter        Int               @map("stock_after")
+  createdBy         String            @map("created_by") @db.Uuid
+  createdAt         DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  transaction     Transaction     @relation(fields: [transactionId], references: [id], onDelete: Restrict)
+  /// FK komposit: item harus milik transaksi yang sama.
+  transactionItem TransactionItem @relation(fields: [transactionId, transactionItemId], references: [transactionId, id], onDelete: Restrict)
+  /// FK komposit: log koreksi harus milik transaksi yang sama. Dilewati bila correction_log_id NULL.
+  correctionLog   CorrectionLog?  @relation(fields: [transactionId, correctionLogId], references: [transactionId, id], onDelete: Restrict)
+  creator         User            @relation(fields: [createdBy], references: [id], onDelete: Restrict)
+
+  /// Satu mutasi per item dalam satu koreksi. Mutasi awal: unique parsial di SQL migrasi.
+  @@unique([correctionLogId, transactionItemId])
+  @@index([transactionItemId])
+  @@map("stock_movements")
+}
