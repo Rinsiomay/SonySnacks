@@ -87,7 +87,7 @@ erDiagram
         varchar number UK "TRX-### atau BM-###, dibuat server"
         enum type "penjualan atau barang_masuk"
         date date "tanggal usaha untuk laporan"
-        enum stock_in_source "pabrik atau stok_awal, nullable untuk penjualan"
+        enum stock_in_source "pabrik atau opening_stock, nullable untuk penjualan"
         uuid partner_id FK "nullable, penjualan ke mitra saja"
         varchar partner_name "snapshot, nullable, penjualan ke mitra saja"
         varchar buyer_name "nullable, penjualan tanpa mitra saja"

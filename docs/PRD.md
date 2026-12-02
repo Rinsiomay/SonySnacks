@@ -110,7 +110,7 @@ Pengelola masuk dengan username dan kata sandi. Dashboard membuka akses cepat ke
 - [ ] Ringkasan awal memakai awal bulan berjalan sampai hari ini dalam zona usaha. Masa tanpa penjualan menunjukkan omzet dan laba `Rp0`. Jumlah produk aktif tetap mengikuti data produk.
 - [ ] Aktivitas penjualan menunjukkan nomor, penerima, waktu, dan nilai penjualan setelah diskon. Barang masuk menunjukkan identitas produk dan jumlah bersatuan. Tautan riwayat dan analitik membuka tujuan yang sesuai.
 
-**Rujukan** UI `ADM-01–02`. API §2–3. ERD `users`, `auth_sessions`, `transaksi`.
+**Rujukan** UI `ADM-01–02`. API §2–3. ERD `users`, `auth_sessions`, `transactions`.
 
 ### FR-03 · Daftar dan detail produk gudang
 
@@ -124,7 +124,7 @@ Pengelola dapat mencari produk berdasarkan nama dan kategori, melihat stok bersa
 - [ ] Produk tanpa transaksi memiliki keadaan riwayat kosong. Pengelola juga dapat membuka **Riwayat mutasi stok** per produk untuk melihat kejadian awal dan selisih koreksi. Sediakan jalur dari Detail Produk di HP dan desktop. Letak kontrol mengikuti Q-06.
 - [ ] Riwayat mutasi menampilkan arah, jumlah, saldo sebelum dan sesudah, waktu pencatatan, serta nomor transaksi dengan tautan ke detail. Mutasi koreksi diberi penanda. Setelah penjualan `5 → 4` dikoreksi, riwayat menunjukkan mutasi awal `keluar 5` dan mutasi koreksi `masuk 1`, sedangkan daftar transaksi produk menampilkan kuantitas penjualan terkini `4`.
 
-**Rujukan** Project Plan §D alur admin. UI `INV-01`, `INV-03`, `D-05`. API §3 dan §7, termasuk `GET /products/{id}/stock-movements`. ERD `products`, `transaksi_item`, `stock_movements`. Canvas sekarang menggambar daftar transaksi. Tampilan mutasi per kejadian perlu dirancang menggunakan data audit yang sudah ada di kontrak.
+**Rujukan** Project Plan §D alur admin. UI `INV-01`, `INV-03`, `D-05`. API §3 dan §7, termasuk `GET /products/{id}/stock-movements`. ERD `products`, `transaction_items`, `stock_movements`. Canvas sekarang menggambar daftar transaksi. Tampilan mutasi per kejadian perlu dirancang menggunakan data audit yang sudah ada di kontrak.
 
 ### FR-04 · Tambah dan edit produk
 
@@ -138,7 +138,7 @@ Wizard Tambah Produk menyimpan nama, kategori, satuan, stok awal, dan harga beli
 - [ ] Pengelola dapat menambah, mengganti, atau mengosongkan foto sesuai kontrak. Unggahan menerima JPEG, PNG, atau WebP hingga 5 MiB.
 - [ ] Perubahan harga beli atau harga normal berlaku untuk transaksi berikutnya. Harga, modal, dan satuan yang sudah tercatat pada transaksi sebelumnya tetap mengikuti snapshot.
 
-**Rujukan** UI `INV-02`, `INV-04`. API §1 dan §3. ERD `products`, `transaksi`, `transaksi_item`, `stock_movements`.
+**Rujukan** UI `INV-02`, `INV-04`. API §1 dan §3. ERD `products`, `transactions`, `transaction_items`, `stock_movements`.
 
 ### FR-05 · Barang masuk
 
@@ -151,7 +151,7 @@ Pengelola mencatat satu produk per penerimaan manual dari pabrik. Wizard meminta
 - [ ] Jika stok saat simpan `36 pak` dan penerimaan `20 pak`, hasil simpan menunjukkan `56 pak`, nomor barang masuk, dan catatan mutasi `+20`. Jika stok berubah selama pengisian, layar sukses memakai nilai aktual yang dibukukan server.
 - [ ] Barang masuk manual berlabel asal pabrik. Barang masuk otomatis dari Tambah Produk berlabel stok awal. Keduanya muncul di riwayat tanpa nilai penjualan.
 
-**Rujukan** UI `INV-05`, `TRX-02–03`. API §3, §5, dan §7. ERD `transaksi`, `transaksi_item`, `stock_movements`.
+**Rujukan** UI `INV-05`, `TRX-02–03`. API §3, §5, dan §7. ERD `transactions`, `transaction_items`, `stock_movements`.
 
 ### FR-06 · Profil mitra
 
@@ -163,7 +163,7 @@ Pengelola dapat mencari nama, menyaring jenis **Toko** atau **Sales**, serta men
 - [ ] Daftar menampilkan nama, kode, jenis, dan kontak. Tampilkan **Belum ada kontak** bila kosong. Daftar yang belum berisi mitra menawarkan aksi Tambah Mitra.
 - [ ] Edit mitra mengubah data master. Nama mitra pada penjualan lama tetap memakai nama yang tercatat pada penjualan tersebut.
 
-**Rujukan** UI `MTR-01–03`. API §4 dan §7. ERD `pihak`, `transaksi`.
+**Rujukan** UI `MTR-01–03`. API §4 dan §7. ERD `partners`, `transactions`.
 
 ### FR-07 · Harga acuan beberapa produk untuk satu mitra
 
@@ -176,7 +176,7 @@ Editor harga acuan menyimpan beberapa produk untuk satu mitra dalam satu aksi. S
 - [ ] Harga yang tidak dikirim dalam batch, harga milik mitra lain, dan transaksi lama tetap mengikuti data masing-masing.
 - [ ] Form HP bisa digulir saat keyboard terbuka. Pengelola tetap bisa melihat dan mengedit baris yang ditandai bermasalah.
 
-**Rujukan** UI `MTR-02`, `MTR-04`. API §4. ERD `harga_mitra`, `pihak`, `products`.
+**Rujukan** UI `MTR-02`, `MTR-04`. API §4. ERD `partner_prices`, `partners`, `products`.
 
 ### FR-08 · Pembeli, item, dan harga pada Catat Penjualan
 
@@ -195,7 +195,7 @@ Setiap stok keluar dalam alur gudang dicatat sebagai penjualan. Pengelola memili
 - [ ] Edit harga pada satu penjualan hanya mengubah harga transaksi tersebut. Jumlah, satuan, modal, harga jual, dan sumber harga tercatat per item.
 - [ ] Pratinjau menampilkan penerima, tanggal, produk, jumlah, stok sebelum dan sesudah, serta ringkasan angka. Kembali atau Ubah mempertahankan isian. Konfirmasi menyajikan nomor penjualan, total akhir, hasil stok aktual, dan tautan Lihat transaksi.
 
-**Rujukan** UI `TRX-01`, `D-04`, `D-06`. API §6–7. ERD `harga_mitra`, `transaksi`, `transaksi_item`.
+**Rujukan** UI `TRX-01`, `D-04`, `D-06`. API §6–7. ERD `partner_prices`, `transactions`, `transaction_items`.
 
 ### FR-09 · Diskon item, diskon transaksi, dan laba
 
@@ -209,7 +209,7 @@ Sony dapat memakai diskon item dan diskon transaksi secara bersamaan. Pada item,
 - [ ] Potongan tingkat transaksi dibagikan ke item secara proporsional setelah diskon item. Jumlah bagian yang dibagikan tepat sama dengan potongan transaksi dan total per produk tepat sama dengan total penjualan.
 - [ ] Pratinjau, hasil simpan, detail, dan rekap memakai perhitungan server yang sama. Fixture `TRX-025` pada §8 menjadi contoh uji integrasi.
 
-**Rujukan** UI `TRX-01`, `TRX-03`, `D-01–02`. API §6–7, §10–11. ERD `transaksi`, `transaksi_item`. Aturan diskon untuk pembeli langsung, transaksi nol, dan jual rugi masih mengikuti keputusan terbuka Q-02.
+**Rujukan** UI `TRX-01`, `TRX-03`, `D-01–02`. API §6–7, §10–11. ERD `transactions`, `transaction_items`. Aturan diskon untuk pembeli langsung, transaksi nol, dan jual rugi masih mengikuti keputusan terbuka Q-02.
 
 ### FR-10 · Penyimpanan transaksi dan pemulihan saat gagal
 
@@ -235,7 +235,7 @@ Riwayat menampilkan penjualan dan barang masuk dari pencatatan operasional. Peng
 - [ ] Detail penjualan memuat penerima, tanggal, nomor, catatan jika tersedia, jumlah, satuan, harga yang dipakai, modal, dan laba. Untuk transaksi berdiskon, rincian dan total cocok dengan hasil simpan. Posisi dan bentuk rincian diskon perlu ditambahkan pada desain detail.
 - [ ] Detail barang masuk memuat produk, asal, jumlah, dan konteks stok sebelum/sesudah saat pembukuan. Detail Produk menyediakan angka stok terkini. Penjualan dan barang masuk yang dikoreksi menampilkan jumlah dan nilai terbaru dengan nomor yang sama.
 
-**Rujukan** UI `TRX-02–04`, `D-02`, `D-06`. API §7–8. ERD `transaksi`, `transaksi_item`, `stock_movements`.
+**Rujukan** UI `TRX-02–04`, `D-02`, `D-06`. API §7–8. ERD `transactions`, `transaction_items`, `stock_movements`.
 
 ### FR-12 · Koreksi jumlah penjualan dan barang masuk
 
@@ -249,7 +249,7 @@ Pengelola dapat mengoreksi jumlah item yang sudah ada. Sebelum menyimpan, ia mel
 - [ ] Diskon persen dan pembagian potongan transaksi dihitung ulang dengan harga snapshot. Potongan Rp tetap dipakai jika masih muat dalam dasar potongan baru. Jika melebihi dasar, draft kontrak mengembalikan pesan pada potongan terkait dan tidak menyimpan koreksi. Keputusan mengedit potongan dari alur koreksi ada di Q-03.
 - [ ] Koreksi yang berhasil memperbarui Detail Produk, Riwayat, Detail Transaksi, dan laporan sesuai konteks layar. Jumlah pesanan di rekap tetap satu dan transaksi tetap mengikuti tanggal penjualan awal.
 
-**Rujukan** UI `TRX-04`, `D-03`. API §8–11. ERD `koreksi_log`, `stock_movements`, `transaksi`, `transaksi_item`.
+**Rujukan** UI `TRX-04`, `D-03`. API §8–11. ERD `correction_logs`, `stock_movements`, `transactions`, `transaction_items`.
 
 ### FR-13 · Rekap penjualan dan cetak
 
@@ -263,7 +263,7 @@ Pengelola memilih rentang tanggal bebas dan melihat jumlah transaksi, total penj
 - [ ] **Cetak rekap** membuka pratinjau A4 potret dengan nama usaha, periode, tanggal cetak, angka ringkasan, rincian produk, dan nomor halaman. Hasil cetak memuat angka dan periode yang sedang ditinjau. Opsi simpan PDF mengikuti dukungan dialog cetak perangkat.
 - [ ] Pada laporan panjang, kepala tabel muncul lagi pada halaman berikutnya dan toolbar tidak ikut tercetak. Uji hasil cetak dari browser desktop dan pratinjau pada HP.
 
-**Rujukan** UI `REP-01–02`, `D-07`. API §9. ERD `transaksi`, `transaksi_item`.
+**Rujukan** UI `REP-01–02`, `D-07`. API §9. ERD `transactions`, `transaction_items`.
 
 ## 7. Analitik, data historis, dan fitur tambahan
 
@@ -288,7 +288,7 @@ Project Plan menyebut data historis Sony periode 2023–2025 berupa catatan buku
 - [ ] Tim dapat memperbarui data analitik lewat impor file atau pembaruan basis data. Pengulangan impor untuk sumber dan tanggal yang sama tidak menambah nilai rangkap. Setelah pembaruan, grafik dan tabel memakai data terbaru yang sudah divalidasi. Cara impor ada di Q-04.
 - [ ] Bila data Sony kurang, dataset sintetis berlabel **DUMMY** dapat mendukung demo, riset, atau pengujian. Data ritel publik yang digunakan sebagai pembanding dicatat sumbernya. Dokumentasikan cara pembuatan atau pemilihan data pengganti. Pendapatan aktual Sony dan metrik operasional hanya memakai sumber aktual yang telah disetujui.
 
-**Rujukan** Project Plan §B, §D–F. UI `REP-03`, `D-08`. API §9, §11. ERD `pendapatan_harian_historis`, `transaksi`, `transaksi_item`. Dataset, metode impor, dan tanggal mulai operasional mengikuti Q-04.
+**Rujukan** Project Plan §B, §D–F. UI `REP-03`, `D-08`. API §9, §11. ERD `historical_daily_revenue`, `transactions`, `transaction_items`. Dataset, metode impor, dan tanggal mulai operasional mengikuti Q-04.
 
 ### FR-15 · Perkiraan pendapatan dan evaluasi model (P0)
 
@@ -325,7 +325,7 @@ Bot menerima pesan teks dari pengelola berizin untuk mengecek stok atau mencatat
 - [ ] Penjualan dari bot dapat dibuka di Riwayat dan tercermin di stok serta rekap setelah data dimuat ulang. Pengiriman ulang pesan yang sama dari gateway tidak menggandakan transaksi atau mengurangi stok dua kali.
 - [ ] Pengelola tetap dapat memakai Catat Penjualan di web ketika kanal WhatsApp bermasalah, dan perilaku cadangan Telegram (bila diaktifkan) mengikuti pagar yang sama.
 
-**Rujukan** Project Plan §A–F. Notulensi mentoring 27 November 2026. UI `D-10`. ERD `transaksi.kanal` menyediakan nilai `whatsapp`. Bentuk pesan antara Express dan ai-service diatur di kontrak API bagian Express ke FastAPI (lihat Lampiran A).
+**Rujukan** Project Plan §A–F. Notulensi mentoring 27 November 2026. UI `D-10`. ERD `transactions.channel` menyediakan nilai `whatsapp`. Bentuk pesan antara Express dan ai-service diatur di kontrak API bagian Express ke FastAPI (lihat Lampiran A).
 
 ### FR-17 · Peringatan stok minimum (P1)
 
@@ -337,7 +337,7 @@ Pengelola dapat mengatur batas minimum per produk. Dashboard privat memberi peri
 - [ ] Untuk batas `5 bal`, stok `4 bal` menampilkan peringatan dan stok `5 bal` atau lebih tidak menampilkannya. Barang masuk, penjualan, atau koreksi memperbarui hasil setelah data dimuat ulang.
 - [ ] Peringatan mengidentifikasi produk, stok aktual bersatuan, dan batasnya di dashboard privat. Katalog publik tetap mengikuti visibilitas FR-01.
 
-**Rujukan** Project Plan §B menandai fitur ini sebagai tambahan. ERD memiliki `products.stok_minimum`. Pengaturan batas dan penyajian peringatan belum ditentukan di UI Screen Spec dan kontrak API. Detail penempatan mengikuti Q-09.
+**Rujukan** Project Plan §B menandai fitur ini sebagai tambahan. ERD memiliki `products.minimum_stock`. Pengaturan batas dan penyajian peringatan belum ditentukan di UI Screen Spec dan kontrak API. Detail penempatan mengikuti Q-09.
 
 ### FR-18 · Kemampuan yang bisa dibahas untuk versi berikutnya (P2)
 
@@ -476,13 +476,13 @@ Project Plan menempatkan pengujian sejak pengembangan tiap fitur. Tim mencatat h
 
 | Area | UI Screen Spec Sony Snack.md | API contract - Sony Snack.md | ERD Sony Snack.mmd |
 |---|---|---|---|
-| Publik, login, dashboard | `PUB-01–02`, `ADM-01–02` | §2–3 | `users`, `auth_sessions`, `products`, `transaksi`. Profil publik berasal dari konfigurasi sesuai kontrak. |
-| Produk, stok awal, barang masuk | `INV-01–05` | §3, §5, §7, §10 | `products`, `transaksi`, `transaksi_item`, `stock_movements` |
-| Mitra dan acuan harga | `MTR-01–04` | §4, §6 | `pihak`, `harga_mitra`, `products` |
-| Penjualan, riwayat, koreksi | `TRX-01–04` | §6–8, §10–11 | `transaksi`, `transaksi_item`, `stock_movements`, `koreksi_log`, `idempotency_requests` |
-| Rekap, cetak, analitik | `REP-01–03` | §9–11 | `transaksi`, `transaksi_item`, `pendapatan_harian_historis` |
-| Bot WhatsApp | UI web hanya memuat kontak publik. `D-10` mencatat bot belum tergambar. | Memuat kanal transaksi dan aturan penjualan. Akses pengelola lewat WhatsApp, gerbang Express, dan kontrak Express ke FastAPI mengikuti FR-16 dan Lampiran A. | `transaksi.kanal`, `users`, `stock_movements`, `idempotency_requests` |
-| Peringatan stok minimum | Belum ada rancangan kontrol. | Belum menjabarkan pengaturan batas atau peringatan. | `products.stok_minimum` |
+| Publik, login, dashboard | `PUB-01–02`, `ADM-01–02` | §2–3 | `users`, `auth_sessions`, `products`, `transactions`. Profil publik berasal dari konfigurasi sesuai kontrak. |
+| Produk, stok awal, barang masuk | `INV-01–05` | §3, §5, §7, §10 | `products`, `transactions`, `transaction_items`, `stock_movements` |
+| Mitra dan acuan harga | `MTR-01–04` | §4, §6 | `partners`, `partner_prices`, `products` |
+| Penjualan, riwayat, koreksi | `TRX-01–04` | §6–8, §10–11 | `transactions`, `transaction_items`, `stock_movements`, `correction_logs`, `idempotency_requests` |
+| Rekap, cetak, analitik | `REP-01–03` | §9–11 | `transactions`, `transaction_items`, `historical_daily_revenue` |
+| Bot WhatsApp | UI web hanya memuat kontak publik. `D-10` mencatat bot belum tergambar. | Memuat kanal transaksi dan aturan penjualan. Akses pengelola lewat WhatsApp, gerbang Express, dan kontrak Express ke FastAPI mengikuti FR-16 dan Lampiran A. | `transactions.channel`, `users`, `stock_movements`, `idempotency_requests` |
+| Peringatan stok minimum | Belum ada rancangan kontrol. | Belum menjabarkan pengaturan batas atau peringatan. | `products.minimum_stock` |
 
 ## 14. Papan tugas
 
@@ -517,5 +517,5 @@ Koreksi berikut berlaku sebelum kedua dokumen dibekukan sebagai versi 1:
 2. **Satu bahasa untuk nama field.** ERD memakai nama Indonesia (`nama`, `satuan`, `harga_beli`, tabel `pihak`) sedangkan kontrak API memakai nama Inggris (`name`, `unit`, `purchase_price`, `partners`). Pilih satu bahasa untuk nama tabel dan kolom sebelum skema Prisma dibuat, dan samakan kedua dokumen. Nama di kontrak API yang menghadap web dan nama di database tidak harus sama huruf per huruf, tetapi pemetaannya harus tertulis, bukan ditebak.
 3. **Tabel hasil perkiraan ditambahkan ke ERD**, misalnya `perkiraan_pendapatan` berisi horizon, periode, nilai, status, alasan, dan waktu pembaruan, supaya respons `forecasts[]` di kontrak API punya sumber data.
 4. **Kolom `pedes` pada tabel products dihapus.** Kolom itu tidak berasal dari Project Plan maupun UI Spec dan tidak dipakai kebutuhan mana pun di PRD ini.
-5. **Kolom yang belum dipakai ditandai jelas sebagai cadangan**: `products.stok_minimum` menunggu FR-17 dikerjakan dan tidak boleh dianggap fitur aktif. Tabel `periode_tutup_buku` (`closing_periods`) sudah DIHAPUS dari ERD menyusul keputusan Q-01 tanggal 1 Des 2026 (Sony tidak punya tutup buku).
+5. **Kolom yang belum dipakai ditandai jelas sebagai cadangan**: `products.minimum_stock` menunggu FR-17 dikerjakan dan tidak boleh dianggap fitur aktif. Tabel `periode_tutup_buku` (`closing_periods`) sudah DIHAPUS dari ERD menyusul keputusan Q-01 tanggal 1 Des 2026 (Sony tidak punya tutup buku).
 
