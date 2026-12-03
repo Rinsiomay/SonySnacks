@@ -1,0 +1,92 @@
+/* SonySnack.pen, frame Design System (K5djp). */
+@theme static {
+  --color-asah-orange: #FF5C06;
+  --color-asah-cream: #FFF4DA;
+  --color-asah-ink: #101828;
+  --color-asah-black: #000000;
+  --color-asah-white: #FFFFFF;
+  --color-asah-surface: #FAFAFA;
+  --color-asah-muted: #787878;
+  --color-asah-blue: #155DEE;
+  --color-asah-line: #E0E0E0;
+  --color-asah-text-secondary: #545454;
+  --color-asah-action-strong: #B63A00;
+  --color-asah-success: #176343;
+  --color-asah-warning: #785000;
+  --color-asah-error: #A22622;
+  --color-asah-info: #174DA6;
+  --color-asah-success-bg: #E7F6EE;
+  --color-asah-warning-bg: #FFF4DA;
+  --color-asah-error-bg: #FDECEB;
+  --color-asah-info-bg: #EAF1FF;
+
+  --color-asah-text-primary: var(--color-asah-ink);
+  --color-asah-surface-hero: var(--color-asah-cream);
+  --color-asah-action-brand: var(--color-asah-orange);
+
+  /* EB Garamond is used for section and intro headings, and italic in the hero accent. */
+  --font-asah-sans: "Inter Variable", "Inter", sans-serif;
+  --font-asah-serif: "EB Garamond", serif;
+
+  --text-asah-hero: 48px;
+  --text-asah-hero--line-height: 1.3;
+  --text-asah-hero--font-weight: 400;
+  --text-asah-hero--letter-spacing: -0.96px;
+
+  --text-asah-hero-accent: 48px;
+  --text-asah-hero-accent--line-height: 1.3;
+  --text-asah-hero-accent--font-weight: 500;
+  --text-asah-hero-accent--letter-spacing: -0.96px;
+
+  --text-asah-section: 40px;
+  --text-asah-section--line-height: 1.2;
+  --text-asah-section--font-weight: 400;
+  --text-asah-section--letter-spacing: 0px;
+
+  --text-asah-intro: 32px;
+  --text-asah-intro--line-height: 1.3;
+  --text-asah-intro--font-weight: 400;
+  --text-asah-intro--letter-spacing: 0px;
+
+  --text-asah-subhead: 26px;
+  --text-asah-subhead--line-height: 1.4;
+  --text-asah-subhead--font-weight: 600;
+  --text-asah-subhead--letter-spacing: -1.04px;
+
+  --text-asah-card: 18px;
+  --text-asah-card--line-height: 1.4;
+  --text-asah-card--font-weight: 600;
+  --text-asah-card--letter-spacing: -0.72px;
+
+  --text-asah-lead: 17.6px;
+  --text-asah-lead--line-height: 1.8;
+  --text-asah-lead--font-weight: 500;
+  --text-asah-lead--letter-spacing: 0px;
+
+  --text-asah-body: 16px;
+  --text-asah-body--line-height: 1.5;
+  --text-asah-body--font-weight: 400;
+  --text-asah-body--letter-spacing: 0px;
+
+  --text-asah-label: 14px;
+  --text-asah-label--line-height: 1.6;
+  --text-asah-label--font-weight: 500;
+  --text-asah-label--letter-spacing: 0px;
+
+  --spacing-asah-0: 0px;
+  --spacing-asah-4: 4px;
+  --spacing-asah-6: 6px;
+  --spacing-asah-8: 8px;
+  --spacing-asah-10: 10px;
+  --spacing-asah-12: 12px;
+  --spacing-asah-16: 16px;
+  --spacing-asah-18: 18px;
+  --spacing-asah-20: 20px;
+  --spacing-asah-24: 24px;
+  --spacing-asah-32: 32px;
+  --spacing-asah-40: 40px;
+  --spacing-asah-48: 48px;
+  --spacing-asah-64: 64px;
+  --spacing-asah-80: 80px;
+  --spacing-asah-96: 96px;
+}
