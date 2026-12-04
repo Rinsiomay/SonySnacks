@@ -14,3 +14,4 @@ Baca `AGENTS.md` di root repo dulu, lalu file ini.
 - RAG hanya untuk informasi statis: profil UMKM dan SOP. Data stok, harga, omzet, dan laba selalu diambil dari PostgreSQL lewat query baca.
 - Hasil terjemahan pesan pemilik harus terstruktur (nama produk, jumlah, tujuan) dan nama produk dicocokkan ke katalog resmi. Nama yang tidak dikenali tidak boleh ditebak, kembalikan sebagai tidak dikenali supaya api bisa meminta konfirmasi.
 - Evaluasi layanan (termasuk pengujian pertanyaan di luar konteks) didokumentasikan di README repo.
+- Ringkasan perkiraan untuk chatbot (rentang perkiraan dan estimasi laba) diambil dari keluaran Data Science sesuai panduan serah terima `data-science/hasil/handoff/HANDOFF_GUIDE_FS_AE.md`. Keputusan perkiraan yang berlaku tercatat di Q-05 pada `docs/PRD.md`.

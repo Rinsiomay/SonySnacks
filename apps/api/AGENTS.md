@@ -15,3 +15,4 @@ Baca `AGENTS.md` di root repo dulu, lalu file ini.
 - Jawaban API mengikuti bentuk di `docs/kontrak-api.md`, termasuk format errornya.
 - Kanal WhatsApp hanya lewat jalur resmi (BSP seperti Kapso). Gateway tidak resmi (WAHA, OpenWA) dilarang. Mode coexisting Kapso dilarang.
 - Pisahkan endpoint katalog publik dari endpoint dasbor dan analitik privat.
+- Seri historis dan hasil perkiraan dari Data Science dikonsumsi mengikuti panduan serah terima `data-science/hasil/handoff/HANDOFF_GUIDE_FS_AE.md`. Keputusan perkiraan yang berlaku (data minimum, jadwal pembaruan, penanda method) tercatat di Q-05 pada `docs/PRD.md`.

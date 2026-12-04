@@ -22,3 +22,4 @@ Baca `AGENTS.md` di root repo dulu, lalu file ini.
 - Margin dan angka analitik datang dari api, bukan dihitung ulang di web.
 - Katalog publik tidak boleh menampilkan data dasbor pemilik atau analitik privat.
 - PR yang mengubah tampilan wajib menyertakan screenshot.
+- Kartu perkiraan di dasbor analitik mengikuti panduan serah terima `data-science/hasil/handoff/HANDOFF_GUIDE_FS_AE.md`, termasuk label method dan status datanya. Keputusan perkiraan yang berlaku tercatat di Q-05 pada `docs/PRD.md`.
