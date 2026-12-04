@@ -17,3 +17,4 @@ Baca `AGENTS.md` di root repo dulu, lalu file ini.
 - Eksperimen peramalan dibandingkan pada potongan waktu kronologis yang sama, dengan MAE dan MAPE tercatat, pemenang dan alasannya tertulis di laporan evaluasi.
 - Data contoh atau dummy wajib dilabeli dengan jelas sebagai data contoh.
 - Hasil peramalan yang diserahkan ke Full-Stack mengikuti format yang disepakati pada tugas serah terima di papan tugas PRD §14 (kode `H`).
+- Validasi isi file serah terima terhadap catatan sumber Sony adalah tugas Data Science. Impor ke database bukan wilayah folder ini: dilakukan Full-Stack lewat skrip seed/upsert dari CSV serah terima (Q-04 di `docs/PRD.md`).

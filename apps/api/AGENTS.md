@@ -16,3 +16,4 @@ Baca `AGENTS.md` di root repo dulu, lalu file ini.
 - Kanal WhatsApp hanya lewat jalur resmi (BSP seperti Kapso). Gateway tidak resmi (WAHA, OpenWA) dilarang. Mode coexisting Kapso dilarang.
 - Pisahkan endpoint katalog publik dari endpoint dasbor dan analitik privat.
 - Seri historis dan hasil perkiraan dari Data Science dikonsumsi mengikuti panduan serah terima `data-science/hasil/handoff/HANDOFF_GUIDE_FS_AE.md`. Keputusan perkiraan yang berlaku (data minimum, jadwal pembaruan, penanda method) tercatat di Q-05 pada `docs/PRD.md`.
+- Impor seri historis ke `historical_daily_revenue` dilakukan lewat skrip seed/upsert dari CSV serah terima Data Science, aman dijalankan ulang karena unik `(date, source)`; setelah impor, validasi jumlah baris, total pendapatan, dan tampilan grafik (Q-04 di `docs/PRD.md`). Kontrak API v1 tidak menyediakan endpoint unggah CSV.

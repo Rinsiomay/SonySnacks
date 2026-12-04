@@ -18,7 +18,7 @@ Setiap divisi bekerja di foldernya. Menyentuh folder divisi lain harus seizin pe
 - **Web ke api**: web meminta data lewat endpoint di kontrak API. Web tidak menunggu api jadi untuk mulai, web memakai data contoh yang bentuknya persis kontrak.
 - **Api ke ai-service**: api meneruskan isi pesan pemilik lewat HTTP dan menerima kembali hasil terjemahan terstruktur. Ai-service tidak pernah menerima pesan langsung dari WhatsApp.
 - **Ai-service ke api**: hasil terjemahan selalu dikembalikan ke api. Ai-service tidak menyimpan apa pun ke database, semua penyimpanan dilakukan api setelah konfirmasi ke pemilik.
-- **Data Science ke Full-Stack**: dataset bersih beserta kamus datanya, dalam format yang disepakati di papan tugas (kode `H`). Dataset yang dibagikan tidak memuat identitas toko atau sales, hanya agregat.
+- **Data Science ke Full-Stack**: dataset bersih beserta kamus datanya, dalam format yang disepakati di papan tugas (kode `H`). Dataset yang dibagikan tidak memuat identitas toko atau sales, hanya agregat. Impor seri historis ke database dilakukan Full-Stack lewat skrip seed/upsert dari CSV serah terima ini (Q-04 di PRD): Data Science memvalidasi isi file terhadap catatan Sony, Full-Stack memvalidasi jumlah baris, total nilai, dan tampilan setelah impor.
 - **Full-Stack ke Data Science**: akses baca ke data agregat di database untuk kebutuhan analitik dan peramalan.
 
 Setiap serah terima yang ditunggu divisi lain dicatat sebagai tugas berkode `H` di papan tugas pada PRD §14, lengkap dengan ukuran selesainya.
