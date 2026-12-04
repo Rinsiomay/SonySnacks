@@ -1,0 +1,9 @@
+blok,model,n_eval,n_nonzero,mae,rmse,wape_pct,mape_operasional_pct,mdape_operasional_pct
+blok_3_oot_62days,Exp1_Baseline_Coverage_MA7,62,62,2656696.29,3418637.3,44.24,98.44,37.36
+blok_3_oot_62days,Exp1_StateSpace_UC_MissingAware,62,62,2776647.5,3392555.6,46.24,102.1,36.58
+blok_3_oot_62days,Exp1_SARIMAX_MissingAware,62,62,2807258.43,3368932.22,46.75,109.29,37.06
+blok_3_oot_62days,Exp2_SARIMAX_STLImp,62,62,2816361.7,3383986.74,46.9,109.65,36.74
+blok_3_oot_62days,Stage2_Exp1_SARIMAX011_Exog,62,62,2893283.35,3427172.53,48.18,113.28,35.65
+blok_3_oot_62days,Stage2_Hybrid_SARIMAX_MA56_Kal4Fase,62,62,2914297.41,3399006.71,48.53,121.73,37.05
+blok_3_oot_62days,Stage2_Rizu_MA56_Kal4Fase_DOW,62,62,3048802.23,3539298.0,50.77,131.86,37.04
+blok_3_oot_62days,Exp2_ML_Ridge_STLImp,62,62,3206801.72,3763834.08,53.4,146.09,39.91

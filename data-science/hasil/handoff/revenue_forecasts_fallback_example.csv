@@ -1,0 +1,3 @@
+horizon,period_from,period_to,revenue,status,method,reason,updated_at
+week,2026-10-26,2026-11-01,,insufficient_data,,Cakupan data operasional 28 hari terakhir hanya 12/28 hari (minimum >=14 hari; total historis 857 hari).,2026-12-04T18:55:00Z
+month,2026-11-01,2026-11-30,,insufficient_data,,Cakupan data operasional 28 hari terakhir hanya 12/28 hari (minimum >=14 hari; total historis 857 hari).,2026-12-04T18:55:00Z

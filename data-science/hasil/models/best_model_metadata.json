@@ -1,0 +1,546 @@
+{
+  "champion_model": "Stage2_Hybrid_SARIMAX_MA56_Kal4Fase",
+  "calendar_source": "dataset/referensi/kalender_libur.csv",
+  "stage1_best_daily_val": "Exp2_SARIMAX_STLImp",
+  "overall_best_daily_test": "Exp1_SARIMAX_MissingAware (Retrain Train+Val)",
+  "overall_best_weekly_test": "Stage2_Rizu_MA56_Kal4Fase_DOW_7dSum",
+  "overall_best_monthly_backtest": "Stage2_Exp1_Ensemble_SX011_UCLLT_Exog_MonthlySum",
+  "selected_stage1_sarimax_order": [
+    1,
+    0,
+    1
+  ],
+  "selected_stage1_sarimax_seasonal_order": [
+    1,
+    1,
+    1,
+    7
+  ],
+  "selected_stage2_sarimax_order": [
+    0,
+    1,
+    1
+  ],
+  "selected_stage2_sarimax_seasonal_order": [
+    0,
+    1,
+    1,
+    7
+  ],
+  "sarimax_grid_validation": [
+    {
+      "order": "(1, 0, 1)",
+      "seasonal_order": "(1, 1, 1, 7)",
+      "n_eval": 84,
+      "n_nonzero": 83,
+      "mae": 2322600.55,
+      "rmse": 3012458.14,
+      "wape_pct": 32.1,
+      "mape_operasional_pct": 62.44,
+      "mdape_operasional_pct": 27.09
+    },
+    {
+      "order": "(0, 1, 1)",
+      "seasonal_order": "(0, 1, 1, 7)",
+      "n_eval": 84,
+      "n_nonzero": 83,
+      "mae": 2436121.78,
+      "rmse": 3074027.1,
+      "wape_pct": 33.67,
+      "mape_operasional_pct": 68.8,
+      "mdape_operasional_pct": 26.99
+    },
+    {
+      "order": "(1, 1, 1)",
+      "seasonal_order": "(1, 0, 1, 7)",
+      "n_eval": 84,
+      "n_nonzero": 83,
+      "mae": 2537860.86,
+      "rmse": 3173302.44,
+      "wape_pct": 35.08,
+      "mape_operasional_pct": 73.21,
+      "mdape_operasional_pct": 32.45
+    },
+    {
+      "order": "(1, 0, 0)",
+      "seasonal_order": "(1, 1, 1, 7)",
+      "n_eval": 84,
+      "n_nonzero": 83,
+      "mae": 2323553.5,
+      "rmse": 2988341.74,
+      "wape_pct": 32.11,
+      "mape_operasional_pct": 62.56,
+      "mdape_operasional_pct": 25.78
+    }
+  ],
+  "transform_ablation_validation": [
+    {
+      "transform": "Sqrt_Raw",
+      "n_eval": 84,
+      "n_nonzero": 83,
+      "mae": 2390843.68,
+      "rmse": 3016689.95,
+      "wape_pct": 33.04,
+      "mape_operasional_pct": 69.69,
+      "mdape_operasional_pct": 28.24
+    },
+    {
+      "transform": "Raw_Scaled_IDR",
+      "n_eval": 84,
+      "n_nonzero": 83,
+      "mae": 2398497.9,
+      "rmse": 2985350.92,
+      "wape_pct": 33.15,
+      "mape_operasional_pct": 74.72,
+      "mdape_operasional_pct": 27.08
+    },
+    {
+      "transform": "Log1p_Median",
+      "n_eval": 84,
+      "n_nonzero": 83,
+      "mae": 2400348.07,
+      "rmse": 3084147.32,
+      "wape_pct": 33.18,
+      "mape_operasional_pct": 67.44,
+      "mdape_operasional_pct": 27.47
+    },
+    {
+      "transform": "Sqrt_BiasCorrected",
+      "n_eval": 84,
+      "n_nonzero": 83,
+      "mae": 2494367.88,
+      "rmse": 3062468.62,
+      "wape_pct": 34.47,
+      "mape_operasional_pct": 76.92,
+      "mdape_operasional_pct": 29.56
+    },
+    {
+      "transform": "Log1p_SmearingMean",
+      "n_eval": 84,
+      "n_nonzero": 83,
+      "mae": 2619132.11,
+      "rmse": 3176912.65,
+      "wape_pct": 36.2,
+      "mape_operasional_pct": 79.31,
+      "mdape_operasional_pct": 30.6
+    }
+  ],
+  "selected_uc_level": "local level",
+  "selected_ridge_alpha": 100.0,
+  "selected_rf_config": {
+    "max_depth": 4,
+    "min_samples_leaf": 10
+  },
+  "test_residual_ljungbox_model": "Stage2_Hybrid_SARIMAX_MA56_Kal4Fase (Retrain Train+Val)",
+  "test_residual_ljungbox_lag7_pvalue": 0.0099,
+  "test_residual_hybrid_mean_jt": -0.05,
+  "test_residual_hybrid_std_jt": 3.439,
+  "daily_best_residual_ljungbox_model": "Exp1_SARIMAX_MissingAware (Retrain Train+Val)",
+  "daily_best_residual_ljungbox_lag7_pvalue": 0.0133,
+  "hist_margin_mean_pct": 9.3,
+  "hist_margin_median_pct": 9.71,
+  "daily_validation_top6": [
+    {
+      "experiment": "Exp2_Imputasi",
+      "model": "Exp2_SARIMAX_STLImp",
+      "n_eval": 84,
+      "n_nonzero": 83,
+      "mae": 2322076.46,
+      "rmse": 3011008.49,
+      "wape_pct": 32.09,
+      "mape_operasional_pct": 62.4,
+      "mdape_operasional_pct": 27.07
+    },
+    {
+      "experiment": "Exp1_MissingAware",
+      "model": "Exp1_SARIMAX_MissingAware",
+      "n_eval": 84,
+      "n_nonzero": 83,
+      "mae": 2322600.55,
+      "rmse": 3012458.14,
+      "wape_pct": 32.1,
+      "mape_operasional_pct": 62.44,
+      "mdape_operasional_pct": 27.09
+    },
+    {
+      "experiment": "Exp2_Imputasi",
+      "model": "Exp2_SARIMAX_KalmanImp",
+      "n_eval": 84,
+      "n_nonzero": 83,
+      "mae": 2326130.64,
+      "rmse": 3014841.66,
+      "wape_pct": 32.15,
+      "mape_operasional_pct": 62.55,
+      "mdape_operasional_pct": 26.75
+    },
+    {
+      "experiment": "Stage2_Exp1_MissingAware_Exog",
+      "model": "Stage2_Exp1_UC_LLT_Exog",
+      "n_eval": 84,
+      "n_nonzero": 83,
+      "mae": 2345699.84,
+      "rmse": 2952946.96,
+      "wape_pct": 32.42,
+      "mape_operasional_pct": 69.52,
+      "mdape_operasional_pct": 26.01
+    },
+    {
+      "experiment": "Stage2_Exp1_MissingAware_Exog",
+      "model": "Stage2_Exp1_Ensemble_SX011_UCLLT_Exog",
+      "n_eval": 84,
+      "n_nonzero": 83,
+      "mae": 2347547.47,
+      "rmse": 2952589.06,
+      "wape_pct": 32.45,
+      "mape_operasional_pct": 70.01,
+      "mdape_operasional_pct": 25.84
+    },
+    {
+      "experiment": "Stage2_Exp2_Imputasi_Exog",
+      "model": "Stage2_Exp2_SARIMAX011_Exog_KalmanImp",
+      "n_eval": 84,
+      "n_nonzero": 83,
+      "mae": 2356418.3,
+      "rmse": 2957118.68,
+      "wape_pct": 32.57,
+      "mape_operasional_pct": 70.56,
+      "mdape_operasional_pct": 27.97
+    }
+  ],
+  "daily_test_top6": [
+    {
+      "experiment": "Exp1_MissingAware",
+      "model": "Exp1_SARIMAX_MissingAware (Retrain Train+Val)",
+      "n_eval": 81,
+      "n_nonzero": 80,
+      "mae": 2697309.51,
+      "rmse": 3330173.04,
+      "wape_pct": 37.46,
+      "mape_operasional_pct": 71.76,
+      "mdape_operasional_pct": 36.07
+    },
+    {
+      "experiment": "Exp2_Imputasi",
+      "model": "Exp2_SARIMAX_STLImp (Train-only)",
+      "n_eval": 81,
+      "n_nonzero": 80,
+      "mae": 2697573.61,
+      "rmse": 3327896.11,
+      "wape_pct": 37.47,
+      "mape_operasional_pct": 71.42,
+      "mdape_operasional_pct": 36.45
+    },
+    {
+      "experiment": "Exp1_MissingAware",
+      "model": "Exp1_SARIMAX_MissingAware (Train-only)",
+      "n_eval": 81,
+      "n_nonzero": 80,
+      "mae": 2698275.41,
+      "rmse": 3328572.78,
+      "wape_pct": 37.47,
+      "mape_operasional_pct": 71.56,
+      "mdape_operasional_pct": 36.37
+    },
+    {
+      "experiment": "Exp2_Imputasi",
+      "model": "Exp2_SARIMAX_KalmanImp (Retrain Train+Val)",
+      "n_eval": 81,
+      "n_nonzero": 80,
+      "mae": 2698282.29,
+      "rmse": 3327830.86,
+      "wape_pct": 37.48,
+      "mape_operasional_pct": 71.43,
+      "mdape_operasional_pct": 36.03
+    },
+    {
+      "experiment": "Exp2_Imputasi",
+      "model": "Exp2_SARIMAX_KalmanImp (Train-only)",
+      "n_eval": 81,
+      "n_nonzero": 80,
+      "mae": 2698585.98,
+      "rmse": 3334611.93,
+      "wape_pct": 37.48,
+      "mape_operasional_pct": 71.84,
+      "mdape_operasional_pct": 35.89
+    },
+    {
+      "experiment": "Exp2_Imputasi",
+      "model": "Exp2_SARIMAX_STLImp (Retrain Train+Val)",
+      "n_eval": 81,
+      "n_nonzero": 80,
+      "mae": 2699493.76,
+      "rmse": 3327974.25,
+      "wape_pct": 37.49,
+      "mape_operasional_pct": 71.48,
+      "mdape_operasional_pct": 35.4
+    }
+  ],
+  "weekly_test_top6": [
+    {
+      "split": "Test",
+      "eval_mode": "Retrain_TrainVal",
+      "model": "Stage2_Rizu_MA56_Kal4Fase_DOW_7dSum",
+      "n_eval": 9,
+      "n_nonzero": 9,
+      "mae": 5642951.55,
+      "rmse": 7715744.64,
+      "wape_pct": 11.41,
+      "mape_operasional_pct": 12.1,
+      "mdape_operasional_pct": 7.08
+    },
+    {
+      "split": "Test",
+      "eval_mode": "Retrain_TrainVal",
+      "model": "Stage2_Hybrid_SARIMAX_MA56_Kal4Fase_7dSum",
+      "n_eval": 9,
+      "n_nonzero": 9,
+      "mae": 5707790.44,
+      "rmse": 7711080.62,
+      "wape_pct": 11.54,
+      "mape_operasional_pct": 12.24,
+      "mdape_operasional_pct": 7.89
+    },
+    {
+      "split": "Test",
+      "eval_mode": "Retrain_TrainVal",
+      "model": "Stage2_Exp2_SARIMAX011_Exog_STLImp_7dSum",
+      "n_eval": 9,
+      "n_nonzero": 9,
+      "mae": 5772363.22,
+      "rmse": 7718083.23,
+      "wape_pct": 11.67,
+      "mape_operasional_pct": 12.38,
+      "mdape_operasional_pct": 8.12
+    },
+    {
+      "split": "Test",
+      "eval_mode": "Retrain_TrainVal",
+      "model": "Stage2_Exp1_SARIMAX011_Exog_7dSum",
+      "n_eval": 9,
+      "n_nonzero": 9,
+      "mae": 5772629.33,
+      "rmse": 7713030.58,
+      "wape_pct": 11.67,
+      "mape_operasional_pct": 12.38,
+      "mdape_operasional_pct": 8.09
+    },
+    {
+      "split": "Test",
+      "eval_mode": "Retrain_TrainVal",
+      "model": "Stage2_Exp1_Ensemble_SX011_UCLLT_Exog_7dSum",
+      "n_eval": 9,
+      "n_nonzero": 9,
+      "mae": 5807613.34,
+      "rmse": 7677472.18,
+      "wape_pct": 11.74,
+      "mape_operasional_pct": 12.33,
+      "mdape_operasional_pct": 7.12
+    },
+    {
+      "split": "Test",
+      "eval_mode": "Retrain_TrainVal",
+      "model": "Stage2_Exp1_UC_LLT_Exog_7dSum",
+      "n_eval": 9,
+      "n_nonzero": 9,
+      "mae": 5842597.35,
+      "rmse": 7671084.44,
+      "wape_pct": 11.81,
+      "mape_operasional_pct": 12.28,
+      "mdape_operasional_pct": 7.7
+    }
+  ],
+  "monthly_backtest_top7": [
+    {
+      "model": "Stage2_Exp1_Ensemble_SX011_UCLLT_Exog_MonthlySum",
+      "n_eval": 7,
+      "n_nonzero": 7,
+      "mae": 10318761.84,
+      "rmse": 17139988.56,
+      "wape_pct": 4.95,
+      "mape_operasional_pct": 6.58,
+      "mdape_operasional_pct": 1.6
+    },
+    {
+      "model": "Stage2_Exp1_SARIMAX011_Exog_MonthlySum",
+      "n_eval": 7,
+      "n_nonzero": 7,
+      "mae": 10398742.95,
+      "rmse": 15475387.47,
+      "wape_pct": 4.99,
+      "mape_operasional_pct": 6.38,
+      "mdape_operasional_pct": 2.93
+    },
+    {
+      "model": "Stage2_Exp2_SARIMAX011_Exog_STLImp_MonthlySum",
+      "n_eval": 7,
+      "n_nonzero": 7,
+      "mae": 10581773.65,
+      "rmse": 15221236.86,
+      "wape_pct": 5.08,
+      "mape_operasional_pct": 6.42,
+      "mdape_operasional_pct": 3.02
+    },
+    {
+      "model": "Stage2_Hybrid_SARIMAX_MA56_Kal4Fase_MonthlySum",
+      "n_eval": 7,
+      "n_nonzero": 7,
+      "mae": 10665317.39,
+      "rmse": 11841354.0,
+      "wape_pct": 5.12,
+      "mape_operasional_pct": 5.77,
+      "mdape_operasional_pct": 3.67
+    },
+    {
+      "model": "Stage2_Exp1_UC_LLT_Exog_MonthlySum",
+      "n_eval": 7,
+      "n_nonzero": 7,
+      "mae": 10741199.24,
+      "rmse": 19143556.38,
+      "wape_pct": 5.16,
+      "mape_operasional_pct": 6.99,
+      "mdape_operasional_pct": 1.33
+    },
+    {
+      "model": "Stage2_Rizu_MA56_Kal4Fase_DOW_MonthlySum",
+      "n_eval": 7,
+      "n_nonzero": 7,
+      "mae": 11369159.45,
+      "rmse": 12723758.72,
+      "wape_pct": 5.46,
+      "mape_operasional_pct": 5.37,
+      "mdape_operasional_pct": 4.45
+    },
+    {
+      "model": "Stage2_Exp1_SARIMAX101_011_Exog_MonthlySum",
+      "n_eval": 7,
+      "n_nonzero": 7,
+      "mae": 13716639.85,
+      "rmse": 15511384.0,
+      "wape_pct": 6.58,
+      "mape_operasional_pct": 7.37,
+      "mdape_operasional_pct": 6.56
+    }
+  ],
+  "interval_80_ratios": {
+    "weekly_hybrid": {
+      "model": "Stage2_Hybrid_SARIMAX_MA56_Kal4Fase_7dSum",
+      "calibration_source": "Validation_12w",
+      "rasio_bawah_q10": 0.8674,
+      "rasio_atas_q90": 1.1972,
+      "test_9w_coverage_pct": 77.8
+    },
+    "weekly_sarimax": {
+      "model": "Stage2_Exp1_SARIMAX011_Exog_7dSum",
+      "calibration_source": "Validation_12w",
+      "rasio_bawah_q10": 0.866,
+      "rasio_atas_q90": 1.2012,
+      "test_9w_coverage_pct": 77.8
+    },
+    "monthly_hybrid": {
+      "model": "Stage2_Hybrid_SARIMAX_MA56_Kal4Fase_MonthlySum",
+      "calibration_source": "Empirical_7m_2025_Backtest",
+      "rasio_bawah_q10": 0.9489,
+      "rasio_atas_q90": 1.0965,
+      "in_backtest_coverage_pct": 71.4
+    },
+    "monthly_sarimax": {
+      "model": "Stage2_Exp1_SARIMAX011_Exog_MonthlySum",
+      "calibration_source": "Empirical_7m_2025_Backtest",
+      "rasio_bawah_q10": 0.9614,
+      "rasio_atas_q90": 1.1815,
+      "in_backtest_coverage_pct": 71.4
+    }
+  },
+  "bootstrap_ci_summary": [
+    {
+      "evaluation": "Daily_Test_81d",
+      "model_a": "Stage2_Hybrid_SARIMAX_MA56_Kal4Fase (Retrain Train+Val)",
+      "model_b": "Exp1_Baseline_Coverage_MA7",
+      "mae_diff_a_minus_b_idr": -649477.13,
+      "ci95_low_idr": -1012023.4,
+      "ci95_high_idr": -331929.91,
+      "statistically_better_95pct": true,
+      "interval_q10": null,
+      "interval_q90": null,
+      "test_coverage_pct": null
+    },
+    {
+      "evaluation": "Weekly_Test_9w",
+      "model_a": "Stage2_Hybrid_SARIMAX_MA56_Kal4Fase_7dSum",
+      "model_b": "Baseline_Weekly_MA4",
+      "mae_diff_a_minus_b_idr": -470848.45,
+      "ci95_low_idr": -1766216.18,
+      "ci95_high_idr": 46525.56,
+      "statistically_better_95pct": false,
+      "interval_q10": 0.8674,
+      "interval_q90": 1.1972,
+      "test_coverage_pct": 77.8
+    },
+    {
+      "evaluation": "Weekly_Test_9w",
+      "model_a": "Stage2_Hybrid_SARIMAX_MA56_Kal4Fase_7dSum",
+      "model_b": "Stage2_Exp1_SARIMAX011_Exog_7dSum",
+      "mae_diff_a_minus_b_idr": -64838.89,
+      "ci95_low_idr": -174543.29,
+      "ci95_high_idr": 66220.96,
+      "statistically_better_95pct": false,
+      "interval_q10": 0.8674,
+      "interval_q90": 1.1972,
+      "test_coverage_pct": 77.8
+    },
+    {
+      "evaluation": "Monthly_Backtest_7m",
+      "model_a": "Stage2_Hybrid_SARIMAX_MA56_Kal4Fase_MonthlySum",
+      "model_b": "Baseline_Monthly_ExpandingMean",
+      "mae_diff_a_minus_b_idr": -45350865.76,
+      "ci95_low_idr": -79838866.75,
+      "ci95_high_idr": -24956309.75,
+      "statistically_better_95pct": true,
+      "interval_q10": 0.9489,
+      "interval_q90": 1.0965,
+      "test_coverage_pct": 71.4
+    },
+    {
+      "evaluation": "Monthly_Backtest_7m",
+      "model_a": "Stage2_Hybrid_SARIMAX_MA56_Kal4Fase_MonthlySum",
+      "model_b": "Baseline_Monthly_MA3",
+      "mae_diff_a_minus_b_idr": -25800896.89,
+      "ci95_low_idr": -46190696.58,
+      "ci95_high_idr": -14205966.68,
+      "statistically_better_95pct": true,
+      "interval_q10": 0.9489,
+      "interval_q90": 1.0965,
+      "test_coverage_pct": 71.4
+    },
+    {
+      "evaluation": "Monthly_Backtest_7m",
+      "model_a": "Stage2_Hybrid_SARIMAX_MA56_Kal4Fase_MonthlySum",
+      "model_b": "Stage2_Exp1_SARIMAX011_Exog_MonthlySum",
+      "mae_diff_a_minus_b_idr": 266574.44,
+      "ci95_low_idr": -5579514.16,
+      "ci95_high_idr": 3762685.85,
+      "statistically_better_95pct": false,
+      "interval_q10": 0.9489,
+      "interval_q90": 1.0965,
+      "test_coverage_pct": 71.4
+    }
+  ],
+  "sample_forecast_from_blok1_end": {
+    "origin_date": "2025-10-12",
+    "next_week_2025_10_13_to_19_omzet_hybrid_idr": 49239409,
+    "next_week_2025_10_13_to_19_omzet_sx011_idr": 48350161,
+    "next_week_2025_10_13_to_19_omzet_ens_idr": 47966001,
+    "next_month_2025_11_omzet_hybrid_idr": 212005226,
+    "next_month_2025_11_omzet_sx011_idr": 206376085,
+    "next_month_2025_11_omzet_ens_idr": 204384883,
+    "next_week_estimated_laba_hybrid_idr": 4581325,
+    "next_month_estimated_laba_hybrid_idr": 19725354
+  },
+  "limitations": [
+    "Model dilatih pada Blok 1 (31 Jul 2023 - 12 Okt 2025). Blok 2 (224 hari) kosong 100% dan tidak diimputasi.",
+    "Prediksi bersifat agregat total omzet (bukan per varian snack atau per toko).",
+    "Fitur kalender Stage 2 & 4 fase Hijriah bersumber dari dataset/referensi/kalender_libur.csv (SKB 3 Menteri s.d. Juni 2027).",
+    "Pada kondisi data historis terbaru belum terisi >= 14 hari operasional, gunakan status insufficient_data atau fallback rata-rata historis.",
+    "Interval 80% mingguan divalidasi out-of-sample pada Test 9 minggu (cakupan 77,8%), sedangkan interval 80% bulanan dikalibrasi empiris in-backtest dari 7 bulan penuh 2025 (horizon 1-31 hari)."
+  ]
+}

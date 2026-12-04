@@ -1,0 +1,6 @@
+transform,n_eval,n_nonzero,mae,rmse,wape_pct,mape_operasional_pct,mdape_operasional_pct
+Sqrt_Raw,84,83,2390843.68,3016689.95,33.04,69.69,28.24
+Raw_Scaled_IDR,84,83,2398497.9,2985350.92,33.15,74.72,27.08
+Log1p_Median,84,83,2400348.07,3084147.32,33.18,67.44,27.47
+Sqrt_BiasCorrected,84,83,2494367.88,3062468.62,34.47,76.92,29.56
+Log1p_SmearingMean,84,83,2619132.11,3176912.65,36.2,79.31,30.6

@@ -1,0 +1,62 @@
+{
+  "active_from_blok1_end": [
+    {
+      "horizon": "week",
+      "period_from": "2025-10-13",
+      "period_to": "2025-10-19",
+      "status": "available",
+      "omzet_rendah": 42710000,
+      "omzet_tengah": 49239409,
+      "omzet_tinggi": 58949000,
+      "laba_perkiraan": 4581000,
+      "margin_asumsi_pct": 9.3,
+      "keyakinan": "tinggi",
+      "alasan_keyakinan": "omzet teramati 28 dari 28 hari terakhir",
+      "method": "Stage2_Hybrid_SARIMAX_MA56_Kal4Fase"
+    },
+    {
+      "horizon": "month",
+      "period_from": "2025-11-01",
+      "period_to": "2025-11-30",
+      "status": "available",
+      "omzet_rendah": 201172000,
+      "omzet_tengah": 212005226,
+      "omzet_tinggi": 232464000,
+      "laba_perkiraan": 19725000,
+      "margin_asumsi_pct": 9.3,
+      "keyakinan": "tinggi",
+      "alasan_keyakinan": "omzet teramati 28 dari 28 hari terakhir",
+      "method": "Stage2_Hybrid_SARIMAX_MA56_Kal4Fase"
+    }
+  ],
+  "fallback_insufficient_data_example": [
+    {
+      "horizon": "week",
+      "period_from": "2026-10-26",
+      "period_to": "2026-11-01",
+      "status": "insufficient_data",
+      "omzet_rendah": null,
+      "omzet_tengah": null,
+      "omzet_tinggi": null,
+      "laba_perkiraan": null,
+      "margin_asumsi_pct": 9.3,
+      "keyakinan": "rendah",
+      "alasan_keyakinan": "Cakupan data operasional 28 hari terakhir hanya 12/28 hari (minimum >=14 hari; total historis 857 hari).",
+      "method": null
+    },
+    {
+      "horizon": "month",
+      "period_from": "2026-11-01",
+      "period_to": "2026-11-30",
+      "status": "insufficient_data",
+      "omzet_rendah": null,
+      "omzet_tengah": null,
+      "omzet_tinggi": null,
+      "laba_perkiraan": null,
+      "margin_asumsi_pct": 9.3,
+      "keyakinan": "rendah",
+      "alasan_keyakinan": "Cakupan data operasional 28 hari terakhir hanya 12/28 hari (minimum >=14 hari; total historis 857 hari).",
+      "method": null
+    }
+  ]
+}
