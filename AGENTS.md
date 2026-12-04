@@ -9,7 +9,7 @@ File ini aturan bersama untuk semua yang bekerja di repo ini, manusia maupun asi
 3. `docs/kontrak-api.md` — endpoint dan bentuk data yang jadi tanggung jawabmu.
 4. `docs/erd.md` — tabel database dan relasinya.
 5. `docs/git-workflow.md` — aturan branch, commit, dan Pull Request.
-6. `AGENTS.md` di folder aplikasimu (`apps/web`, `apps/api`, atau `apps/ai-service`) — aturan lokal folder itu.
+6. `AGENTS.md` di folder aplikasimu (`apps/web`, `apps/api`, `apps/ai-service`, atau `data-science`) — aturan lokal folder itu.
 
 ## Aturan bersama
 

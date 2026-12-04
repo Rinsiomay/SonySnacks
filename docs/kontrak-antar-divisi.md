@@ -9,7 +9,7 @@ Dokumen ini bukan kontrak API. Kontrak API (`docs/kontrak-api.md`) isinya rincia
 - **Full-Stack, web** (`apps/web`): katalog publik, dasbor katalog pemilik, dasbor analitik penjualan. Pemilik: Rindra.
 - **Full-Stack, api** (`apps/api`): backend Express, gerbang webhook WhatsApp, dan satu satunya penulis ke database.
 - **Next-Gen AI** (`apps/ai-service`): layanan FastAPI, intent classifier dan LLM penerjemah pesan pemilik. Pemilik: Faried.
-- **Data Science**: dataset bersih dan kamus data dari catatan Sony Snack, eksperimen peramalan, dan bahan analitik. Pemilik: Ananta dan Rizki.
+- **Data Science** (`data-science`): dataset bersih dan kamus data dari catatan Sony Snack, eksperimen peramalan, dan bahan analitik. Pemilik: Ananta dan Rizki.
 
 Setiap divisi bekerja di foldernya. Menyentuh folder divisi lain harus seizin pemiliknya.
 
