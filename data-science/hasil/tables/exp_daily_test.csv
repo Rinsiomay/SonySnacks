@@ -1,0 +1,33 @@
+experiment,model,n_eval,n_nonzero,mae,rmse,wape_pct,mape_operasional_pct,mdape_operasional_pct
+Exp1_MissingAware,Exp1_SARIMAX_MissingAware (Retrain Train+Val),81,80,2697309.51,3330173.04,37.46,71.76,36.07
+Exp2_Imputasi,Exp2_SARIMAX_STLImp (Train-only),81,80,2697573.61,3327896.11,37.47,71.42,36.45
+Exp1_MissingAware,Exp1_SARIMAX_MissingAware (Train-only),81,80,2698275.41,3328572.78,37.47,71.56,36.37
+Exp2_Imputasi,Exp2_SARIMAX_KalmanImp (Retrain Train+Val),81,80,2698282.29,3327830.86,37.48,71.43,36.03
+Exp2_Imputasi,Exp2_SARIMAX_KalmanImp (Train-only),81,80,2698585.98,3334611.93,37.48,71.84,35.89
+Exp2_Imputasi,Exp2_SARIMAX_STLImp (Retrain Train+Val),81,80,2699493.76,3327974.25,37.49,71.48,35.4
+Stage2_Exp1_MissingAware_Exog,Stage2_Exp1_SARIMAX101_011_Exog (Retrain Train+Val),81,80,2721641.96,3314199.46,37.8,78.7,33.87
+Stage2_Exp2_Imputasi_Exog,Stage2_Exp2_SARIMAX011_Exog_STLImp (Retrain Train+Val),81,80,2729854.89,3351982.09,37.91,75.5,34.19
+Stage2_Exp1_MissingAware_Exog,Stage2_Exp1_UC_LLT_Exog (Retrain Train+Val),81,80,2730065.28,3347845.02,37.92,72.13,34.02
+Stage2_Exp2_Imputasi_Exog,Stage2_Exp2_SARIMAX011_Exog_KalmanImp (Retrain Train+Val),81,80,2730348.11,3352806.33,37.92,75.54,34.43
+Stage2_Exp1_MissingAware_Exog,Stage2_Exp1_Ensemble_SX011_UCLLT_Exog (Retrain Train+Val),81,80,2730482.31,3346902.31,37.92,73.87,33.58
+Stage2_Exp1_MissingAware_Exog,Stage2_Exp1_SARIMAX011_Exog (Retrain Train+Val),81,80,2730899.35,3353521.05,37.93,75.62,34.4
+Stage2_Exp1_MissingAware_Exog,Stage2_Exp1_SARIMAX011_Exog (Train-only),81,80,2733121.7,3355821.29,37.96,75.94,34.29
+Stage2_Exp1_MissingAware_Exog,Stage2_Exp1_Ensemble_SX011_UCLLT_Exog (Train-only),81,80,2735389.79,3351719.12,37.99,74.59,33.41
+Stage2_Exp1_MissingAware_Exog,Stage2_Exp1_UC_LLT_Exog (Train-only),81,80,2737657.89,3354270.6,38.02,73.24,32.66
+Stage2_Hybrid_SARIMAX_MA56_Kal4Fase,Stage2_Hybrid_SARIMAX_MA56_Kal4Fase (Retrain Train+Val),81,80,2762997.89,3417971.38,38.37,83.11,31.95
+Stage2_Hybrid_SARIMAX_MA56_Kal4Fase,Stage2_Hybrid_SARIMAX_MA56_Kal4Fase (Train-only),81,80,2765206.13,3420126.84,38.4,83.28,31.98
+Exp2_Imputasi,Exp2_SARIMAX_LinearImp (Retrain Train+Val),81,80,2806592.88,3441510.56,38.98,78.36,35.14
+Exp2_Imputasi,Exp2_SARIMAX_LinearImp (Train-only),81,80,2812538.39,3448831.74,39.06,78.56,35.09
+Exp2_Imputasi,Exp2_StateSpace_UC_STLImp (Retrain Train+Val),81,80,2825219.74,3433509.14,39.24,77.89,36.39
+Exp1_MissingAware,Exp1_StateSpace_UC_MissingAware (Retrain Train+Val),81,80,2827964.51,3436465.87,39.28,78.1,36.33
+Exp2_Imputasi,Exp2_StateSpace_UC_KalmanImp (Retrain Train+Val),81,80,2828012.58,3436730.5,39.28,78.02,36.37
+Exp1_MissingAware,Exp1_StateSpace_UC_MissingAware (Train-only),81,80,2837504.3,3446861.84,39.41,79.2,36.06
+Stage2_Rizu_MA56_Kal4Fase_DOW,Stage2_Rizu_MA56_Kal4Fase_DOW,81,80,2898094.92,3587401.62,40.25,92.05,32.53
+Exp2_Imputasi,Exp2_ML_RandomForest_STLImp (Retrain Train+Val),81,80,2933006.67,3701081.05,40.73,109.42,33.33
+Stage2_Exp2_Imputasi_Exog,Stage2_Exp2_HGBR_MAE_Exog_STLImp (Retrain Train+Val),81,80,2987938.22,3651114.81,41.5,104.89,30.89
+Exp2_Imputasi,Exp2_ML_Ridge_STLImp (Retrain Train+Val),81,80,3054768.05,3744227.34,42.43,108.0,32.21
+Exp2_Imputasi,Exp2_ML_RandomForest_STLImp (Train-only),81,80,3069099.7,3814896.63,42.63,116.19,34.11
+Stage2_Exp2_Imputasi_Exog,Stage2_Exp2_HGBR_MAE_Exog_STLImp (Train-only),81,80,3118724.42,3787774.41,43.31,114.13,32.2
+Exp2_Imputasi,Exp2_ML_Ridge_STLImp (Train-only),81,80,3123689.62,3832431.79,43.38,112.71,32.06
+Exp1_MissingAware,Exp1_Baseline_Coverage_MA7,81,80,3412475.01,4246347.05,47.39,124.0,36.05
+Exp1_MissingAware,Exp1_Baseline_Seasonal_Naive_7,81,80,3929847.74,4845085.91,54.58,95.81,48.98

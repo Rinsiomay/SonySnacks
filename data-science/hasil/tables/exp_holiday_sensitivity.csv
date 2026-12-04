@@ -1,0 +1,13 @@
+treatment,split,model,n_eval,n_nonzero,mae,rmse,wape_pct,mape_operasional_pct,mdape_operasional_pct
+v1_libur_as_0,Validation,Coverage_MA7,84,83,2997379.25,3687991.59,41.43,86.17,31.83
+v1_libur_as_0,Validation,SARIMAX,84,83,2322600.55,3012458.14,32.1,62.44,27.09
+v1_libur_as_0,Validation,StateSpace_UC,84,83,2406341.08,3058781.07,33.26,68.76,26.6
+v1_libur_as_0,Test,Coverage_MA7,81,80,3412475.01,4246347.05,47.39,124.0,36.05
+v1_libur_as_0,Test,SARIMAX,81,80,2697309.51,3330173.04,37.46,71.76,36.07
+v1_libur_as_0,Test,StateSpace_UC,81,80,2827964.51,3436465.87,39.28,78.1,36.33
+v0_libur_as_NaN,Validation,Coverage_MA7,83,83,2979041.02,3630602.78,40.68,86.77,31.83
+v0_libur_as_NaN,Validation,SARIMAX,83,83,2275013.43,2899166.35,31.07,67.1,26.59
+v0_libur_as_NaN,Validation,StateSpace_UC,83,83,2326277.9,2965570.54,31.77,68.24,26.43
+v0_libur_as_NaN,Test,Coverage_MA7,81,80,3412475.01,4246347.05,47.39,124.0,36.05
+v0_libur_as_NaN,Test,SARIMAX,81,80,2718058.82,3328626.74,37.75,76.16,34.04
+v0_libur_as_NaN,Test,StateSpace_UC,81,80,2787380.62,3397387.75,38.71,78.37,36.05

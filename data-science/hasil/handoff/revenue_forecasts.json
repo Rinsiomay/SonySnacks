@@ -1,0 +1,51 @@
+{
+  "schema_reference": "apps/api/prisma/schema.prisma (historical_daily_revenue & revenue_forecasts)",
+  "active_from_blok1_end": [
+    {
+      "horizon": "week",
+      "period_from": "2025-10-13",
+      "period_to": "2025-10-19",
+      "revenue": 49239409,
+      "status": "available",
+      "method": "Stage2_Hybrid_SARIMAX_MA56_Kal4Fase",
+      "reason": null,
+      "updated_at": "2026-12-04T18:54:59Z"
+    },
+    {
+      "horizon": "month",
+      "period_from": "2025-11-01",
+      "period_to": "2025-11-30",
+      "revenue": 212005226,
+      "status": "available",
+      "method": "Stage2_Hybrid_SARIMAX_MA56_Kal4Fase",
+      "reason": null,
+      "updated_at": "2026-12-04T18:54:59Z"
+    }
+  ],
+  "fallback_insufficient_data_example": [
+    {
+      "horizon": "week",
+      "period_from": "2026-10-26",
+      "period_to": "2026-11-01",
+      "revenue": null,
+      "status": "insufficient_data",
+      "method": null,
+      "reason": "Cakupan data operasional 28 hari terakhir hanya 12/28 hari (minimum >=14 hari; total historis 857 hari).",
+      "updated_at": "2026-12-04T18:55:00Z"
+    },
+    {
+      "horizon": "month",
+      "period_from": "2026-11-01",
+      "period_to": "2026-11-30",
+      "revenue": null,
+      "status": "insufficient_data",
+      "method": null,
+      "reason": "Cakupan data operasional 28 hari terakhir hanya 12/28 hari (minimum >=14 hari; total historis 857 hari).",
+      "updated_at": "2026-12-04T18:55:00Z"
+    }
+  ],
+  "notes": {
+    "Q-04": "revenue_definition ditetapkan 'setelah_diskon' berdasarkan konfirmasi langsung Mas Sony (4 Des 2026: 'udh biasanya', nilai omzet sebagaimana dicatat Sony biasanya setelah diskon), serasi dengan omzet bersih transaksi aplikasi.",
+    "Q-05": "Data minimum: >=14/28 hari operasional terakhir & >=60 hari historis (week & month). Jendela MA baseline: harian Coverage MA-7, mingguan MA-4, bulanan Daily MA-28 (komponen adaptif Hybrid MA-56). Periode uji: Val 12w + Test 9w + Expanding Backtest 7 bln 2025. Jadwal pembaruan: mingguan tiap Minggu 23:30 WIB + akhir bulan (opsional cron harian 00:30 WIB). Metrik utama: MAE (Rp) sesuai FR-15 didampingi WAPE (%). Penanda method API: 'Stage2_Hybrid_SARIMAX_MA56_Kal4Fase' (penuh), 'baseline_rata_rata_bergerak' (fallback FR-15), null (insufficient_data)."
+  }
+}
