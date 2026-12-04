@@ -4,6 +4,8 @@ Versi ini (**v1**, bebas identitas toko & siap analisis/pemodelan) dibangun seca
 
 - **Periode kalender**: `2023-07-31` s.d. `2026-10-25` (**1.183 hari** berurutan tanpa celah/duplikat).
 - **Satuan moneter**: Rupiah (IDR).
+- **Sumber data**: `sony_buku_v1` (arsip buku catatan penjualan & foto nota primer UMKM Mas Sony, diagregasi harian).
+- **Definisi pendapatan (`FR-14` / `Q-04`)**: Nilai `omzet` dan `laba` adalah nilai sebagaimana dicatat Sony di buku/foto catatan, **biasanya setelah diskon** (berdasarkan konfirmasi langsung Sony pada 4 Desember 2026). Kata **"biasanya"** dipertahankan apa adanya sesuai penyampaian Sony; saat dipetakan ke tabel `historical_daily_revenue` di Prisma, kolom `revenue_definition` memakai enum `"setelah_diskon"` dengan catatan kualifikasi *"biasanya setelah diskon"* agar perbandingan antara seri historis dan pendapatan operasional bersih di dashboard tidak salah ditafsirkan.
 - **Kebijakan privasi (Use Case Bagian L & Arahan Advisor)**: Tidak menyertakan data per-toko (`transaksi.csv`, `toko_id`, `nama_toko`, `daftar_toko`), tidak menyertakan referensi file foto (`nama_foto`), serta tidak menyertakan fitur *post-hoc leakage* (`jumlah_toko`).
 
 ---

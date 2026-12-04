@@ -36,6 +36,11 @@ def test_audit_summary_strict_json() -> None:
     raw = (ROOT_DIR / "dataset" / "audit_summary_v1.json").read_text(encoding="utf-8")
     obj = json.loads(raw, parse_constant=_reject_const)
     assert obj["v1_summary"]["harian_rows"] == 1183
+    assert obj["revenue_definition"]["prisma_enum"] == "setelah_diskon"
+    assert "biasanya" in obj["revenue_definition"]["statement"].lower()
+
+    dd_txt = (ROOT_DIR / "dataset" / "DATA_DICTIONARY.md").read_text(encoding="utf-8")
+    assert "biasanya setelah diskon" in dd_txt.lower()
 
 
 def test_reference_calendar_csv() -> None:

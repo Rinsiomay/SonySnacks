@@ -101,5 +101,11 @@
     "bulanan_rows": 40,
     "bulanan_full_blok_1": 18,
     "bulanan_full_total": 18
+  },
+  "revenue_definition": {
+    "source": "sony_buku_v1",
+    "prisma_enum": "setelah_diskon",
+    "confirmed_date": "2026-12-04",
+    "statement": "Nilai omzet dan laba adalah nilai sebagaimana dicatat Sony di buku/foto catatan, biasanya setelah diskon (konfirmasi langsung Sony pada 4 Desember 2026). Kata 'biasanya' dipertahankan apa adanya sesuai penyampaian Sony untuk kehati-hatian saat membandingkan seri historis dengan pendapatan operasional bersih di dashboard."
   }
 }

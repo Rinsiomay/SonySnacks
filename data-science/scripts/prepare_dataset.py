@@ -376,6 +376,17 @@ def main() -> None:
 
     v1_summary = validate_outputs(harian_v1, omzet_uni, laba_uni, mingguan_v1, bulanan_v1)
     audit_info["v1_summary"] = v1_summary
+    audit_info["revenue_definition"] = {
+        "source": "sony_buku_v1",
+        "prisma_enum": "setelah_diskon",
+        "confirmed_date": "2026-12-04",
+        "statement": (
+            "Nilai omzet dan laba adalah nilai sebagaimana dicatat Sony di buku/foto catatan, "
+            "biasanya setelah diskon (konfirmasi langsung Sony pada 4 Desember 2026). "
+            "Kata 'biasanya' dipertahankan apa adanya sesuai penyampaian Sony untuk kehati-hatian "
+            "saat membandingkan seri historis dengan pendapatan operasional bersih di dashboard."
+        ),
+    }
 
     harian_v1.to_csv(out_dir / "harian_v1.csv", index=False)
     omzet_uni.to_csv(out_dir / "omzet_harian_univariat_v1.csv", index=False)
