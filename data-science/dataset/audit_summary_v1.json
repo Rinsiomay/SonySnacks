@@ -1,0 +1,111 @@
+{
+  "periode": {
+    "start": "2023-07-31",
+    "end": "2026-10-25",
+    "total_hari": 1183
+  },
+  "v0_integrity": {
+    "omzet_mismatches_vs_transaksi_tercatat": 0,
+    "transaksi_total_rows": 3249,
+    "transaksi_unique_toko_count": 40,
+    "transaksi_out_of_order_rows": [
+      {
+        "row_index": 3248,
+        "tanggal": "2023-10-31",
+        "urutan": 7,
+        "omzet": 1251000.0,
+        "laba_is_na": true
+      }
+    ],
+    "oct31_2023_cross_check": {
+      "harian_omzet": 17387000.0,
+      "transaksi_sum_omzet": 17387000.0,
+      "harian_laba": 1259500.0,
+      "sumber_laba_harian": "foto",
+      "transaksi_sum_laba_partial": 1259500.0,
+      "note": "Row index 3248 (2023-10-31, urutan 7) has omzet=1251000 and laba=NaN; harian.laba follows photo total (1259500)."
+    }
+  },
+  "v0_blok_breakdown": {
+    "blok_1": {
+      "total_hari": 805,
+      "omzet_known_v0": 778,
+      "laba_known_v0": 778,
+      "status_omzet": {
+        "tercatat": 770,
+        "libur_tanpa_angka": 17,
+        "kosong_di_buku": 10,
+        "nol_tercatat": 8
+      },
+      "status_laba": {
+        "tercatat": 770,
+        "libur_tanpa_angka": 17,
+        "kosong_di_buku": 10,
+        "nol_tercatat": 8
+      }
+    },
+    "blok_2": {
+      "total_hari": 224,
+      "omzet_known_v0": 0,
+      "laba_known_v0": 0,
+      "status_omzet": {
+        "tanpa_catatan": 217,
+        "foto_tidak_tersedia": 7
+      },
+      "status_laba": {
+        "tanpa_catatan": 217,
+        "foto_tidak_tersedia": 7
+      }
+    },
+    "blok_3": {
+      "total_hari": 154,
+      "omzet_known_v0": 62,
+      "laba_known_v0": 34,
+      "status_omzet": {
+        "tercatat": 62,
+        "kosong_di_buku": 50,
+        "foto_tidak_tersedia": 28,
+        "tidak_lengkap": 14
+      },
+      "status_laba": {
+        "kosong_di_buku": 50,
+        "tercatat": 34,
+        "tidak_tertulis": 28,
+        "foto_tidak_tersedia": 28,
+        "tidak_lengkap": 14
+      }
+    }
+  },
+  "jumlah_toko_audit": {
+    "count": 840,
+    "min": 0.0,
+    "median": 4.0,
+    "mean": 3.83,
+    "max": 10.0,
+    "note": "Excluded from processed CSVs because it is a post-hoc leakage feature."
+  },
+  "v1_summary": {
+    "harian_rows": 1183,
+    "omzet_known_v1": 857,
+    "laba_known_v1": 829,
+    "omzet_zeros_v1": 25,
+    "omzet_zeros_raw": 8,
+    "blok_1_omzet_known_v1": 795,
+    "blok_1_missing_kosong_di_buku": 10,
+    "blok_2_omzet_known_v1": 0,
+    "blok_3_omzet_known_v1": 62,
+    "blok_3_laba_known_v1": 34,
+    "mingguan_rows": 169,
+    "mingguan_full_blok_1": 105,
+    "mingguan_full_total": 107,
+    "bulanan_rows": 40,
+    "bulanan_full_blok_1": 18,
+    "bulanan_full_total": 18
+  },
+  "revenue_definition": {
+    "source": "sony_buku_v1",
+    "prisma_enum": "setelah_diskon",
+    "confirmed_date": "2026-12-04",
+    "statement": "Nilai omzet dan laba adalah nilai sebagaimana dicatat Sony di buku/foto catatan, biasanya setelah diskon (konfirmasi langsung Sony pada 4 Desember 2026). Kata 'biasanya' dipertahankan apa adanya sesuai penyampaian Sony untuk kehati-hatian saat membandingkan seri historis dengan pendapatan operasional bersih di dashboard."
+  }
+}
