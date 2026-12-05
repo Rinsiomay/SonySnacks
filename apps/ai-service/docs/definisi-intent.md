@@ -1,6 +1,6 @@
 # Definisi intent bot pemilik (AI-02)
 
-**Status** Draf, menunggu persetujuan ketua tim. Kode AI-03 belum boleh dimulai sebelum dokumen ini dan [flowchart percakapan](flowchart-percakapan.md) disetujui.
+**Status** Disetujui ketua tim 5 Des 2026. Enam pertanyaan di §5 sudah diputuskan (lihat §5).
 **Dasar** PRD FR-16, kontrak API §12 (`POST /internal/interpret`), `apps/ai-service/AGENTS.md`.
 **Dataset contoh** [`../data/intent_dataset_v0.jsonl`](../data/intent_dataset_v0.jsonl). Nama produk di dataset memakai produk dummy dari seed (`apps/api/prisma/seed.js`), dan nama mitra memakai label generik (`toko A`, `toko B`, `sales C`). Tidak ada identitas toko atau sales asli.
 
@@ -90,9 +90,9 @@ Satu baris JSON per contoh pesan:
 
 - `product_id`, `matched`, dan `stock` **tidak** dilabeli di dataset karena nilainya ditentukan saat runtime dari katalog dan database.
 - `product_name_raw` dan `partner_name_raw` wajib berupa potongan teks yang benar-benar ada di `text` (tidak peka huruf besar/kecil). Skrip [`../scripts/validate_dataset.py`](../scripts/validate_dataset.py) memeriksa aturan ini.
-- Kasus yang menunggu keputusan di §5 diberi `catatan` yang diawali `MENUNGGU Q-AI-n`.
+- Kasus yang sempat menunggu keputusan di §5 ditandai `Q-AI-n` pada `catatan`-nya; keenam keputusan itu sudah diputuskan 5 Des 2026.
 
-## 5. Pertanyaan untuk ketua tim
+## 5. Pertanyaan untuk ketua tim (DIPUTUSKAN 5 Des 2026: seluruh usulan diterima ketua tim)
 
 | ID | Pertanyaan | Usulan |
 |---|---|---|
