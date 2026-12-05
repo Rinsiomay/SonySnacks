@@ -509,6 +509,32 @@ Papan tugas resmi tim tinggal di bagian ini: kode tugas, pemilik, yang ditunggu,
 | H-03 | Laporan Kemajuan | Seluruh tim | - | Terkumpul pada rentang 4 sampai 6 Desember 2026 |
 | H-04 | Paket Final Deliverables | Seluruh tim | Semua tugas di atas | MVP, dataset, laporan evaluasi, prototipe bot, panduan, dan dokumentasi siap pada 20 Desember 2026 |
 
+### Daftar layar web
+
+Papan di atas tersusun per fitur. Daftar ini memetakan pekerjaan layar web di dalam tugas-tugas itu, supaya setiap layar punya konteks desain dan data yang jelas. Kepemilikan layar mengikuti pemilik kode tugasnya; daftar ini tidak memindahkan kepemilikan, hanya memetakan bagian web di dalamnya (layar dikerjakan Rindra, endpoint oleh pemilik api-nya).
+
+| Layar | Jenis | Node desain | Melayani tugas | Sumber data (kontrak-api) | Status |
+| --- | --- | --- | --- | --- | --- |
+| Katalog publik | Utama (publik) | Belum ada desain, dikerjakan terakhir | FS-02 | `GET /public/products` (§2) | Belum mulai |
+| Login | Utama (publik) | `yZe0Z` (desktop), `TrFmx` (HP) | FS-03 | Bagian auth (§2), sesi mock `src/lib/session.ts` | Selesai (PR #10) |
+| Dashboard | Utama | `EgPOp` (desktop), `yslgb` (HP), `NZ8Ih` (menu HP) | FS-03 | `GET /dashboard/overview` (§3), mock `src/lib/dashboard.ts` | Selesai (PR #10, PR #11) |
+| Produk & Stok (termasuk Detail Produk, menyatu di page yang sama) | Utama | Diisi dari `SonySnack.pen` | FS-04 | Produk dan stok (§3) | Belum mulai |
+| Mitra & harga acuan (termasuk form Tambah Mitra, menyatu di page yang sama) | Utama | Diisi dari `SonySnack.pen` | FS-05 | Mitra dan harga acuan (§4) | Belum mulai |
+| Riwayat & detail transaksi | Utama | Diisi dari `SonySnack.pen` | FS-07 | Riwayat dan detail (§7) | Belum mulai |
+| Rekap & cetak | Utama | Diisi dari `SonySnack.pen` | FS-07 | Rekap dan cetak (§9) | Belum mulai |
+| Analitik + kartu perkiraan | Utama | Diisi dari `SonySnack.pen` | H-02 | Analitik (§9) + `revenue_forecasts` | Belum mulai |
+| Tambah Produk (induk: Produk & Stok, pemicu: tombol Tambah produk) | Wizard | Diisi dari `SonySnack.pen` | FS-04 | Produk (§3) | Belum mulai |
+| Edit Produk (induk: Produk & Stok, pemicu: tombol Edit) | Wizard | Diisi dari `SonySnack.pen` | FS-04 | Produk (§3) | Belum mulai |
+| Barang Masuk (induk: Dashboard/Produk & Stok, pemicu: tombol Barang masuk) | Wizard | Diisi dari `SonySnack.pen` | FS-04 | Barang masuk (§5) | Belum mulai |
+| Catat Penjualan (induk: Dashboard, pemicu: tombol Catat penjualan) | Wizard | Diisi dari `SonySnack.pen` | FS-06 | Catat penjualan (§6) | Belum mulai |
+| Koreksi Transaksi (induk: Riwayat/detail transaksi, pemicu: aksi Koreksi) | Wizard | Diisi dari `SonySnack.pen` | FS-07 | Koreksi jumlah (§8) | Belum mulai |
+
+Aturan eksekusi layar (ditetapkan ketua tim 6 Des 2026):
+
+1. **Gerbang Node ID.** Tidak ada layar atau alur yang boleh dibangun sebelum ketua tim memberikan Node ID yang tepat untuk layar/alur itu, tiap varian desktop dan HP. Agent wajib meminta dan berhenti menunggu; tidak boleh menebak, mengganti dengan frame lain, atau mengarang tampilan. Node ID yang diberikan dicatat ke tabel ini.
+2. **Dua jenis layar.** Layar utama memakai kerangka dashboard (sidebar desktop, navigasi HP) dan menjadi tujuan menu navigasi. Alur wizard adalah desain tanpa sidebar: alur langkah terfokus yang terbuka dari tombol aksi tertentu di layar induknya. Wizard dibangun sebagai rute sendiri yang masih di dalam area dashboard tetapi dirender tanpa kerangka sidebar, persis desainnya; penjaga sesi tetap berlaku, dan selesai atau batal kembali ke layar induk. Wizard tidak dibungkus kerangka dashboard dan tidak menjadi tujuan menu navigasi. Form pendek yang butuh konteks daftar (contoh: Tambah Mitra) menyatu di page induknya, bukan wizard.
+3. **Ukuran selesai layar web.** Layar dinyatakan selesai jika: (a) tampilannya persis frame desainnya, termasuk keadaan kosongnya (nilai nol, daftar kosong, dan teks keadaan kosong sesuai desain); (b) data mock-nya berbentuk persis jawaban endpoint kontraknya; (c) datanya mengalir lewat satu modul data khusus layar itu, sehingga penyambungan API asli cukup mengganti isi modul tersebut. Kerangka tanpa isi desain tidak lolos ukuran ini.
+
 ## Lampiran A · Koreksi wajib untuk ERD dan kontrak API
 
 Koreksi berikut berlaku sebelum kedua dokumen dibekukan sebagai versi 1:
