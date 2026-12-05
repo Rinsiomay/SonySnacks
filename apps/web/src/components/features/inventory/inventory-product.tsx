@@ -1,5 +1,8 @@
-import { Ellipsis, Package, Pencil } from "lucide-react";
+import { ArrowRight, Ellipsis, Package, Pencil } from "lucide-react";
 import Link from "next/link";
+
+import { Button, buttonClassName } from "@/components/shared/button";
+import type { Product } from "@/lib/products";
 
 export interface InventoryProduct {
   name: string;
@@ -28,6 +31,18 @@ export interface InventoryCardProps {
 
 const numberFormat = new Intl.NumberFormat("id-ID");
 
+export function formatInventoryPrice(price: string) {
+  return `Rp${numberFormat.format(BigInt(price))}`;
+}
+
+export function InventoryPhotoPlaceholder({ className }: { className?: string }) {
+  return (
+    <span aria-hidden="true" className={`flex size-asah-40 shrink-0 items-center justify-center rounded-lg bg-asah-cream text-asah-action-strong ${className ?? ""}`}>
+      <Package size={20} />
+    </span>
+  );
+}
+
 const stockStates = {
   available: { label: "Tersedia", description: "Stok tersedia", color: "text-asah-success", badge: "bg-asah-success-bg" },
   low: { label: "Stok rendah", description: "Stok rendah", color: "text-asah-warning", badge: "bg-asah-warning-bg" },
@@ -43,7 +58,7 @@ function productDisplay(product: InventoryProduct) {
   return {
     subtitle: packageLabel ? `${sku} · ${packageLabel}` : sku,
     stockLabel: `${numberFormat.format(stock)} ${unit}`,
-    price: salePrice == null || !/^[0-9]+$/.test(salePrice) ? null : `Rp${numberFormat.format(BigInt(salePrice))}`,
+    price: salePrice == null || !/^[0-9]+$/.test(salePrice) ? null : formatInventoryPrice(salePrice),
     status: stockStates[stock === 0 ? "out" : lowStock ? "low" : "available"],
   };
 }
@@ -91,9 +106,7 @@ export function InventoryCard({ product, editHref }: InventoryCardProps) {
     <article className="flex flex-col gap-asah-12 rounded-2xl border border-asah-line bg-asah-white p-asah-16 font-asah-sans text-asah-ink">
       <div className="flex flex-wrap items-center justify-between gap-asah-12">
         <div className="flex min-w-0 items-center gap-asah-12">
-          <span aria-hidden="true" className="flex size-asah-40 shrink-0 items-center justify-center rounded-lg bg-asah-cream text-asah-action-strong">
-            <Package size={20} />
-          </span>
+          <InventoryPhotoPlaceholder />
           <div className="min-w-0">
             <h3 className="text-base font-bold [overflow-wrap:anywhere]">{product.name}</h3>
             <p className="text-xs text-asah-text-secondary [overflow-wrap:anywhere]">{subtitle}</p>
@@ -114,6 +127,85 @@ export function InventoryCard({ product, editHref }: InventoryCardProps) {
         <span className={status.color}>{status.description}: {stockLabel}</span>
         {price && <span>{price} / {product.unit}</span>}
       </div>
+    </article>
+  );
+}
+
+const stockCell = "border-b border-asah-line px-asah-10 py-asah-12";
+const rowActionClass = "border-asah-line! px-asah-8! text-xs! whitespace-nowrap";
+
+type StockProductProps = { product: Product; detailHref: string };
+
+function StockProductIdentity({ product, mobile = false }: { product: Product; mobile?: boolean }) {
+  return (
+    <div className="flex min-w-0 items-center gap-asah-12">
+      <InventoryPhotoPlaceholder />
+      <div className="min-w-0">
+        <p className="font-bold wrap-break-word">{product.name}</p>
+        <p className="text-xs font-normal wrap-break-word text-asah-text-secondary">
+          {mobile ? `${product.category} · ${product.sku}` : product.sku}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function StockProductActions({ product, detailHref }: StockProductProps) {
+  return (
+    <div className="grid grid-cols-2 gap-asah-6 min-[810px]:flex min-[810px]:flex-wrap">
+      <Link
+        href={detailHref}
+        aria-label={`Lihat detail ${product.name}`}
+        className={buttonClassName({ variant: "secondary", size: "sm", className: rowActionClass })}
+      >
+        <ArrowRight aria-hidden="true" size={14} className="text-asah-action-strong" />
+        Lihat detail
+      </Link>
+      <Button
+        disabled
+        aria-label={`Edit produk ${product.name}`}
+        variant="secondary"
+        size="sm"
+        className={`${rowActionClass} disabled:opacity-100!`}
+      >
+        <Pencil aria-hidden="true" size={14} className="text-asah-action-strong" />
+        Edit produk
+      </Button>
+    </div>
+  );
+}
+
+function StockQuantity({ product }: { product: Product }) {
+  return <span className={product.stock === 0 ? "text-asah-error" : undefined}>{numberFormat.format(product.stock)} {product.unit}</span>;
+}
+
+export function StockProductRow({ product, detailHref }: StockProductProps) {
+  return (
+    <tr className="text-[13px] last:[&>*]:border-b-0">
+      <th scope="row" className={`${stockCell} text-left`}><StockProductIdentity product={product} /></th>
+      <td className={stockCell}>{product.category}</td>
+      <td className={`${stockCell} font-semibold`}><StockQuantity product={product} /></td>
+      <td className={`${stockCell} font-semibold`}>{formatInventoryPrice(product.purchase_price)} / {product.unit}</td>
+      <td className={stockCell}><StockProductActions product={product} detailHref={detailHref} /></td>
+    </tr>
+  );
+}
+
+export function StockProductCard({ product, detailHref }: StockProductProps) {
+  return (
+    <article className="grid min-w-0 gap-asah-10 rounded-2xl border border-asah-line bg-asah-white p-asah-12 text-[13px]">
+      <StockProductIdentity product={product} mobile />
+      <dl className="grid grid-cols-2 gap-asah-8">
+        <div>
+          <dt className="text-xs text-asah-text-secondary">Stok</dt>
+          <dd className="font-semibold"><StockQuantity product={product} /></dd>
+        </div>
+        <div>
+          <dt className="text-xs text-asah-text-secondary">Harga beli / satuan</dt>
+          <dd className="font-semibold">{formatInventoryPrice(product.purchase_price)} / {product.unit}</dd>
+        </div>
+      </dl>
+      <StockProductActions product={product} detailHref={detailHref} />
     </article>
   );
 }

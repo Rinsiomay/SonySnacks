@@ -26,3 +26,20 @@ Sesi demo dipusatkan di `src/lib/session.ts`. Identitas admin memakai `id` (UUID
 Dashboard membaca ringkasan dan aktivitas dari `getDashboardOverview()` di `src/lib/dashboard.ts`. Data mock mengikuti kontrak `GET /dashboard/overview` dengan angka nol dan daftar transaksi kosong. Periode mengikuti default kontrak, dari awal bulan sampai hari ini di zona `Asia/Jakarta`. Pintasan Catat penjualan, Barang masuk, dan Tambah produk serta tautan Analitik dan Riwayat tampil dalam keadaan nonaktif sampai halaman tujuan tersedia. Saat endpoint siap, ganti isi fungsi di modul ini untuk mengambil data asli.
 
 Screenshot build produksi: login [1280 px](docs/fs-03/login-1280.png) dan [390 px](docs/fs-03/login-390.png), dashboard [1280 px](docs/fs-03/dashboard-1280.png) dan [390 px](docs/fs-03/dashboard-390.png).
+
+## Demo FS-04
+
+1. Masuk dengan sesi demo, lalu pilih **Produk & Stok** di sidebar desktop atau **Stok** di navigasi HP.
+2. Cari `pisang` atau pilih kategori **Keripik** untuk menyaring daftar. Gunakan kata kunci `keripik mangga` untuk melihat hasil kosong. **Hapus pencarian** mengosongkan kata kunci dan mempertahankan kategori.
+3. Gunakan `/dashboard/produk?page_size=2` untuk memeriksa paginasi dengan tiga produk demo. **Berikutnya** membuka halaman kedua dan **Sebelumnya** kembali ke halaman pertama. Ukuran halaman bawaan kontrak adalah 20.
+4. Buka Detail **Keripik Pisang**. Penjualan `TRX-024` tampil sebagai satu baris `−4 pak` setelah koreksi jumlah dari 5 menjadi 4. Buka **Kacang Bawang** untuk melihat stok nol dan riwayat kosong. Tautan **Produk & Stok** di Detail mengembalikan pencarian, kategori, dan halaman sebelumnya.
+
+`src/lib/products.ts` menyediakan mock daftar produk dan opsi, Detail Produk, riwayat transaksi per produk, dan mutasi stok. Detail menyediakan tempat untuk foto opsional. Tombol tambah, edit, barang masuk, penjualan, dan detail transaksi menunggu layar tujuan masing-masing. Akses ke mutasi stok menunggu keputusan Q-06.
+
+| Keadaan build produksi | Desktop | HP |
+| --- | --- | --- |
+| Daftar terisi | [1280 px](docs/fs-04/daftar-terisi-1280.png) | [390 px](docs/fs-04/daftar-terisi-390.png) |
+| Hasil kosong | [1280 px](docs/fs-04/hasil-kosong-1280.png) | [390 px](docs/fs-04/hasil-kosong-390.png) |
+| Daftar berpaginasi | [1280 px](docs/fs-04/daftar-berpaginasi-1280.png) | [390 px](docs/fs-04/daftar-berpaginasi-390.png) |
+| Detail terisi | [1280 px](docs/fs-04/detail-terisi-1280.png) | [390 px](docs/fs-04/detail-terisi-390.png) |
+| Riwayat kosong | [1280 px](docs/fs-04/riwayat-kosong-1280.png) | [390 px](docs/fs-04/riwayat-kosong-390.png) |
