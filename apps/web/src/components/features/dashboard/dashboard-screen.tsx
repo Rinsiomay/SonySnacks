@@ -7,6 +7,9 @@ import type { AdminNavigationItem } from "@/components/features/navigation/navig
 import { Button } from "@/components/shared/button";
 import { PageHeader } from "@/components/shared/page-header";
 import { SonySnackBrand } from "@/components/shared/sony-snack-brand";
+import type { DashboardOverview } from "@/lib/dashboard";
+
+import { DashboardActivity, DashboardShortcuts, DashboardSummary } from "./dashboard-overview";
 
 const dashboardHref = "/dashboard";
 const dashboard = { icon: "dashboard", label: "Dashboard", href: dashboardHref } satisfies AdminNavigationItem;
@@ -40,7 +43,7 @@ function LogoutForm() {
   );
 }
 
-export function DashboardScreen({ name }: { name: string }) {
+export function DashboardScreen({ name, overview }: { name: string; overview: DashboardOverview }) {
   return (
     <div className="flex min-h-dvh flex-col bg-asah-surface font-asah-sans text-asah-ink min-[810px]:grid min-[810px]:grid-cols-[var(--container-asah-admin-sidebar)_minmax(0,1fr)]">
       <AdminDesktopNavigation
@@ -49,25 +52,25 @@ export function DashboardScreen({ name }: { name: string }) {
         links={desktopLinks}
         accountLabel={name}
         accountAction={<LogoutForm />}
+        workspaceLabel="Workspace inventori"
         variant="sidebar"
       />
       <header className="flex min-h-18 items-center justify-between gap-asah-12 bg-asah-ink px-asah-20 py-asah-12 text-asah-white min-[810px]:hidden">
-        <SonySnackBrand />
-        <p className="min-w-0 text-right text-xs wrap-break-word">{name}</p>
+        <SonySnackBrand variant="masthead" />
+        <p className="min-w-0 text-right text-xs font-medium wrap-break-word">{name}</p>
       </header>
       <main className="grid min-w-0 content-start gap-asah-20 px-asah-20 py-asah-24 min-[810px]:p-asah-32">
         <PageHeader
           title="Dashboard"
-          breadcrumb={<p className="font-semibold tracking-widest text-asah-action-strong uppercase">Workspace inventori</p>}
+          breadcrumb={<p className="font-bold uppercase">Workspace inventori</p>}
           description="Pantau stok dan transaksi Sony Snack."
           variant="plain"
         />
-        <section aria-labelledby="dashboard-summary" className="space-y-asah-8 rounded-2xl border border-asah-line bg-asah-white p-asah-16 min-[810px]:p-asah-20">
-          <h2 id="dashboard-summary" className="text-asah-card font-bold">Ringkasan</h2>
-          <p className="text-asah-label text-asah-text-secondary">Belum ada data untuk ditampilkan.</p>
-        </section>
+        <DashboardShortcuts />
+        <DashboardSummary overview={overview} />
+        <DashboardActivity transactions={overview.recent_transactions} />
       </main>
-      <div className="sticky bottom-0 mt-auto max-h-dvh overflow-y-auto bg-asah-surface px-asah-16 pt-asah-12 pb-[max(var(--spacing-asah-16),env(safe-area-inset-bottom))] min-[810px]:hidden">
+      <div className="sticky bottom-0 mt-auto max-h-dvh shrink-0 overflow-y-auto bg-asah-surface px-asah-16 pt-asah-12 pb-[max(var(--spacing-asah-14),env(safe-area-inset-bottom))] min-[810px]:hidden">
         <AdminMobileNavigation
           currentHref={dashboardHref}
           links={mobileLinks}
