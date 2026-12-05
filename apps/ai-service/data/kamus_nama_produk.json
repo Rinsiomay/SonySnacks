@@ -1,0 +1,8 @@
+{
+  "_catatan": "Kamus nama sehari-hari ke SKU. Berbasis produk dummy seed; perbarui saat katalog asli tersedia (Q-07). Nama resmi produk otomatis ikut dicocokkan, tidak perlu ditulis ulang.",
+  "SKU-0001": ["basreng"],
+  "SKU-0002": ["kerupuk", "krupuk"],
+  "SKU-0003": ["keripik balado", "kripik balado", "singkong balado", "keripik singkong"],
+  "SKU-0004": ["makaroni", "makroni", "makaroni pedas"],
+  "SKU-0005": ["kacang atom", "atom"]
+}
