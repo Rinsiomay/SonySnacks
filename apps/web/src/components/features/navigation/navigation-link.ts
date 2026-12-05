@@ -21,6 +21,8 @@ export const adminNavigationIcons = {
   analytics: ChartColumn,
 };
 
-export interface AdminNavigationLink extends NavigationLink {
+export interface AdminNavigationItem {
+  href?: string;
+  label: string;
   icon: keyof typeof adminNavigationIcons;
 }

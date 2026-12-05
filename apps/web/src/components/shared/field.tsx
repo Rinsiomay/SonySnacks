@@ -90,12 +90,14 @@ function ControlFrame({ leading, trailing, invalid, disabled, multiline, childre
 const controlClass = "min-w-0 flex-1 bg-transparent px-asah-12 text-sm font-medium text-asah-ink outline-none placeholder:text-asah-text-secondary disabled:cursor-default";
 
 type DecorativeContent = { leading?: ReactNode; trailing?: ReactNode };
-export type TextFieldProps = ComponentProps<"input"> & FieldContent & DecorativeContent;
+export type TextFieldProps = ComponentProps<"input"> & FieldContent & DecorativeContent & {
+  endControl?: ReactNode;
+};
 export type SelectFieldProps = ComponentProps<"select"> & FieldContent & DecorativeContent;
 export type TextAreaFieldProps = ComponentProps<"textarea"> & FieldContent;
 
 export function TextField({
-  label, hint, error, fieldClassName, id, required, className, leading, trailing, disabled,
+  label, hint, error, fieldClassName, id, required, className, leading, trailing, endControl, disabled,
   "aria-describedby": describedBy, "aria-invalid": invalid, ...props
 }: TextFieldProps) {
   return (
@@ -104,6 +106,7 @@ export function TextField({
         <ControlFrame leading={leading} trailing={trailing} invalid={attributes["aria-invalid"]} disabled={disabled}>
           <input {...props} {...attributes} required={required} disabled={disabled}
             className={`${controlClass} min-h-[44px] ${className ?? ""}`} />
+          {endControl}
         </ControlFrame>
       )}
     </Field>
