@@ -23,4 +23,6 @@ npm run build
 
 Sesi demo dipusatkan di `src/lib/session.ts`. Identitas admin memakai `id` (UUID), `username`, `name`, dan `role` (`admin`) sesuai kontrak auth v1. Form masuk dan keluar berjalan lewat aksi server Next.js di frontend. Pengujian integrasi dari layar sampai API menunggu endpoint auth FS-03 bagian API.
 
+Dashboard membaca ringkasan dan aktivitas dari `getDashboardOverview()` di `src/lib/dashboard.ts`. Data mock mengikuti kontrak `GET /dashboard/overview` dengan angka nol dan daftar transaksi kosong. Periode mengikuti default kontrak, dari awal bulan sampai hari ini di zona `Asia/Jakarta`. Pintasan Catat penjualan, Barang masuk, dan Tambah produk serta tautan Analitik dan Riwayat tampil dalam keadaan nonaktif sampai halaman tujuan tersedia. Saat endpoint siap, ganti isi fungsi di modul ini untuk mengambil data asli.
+
 Screenshot build produksi: login [1280 px](docs/fs-03/login-1280.png) dan [390 px](docs/fs-03/login-390.png), dashboard [1280 px](docs/fs-03/dashboard-1280.png) dan [390 px](docs/fs-03/dashboard-390.png).

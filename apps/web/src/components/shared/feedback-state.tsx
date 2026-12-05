@@ -1,4 +1,4 @@
-import { ArrowRight, CircleAlert, CircleCheck, LoaderCircle, PackageOpen, Plus, RotateCw } from "lucide-react";
+import { ArrowRight, CircleAlert, CircleCheck, LoaderCircle, PackageOpen, Plus, RotateCw, type LucideIcon } from "lucide-react";
 import type { MouseEventHandler } from "react";
 import { Button, buttonClassName } from "./button";
 
@@ -19,20 +19,23 @@ interface FeedbackStateProps {
   title: string;
   description?: string;
   action?: FeedbackAction;
+  variant?: "card" | "embedded";
+  icon?: LucideIcon;
 }
 
-export function FeedbackState({ state, title, description, action }: FeedbackStateProps) {
-  const { icon: StateIcon, color, actionIcon: ActionIcon } = views[state];
+export function FeedbackState({ state, title, description, action, variant = "card", icon }: FeedbackStateProps) {
+  const { icon: defaultIcon, color, actionIcon: ActionIcon } = views[state];
+  const StateIcon = icon ?? defaultIcon;
   const loading = state === "loading";
   const actionContent = action && ActionIcon && <><ActionIcon aria-hidden="true" size={16} />{action.label}</>;
 
   return (
-    <div className="flex min-h-48 min-w-0 flex-col items-start gap-asah-8 rounded-2xl border border-asah-line bg-asah-white p-3.5 font-asah-sans">
+    <div className={`flex min-w-0 flex-col items-start gap-asah-8 rounded-2xl font-asah-sans ${variant === "embedded" ? "bg-asah-surface p-asah-14" : "min-h-48 border border-asah-line bg-asah-white p-3.5"}`}>
       <span aria-hidden="true" className={`grid size-9 shrink-0 place-items-center rounded-lg ${color}`}>
         <StateIcon size={20} className={loading ? "motion-safe:animate-spin" : undefined} />
       </span>
       <div role={state === "error" ? "alert" : "status"} className="space-y-asah-8">
-        <p className="text-[15px] leading-snug font-bold wrap-break-word text-asah-ink">{title}</p>
+        <p className={`text-[15px] font-bold wrap-break-word text-asah-ink ${variant === "embedded" ? "leading-asah-18" : "leading-snug"}`}>{title}</p>
         {description && <p className="text-[13px] leading-[1.45] wrap-break-word text-asah-text-secondary">{description}</p>}
       </div>
       {loading && (

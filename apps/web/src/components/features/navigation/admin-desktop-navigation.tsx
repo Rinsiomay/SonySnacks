@@ -1,4 +1,4 @@
-import { ChevronDown, Package } from "lucide-react";
+import { ChevronDown, CircleUserRound, Package } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
@@ -13,6 +13,7 @@ export interface AdminDesktopNavigationProps {
   accountLabel?: string;
   accountLinks?: readonly NavigationLink[];
   accountAction?: ReactNode;
+  workspaceLabel?: string;
   variant?: "bar" | "sidebar";
 }
 
@@ -27,6 +28,7 @@ export function AdminDesktopNavigation({
   accountLabel,
   accountLinks = [],
   accountAction,
+  workspaceLabel,
   variant = "bar",
 }: AdminDesktopNavigationProps) {
   const sidebar = variant === "sidebar";
@@ -36,14 +38,17 @@ export function AdminDesktopNavigation({
     <header className={`hidden bg-asah-ink font-asah-sans text-asah-white min-[810px]:flex ${sidebar
       ? "min-w-0 flex-col gap-asah-24 px-asah-16 py-asah-24"
       : "min-h-[72px] flex-wrap items-center gap-x-asah-20 gap-y-asah-4 rounded-2xl px-asah-20 py-asah-8"}`}>
-      <Link href={homeHref} className={`inline-flex min-h-[44px] items-center gap-asah-8 rounded-lg text-[15px] font-bold ${focusOnDark}`}>
-        {sidebar ? <SonySnackBrand /> : (
+      <Link href={homeHref} className={`inline-flex items-center gap-asah-8 rounded-lg ${sidebar ? "min-h-asah-40" : "min-h-asah-44 text-[15px] font-bold"} ${focusOnDark}`}>
+        {sidebar ? <SonySnackBrand variant="sidebar" /> : (
           <>
             <Package aria-hidden="true" size={20} className="shrink-0 text-asah-cream" />
             Sony Snack Admin
           </>
         )}
       </Link>
+      {sidebar && workspaceLabel && (
+        <p className="text-asah-dashboard-workspace font-[650] tracking-wider text-asah-cream uppercase">{workspaceLabel}</p>
+      )}
       <nav aria-label="Navigasi admin">
         <ul className={sidebar ? "grid gap-asah-6" : "flex flex-wrap items-center gap-asah-8"}>
           {links.map(({ href, label, icon }) => {
@@ -59,7 +64,7 @@ export function AdminDesktopNavigation({
                   >
                     {content}
                   </Link>
-                ) : <span role="link" aria-disabled="true" className={`${navigationItem} text-asah-white/70`}>{content}</span>}
+                ) : <span role="link" aria-disabled="true" className={`${navigationItem} ${sidebar ? "text-asah-white" : "text-asah-white/70"}`}>{content}</span>}
               </li>
             );
           })}
@@ -67,13 +72,14 @@ export function AdminDesktopNavigation({
       </nav>
       {accountLabel && (
         accountLinks.length > 0 || accountAction ? (
-          <details className={`group relative ${sidebar ? "mt-auto border-t border-asah-white/20 pt-asah-12" : "ml-auto"}`}>
-            <summary className={`flex min-h-[44px] cursor-pointer list-none items-center justify-between gap-asah-8 rounded-lg px-asah-4 text-[13px] font-medium [overflow-wrap:anywhere] hover:bg-asah-white/15 [&::-webkit-details-marker]:hidden ${focusOnDark}`}>
-              {accountLabel}
+          <details className={`group relative ${sidebar ? "border-t border-asah-white/20 pt-asah-4" : "ml-auto"}`}>
+            <summary className={`flex min-h-asah-44 cursor-pointer list-none items-center justify-between gap-asah-10 rounded-lg text-[13px] font-medium [overflow-wrap:anywhere] hover:bg-asah-white/15 [&::-webkit-details-marker]:hidden ${sidebar ? "" : "px-asah-4"} ${focusOnDark}`}>
+              {sidebar && <CircleUserRound aria-hidden="true" size={20} className="shrink-0 text-asah-cream" />}
+              <span className="min-w-0 flex-1">{accountLabel}</span>
               <ChevronDown aria-hidden="true" size={16} className="shrink-0 group-open:rotate-180" />
             </summary>
             <ul className={`absolute z-10 rounded-2xl border border-asah-line bg-asah-white p-asah-4 text-[13px] font-medium text-asah-ink shadow-sm ${sidebar
-              ? "inset-x-0 bottom-full mb-asah-8"
+              ? "inset-x-0 mt-asah-8"
               : "right-0 mt-asah-8 w-max min-w-40 max-w-64"}`}>
               {accountLinks.map(({ href, label }) => (
                 <li key={href}>

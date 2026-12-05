@@ -33,9 +33,11 @@ export function AdminMobileMenuPanel({
   action,
 }: AdminMobileMenuPanelProps) {
   return (
-    <div className="rounded-2xl border border-asah-line bg-asah-white p-asah-12 font-asah-sans text-asah-ink">
-      <div aria-hidden="true" className="mx-auto my-asah-4 h-asah-4 w-asah-32 rounded-full bg-asah-line" />
-      <div className="flex min-h-[44px] items-center justify-between gap-asah-12">
+    <div className="space-y-asah-6 rounded-2xl bg-asah-white p-asah-12 font-asah-sans text-asah-ink inset-ring inset-ring-asah-line">
+      <div aria-hidden="true" className="grid h-asah-12 place-items-center">
+        <div className="h-asah-4 w-asah-32 rounded-full bg-asah-line" />
+      </div>
+      <div className="flex min-h-asah-44 items-center justify-between gap-asah-12">
         <p className="text-[19px] font-bold">Menu</p>
         <button
           type="button"
@@ -48,7 +50,7 @@ export function AdminMobileMenuPanel({
         </button>
       </div>
       <nav aria-label="Menu admin">
-        <ul>
+        <ul className="space-y-asah-6">
           {links.map(({ href, label, icon }) => {
             const Icon = adminNavigationIcons[icon];
             const content = <>
@@ -68,9 +70,9 @@ export function AdminMobileMenuPanel({
                     <ArrowRight aria-hidden="true" size={16} className="shrink-0 text-asah-text-secondary" />
                   </Link>
                 ) : (
-                  <span role="link" aria-disabled="true" className={`${menuItem} text-asah-text-secondary`}>
+                  <span role="link" aria-disabled="true" className={menuItem}>
                     {content}
-                    <span className="text-xs font-normal">Belum tersedia</span>
+                    <ArrowRight aria-hidden="true" size={16} className="shrink-0 text-asah-text-secondary" />
                   </span>
                 )}
               </li>
