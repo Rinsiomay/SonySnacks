@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
 import { Button, buttonClassName } from "@/components/shared/button";
+import { WizardSteps } from "@/components/shared/wizard-steps";
 import type { ProductList } from "@/lib/products";
 
 import { saveNewProduct, uploadNewProductPhoto } from "./add-product-actions";
@@ -23,31 +24,6 @@ type SavedProduct = Extract<Awaited<ReturnType<typeof saveNewProduct>>, { produc
 
 function firstError(errors: ProductErrors, fields: readonly ProductField[]) {
   return fields.find(field => errors[field]);
-}
-
-function ProductSteps({ current }: { current: Step | 3 }) {
-  return (
-    <ol aria-label="Langkah tambah produk" className="grid grid-cols-3 gap-asah-6 rounded-2xl border border-asah-line bg-asah-white p-asah-10 min-[810px]:flex min-[810px]:gap-asah-10 min-[810px]:px-asah-16 min-[810px]:py-asah-14">
-      {steps.map(({ title }, index) => {
-        const done = index < current;
-        const active = index === current;
-        const marker = done ? "bg-asah-success-bg text-asah-success" : active ? "bg-asah-action-strong text-asah-white" : "bg-asah-surface text-asah-text-secondary";
-        return (
-          <li
-            key={title} aria-current={active ? "step" : undefined}
-            className="flex min-w-0 flex-col items-center gap-asah-5 text-center min-[810px]:flex-row min-[810px]:gap-asah-8 min-[810px]:text-left min-[810px]:not-last:grow min-[810px]:not-last:after:ml-asah-4 min-[810px]:not-last:after:h-px min-[810px]:not-last:after:grow min-[810px]:not-last:after:bg-asah-line"
-          >
-            <span aria-hidden="true" className={`grid size-[30px] shrink-0 place-items-center rounded-full text-xs font-semibold ${marker}`}>
-              {done ? <CircleCheck size={16} /> : `0${index + 1}`}
-            </span>
-            <span className={`text-[10px] leading-tight font-semibold wrap-break-word min-[810px]:text-sm ${active ? "text-asah-action-strong" : ""}`}>
-              {title}{done && <span className="sr-only">, selesai</span>}
-            </span>
-          </li>
-        );
-      })}
-    </ol>
-  );
 }
 
 function ProductSaved({ product }: { product: SavedProduct }) {
@@ -184,7 +160,7 @@ export function AddProductWizard({ options, backHref }: { options: ProductList["
   const busy = uploading || saving;
   return (
     <>
-      <ProductSteps current={saved ? 3 : step} />
+      <WizardSteps label="Langkah tambah produk" steps={steps.map(({ title }) => title)} current={saved ? 3 : step} />
       <div className="grid min-w-0 gap-asah-16 rounded-2xl border border-asah-line bg-asah-white p-asah-16 min-[810px]:p-asah-24">
         {saved ? <ProductSaved product={saved} /> : (
           <form className="grid min-w-0 gap-asah-16" onSubmit={advance} noValidate>

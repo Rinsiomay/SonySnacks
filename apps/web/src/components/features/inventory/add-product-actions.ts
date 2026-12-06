@@ -55,7 +55,11 @@ export async function saveNewProduct(form: FormData): Promise<SaveProductResult>
   const result = createProduct({ ...data, photo_upload_id }, sessionId, key, { id: admin.id, name: admin.name });
   if ("code" in result) {
     if (result.code === "DUPLICATE_NAME") return { errors: { name: "Nama produk ini sudah digunakan." } };
-    if (result.code === "VALIDATION_ERROR") return { errors: { photo: "Unggahan foto sudah kedaluwarsa. Pilih foto lagi." } };
+    if (result.code === "VALIDATION_ERROR") {
+      if (result.field === "category") return { errors: { category: "Kategori ini sudah tidak tersedia." } };
+      if (result.field === "unit") return { errors: { unit: "Satuan ini sudah tidak tersedia." } };
+      return { errors: { photo: "Unggahan foto sudah kedaluwarsa. Pilih foto lagi." } };
+    }
     return { error: "Isian berubah sejak percobaan simpan terakhir. Periksa isian lalu coba lagi." };
   }
 

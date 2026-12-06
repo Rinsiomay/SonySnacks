@@ -2,12 +2,13 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
 import { ProductDetail } from "@/components/features/inventory/product-detail";
+import { ProductOptionsPanel } from "@/components/features/inventory/product-options-panel";
 import { ProductsList } from "@/components/features/inventory/products-list";
-import { productsUrl } from "@/components/features/inventory/product-url";
+import { adjustStockUrl, productsUrl } from "@/components/features/inventory/product-url";
 import { AdminShell } from "@/components/features/navigation/admin-shell";
 import { inventoryHref } from "@/components/features/navigation/navigation-link";
-import { getProduct, getProducts, getProductTransactions, type ProductQuery } from "@/lib/products";
-import { getCurrentSession, getMockSessionId } from "@/lib/session";
+import { getProduct, getProductOptions, getProducts, getProductTransactions, getStockAdjustment, type ProductQuery } from "@/lib/products";
+import { getCurrentSession } from "@/lib/session";
 
 export const metadata: Metadata = { title: "Produk & Stok | Sony Snack" };
 
@@ -28,26 +29,48 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
     page: Number(first(params.page)),
     page_size: Number(first(params.page_size)),
   };
-  const sessionId = await getMockSessionId();
-  const result = getProducts(query, sessionId);
+  const result = getProducts(query);
   const lastPage = Math.max(1, Math.ceil(result.total / result.page_size));
   const listQuery = { ...query, page: Math.min(result.page, lastPage), page_size: result.page_size };
   const productId = first(params.product);
 
   if (productId) {
-    const product = getProduct(productId, sessionId);
+    const product = getProduct(productId);
     if (!product) redirect(productsUrl(listQuery));
     const historyQuery = { product_id: product.id };
-    const history = getProductTransactions(historyQuery, sessionId);
+    const history = getProductTransactions(historyQuery);
     const transactions = [...history.data];
     const historyPages = Math.ceil(history.total / history.page_size);
     for (let page = 2; page <= historyPages; page += 1) {
-      transactions.push(...getProductTransactions({ ...historyQuery, page, page_size: history.page_size }, sessionId).data);
+      transactions.push(...getProductTransactions({ ...historyQuery, page, page_size: history.page_size }).data);
     }
 
     return (
       <AdminShell name={session.name} currentHref={inventoryHref} mainClassName="gap-asah-16 py-asah-20">
-        <ProductDetail product={product} transactions={transactions} backHref={productsUrl(listQuery)} />
+        <ProductDetail
+          product={product}
+          transactions={transactions}
+          stockChanges={Object.fromEntries(transactions.flatMap(row => {
+            if (row.type !== "penyesuaian_stok") return [];
+            const change = getStockAdjustment(row.id)?.items[0].stock_change;
+            return change ? [[row.id, change] as const] : [];
+          }))}
+          backHref={productsUrl(listQuery)}
+          adjustHref={adjustStockUrl(product.id, listQuery)}
+        />
+      </AdminShell>
+    );
+  }
+
+  if (first(params.kelola) === "pilihan") {
+    const category = listQuery.category && result.options.categories.includes(listQuery.category) ? listQuery.category : undefined;
+    return (
+      <AdminShell name={session.name} currentHref={inventoryHref} mainClassName="gap-asah-16 py-asah-24">
+        <ProductOptionsPanel
+          categories={getProductOptions("category")}
+          units={getProductOptions("unit")}
+          backHref={productsUrl({ ...listQuery, category })}
+        />
       </AdminShell>
     );
   }
