@@ -45,7 +45,7 @@ export function createApiRouter({ prisma }) {
     router.get('/public/products/:id', validateParams(idParamSchema), publicController.detailProduct);
 
      // Login dan dashboard privat (FS-03).
-    router.post('/auth/login', checkOrigin, validateBody(loginBodySchema), authController.login);
+    router.post('/auth/login', checkOrigin, noStore, validateBody(loginBodySchema), authController.login);
     router.get('/auth/me', noStore, requireAuth({ prisma }), authController.me);
     router.post('/auth/logout', checkOrigin, noStore, authController.logout);
     router.get('/dashboard/overview', noStore, requireAuth({ prisma }),

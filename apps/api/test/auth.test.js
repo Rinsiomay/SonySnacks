@@ -37,6 +37,7 @@ async function login(username = 'admin', password = process.env.SEED_ADMIN_PASSW
 test('login sukses mengembalikan identitas dan cookie sesi yang aman', async () => {
     const res = await login();
     assert.equal(res.status, 200);
+    assert.equal(res.headers.get('cache-control'), 'no-store');
     const body = await res.json();
     assert.deepEqual(Object.keys(body).sort(), ['id', 'name', 'role', 'username']);
     assert.equal(body.username, 'admin');
