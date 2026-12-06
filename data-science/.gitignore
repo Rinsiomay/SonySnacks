@@ -15,6 +15,8 @@ Konteks/
 *peta_toko*
 transaksi.csv
 verifikasi/
+foto/
+dataset/v0/
 .env
 .env.*
 

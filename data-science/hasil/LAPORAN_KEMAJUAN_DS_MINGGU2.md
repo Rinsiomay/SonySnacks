@@ -1,60 +1,111 @@
 # Laporan Kemajuan Sub-Tim Data Science (Minggu 2, Tim A26-CS134)
 
-**Periode Laporan**: 27 November – 4 Desember 2026 (Menuju Laporan Kemajuan 4–6 Desember 2026)  
-**PIC Data Science**: Ananta Galih Mahardhika (`DS318B6Y0179`) & Rizki Utama Fauzi (`DS200B6Y1972`)  
-**Mitra UMKM**: Distributor Makanan Ringan Mas Sony (Cilegon)
+**Periode laporan**: 27 November – 4 Desember 2026 (untuk Laporan Kemajuan program, 4–6 Desember 2026)  
+**Diperbarui**: 6 Desember 2026  
+**PIC Data Science**: Ananta Galih Mahardhika (`DS318B6Y0179`) dan Rizki Utama Fauzi (`DS200B6Y1972`)  
+**Mitra UMKM**: Distributor makanan ringan Mas Sony (Cilegon)
+
+Dokumen ini ringkasan status. Rincian metode dan angka ada di [`../README.md`](../README.md); asal data
+ada di [`../docs/digitalisasi_foto.md`](../docs/digitalisasi_foto.md).
 
 ---
 
-## 1. Ringkasan Capaian Minggu 2 (Stage 1 + Stage 2 Tuning + Handoff Siap Prisma)
+## 1. Ringkasan capaian
 
-Seluruh tugas Data Science (`DS-01`, `DS-02`, `DS-03`) pasca-mentoring 27 Nov 2026 bersama Advisor **Ricky Indra Gunawan** telah diselesaikan, ditingkatkan ke **Stage 2 Tuning**, dan disiapkan paket serah terimanya (`H-02`):
+Tugas `DS-01`, `DS-02`, dan `DS-03` selesai setelah mentoring 27 November 2026 bersama Advisor
+Ricky Indra Gunawan, dan sudah digabung ke `main` lewat PR #4, #5, dan #6. `DS-04` (dokumentasi asal data dan
+perapian dokumen) dikerjakan di PR #17. Paket serah terima untuk `H-02` tersedia; integrasinya ke dasbor
+dikerjakan Full-Stack dan Next-Gen AI. Keputusan `Q-04` dan `Q-05` disetujui ketua tim pada 5 Desember 2026.
 
-1. **`DS-01`: Dataset Bersih `v1` & Kamus Data (`dataset/`)**:
-   - Skrip [`scripts/prepare_dataset.py`](../scripts/prepare_dataset.py) memvalidasi `1.183` hari (`31 Jul 2023 – 25 Okt 2026`), memisahkan tegas **`0`** (`25` hari libur resmi: `8` `nol_tercatat` + `17` `libur_tanpa_angka`) vs **`NaN`** (catatan hilang/foto tidak tersedia/tidak lengkap), menghapus identitas toko & kolom leakage `jumlah_toko`, serta menyusun [`dataset/DATA_DICTIONARY.md`](../dataset/DATA_DICTIONARY.md).
+1. **`DS-01`: dataset bersih `v1` dan kamus data (`dataset/`).**
+   - [`scripts/prepare_dataset.py`](../scripts/prepare_dataset.py) memvalidasi `1.183` hari
+     (`31 Jul 2023 – 25 Okt 2026`), memisahkan **`0`** (`25` hari toko tutup menurut catatan: `8`
+     `nol_tercatat` dan `17` `libur_tanpa_angka`) dari **`NaN`** (catatan hilang, foto tidak ada, atau
+     tidak lengkap), membuang identitas toko dan kolom bocoran `jumlah_toko`, serta menyusun
+     [`dataset/DATA_DICTIONARY.md`](../dataset/DATA_DICTIONARY.md).
+   - Dari `25` hari bernilai nol, `13` jatuh pada libur nasional, cuti bersama, atau Idul Fitri, dan
+     `12` adalah hari toko tutup menurut buku.
 
-2. **`DS-02`: EDA & Data Storytelling ([`notebooks/01_eda_storytelling.ipynb`](../notebooks/01_eda_storytelling.ipynb))**:
-   - Memetakan `3` blok periode: Blok 1 (`805` hari, `98,76%` lengkap), Blok 2 (`224` hari, `0%`, tidak diimputasi), dan Blok 3 (`154` hari, `40,26%` parsial), plus catatan audit ganda `16` & `18 Sep 2025` dan gap `6` toko besar sejak `7 Sep 2026`.
-   - Temuan utama: puncak **Sabtu** (mean `Rp 10,53 juta`) & **Selasa** (`Rp 9,31 juta`), hari sepi **Senin** (`Rp 5,66 juta`, Kruskal-Wallis `p = 4,23e-20`), median margin historis **`9,71%`** (`mean 9,25%`), serta penjelasan bisnis agregat di balik penurunan omzet `-17,6%` per hari ops (dipicu turunnya rata-rata toko aktif per hari dari `4,41` menjadi `3,72` serta berkurangnya/berhentinya pesanan sejumlah kecil mitra besar pada struktur konsentrasi Pareto `12/36` toko = `80%` omzet, tanpa rincian kode maupun nilai per toko, termasuk adanya kelompok mitra besar bermargin rendah `~5%`) sementara laba bertahan (`-1,7%`) berkat kenaikan margin (`8,39% -> 10,00%`) serta profil 4 fase Ramadan.
+2. **`DS-02`: EDA dan *data storytelling*** ([`notebooks/01_eda_storytelling.ipynb`](../notebooks/01_eda_storytelling.ipynb)).
+   - Tiga blok periode: Blok 1 (`805` hari, `98,76%` lengkap), Blok 2 (`224` hari, `0%`, tidak diisi),
+     Blok 3 (`154` hari, `40,26%` parsial). Ditambah catatan audit ganda `16` dan `18` September 2025 dan
+     hilangnya `6` mitra besar dari foto nota sejak `7` September 2026.
+   - Temuan utama: puncak **Sabtu** (rata-rata Rp 10,53 juta) dan **Selasa** (Rp 9,31 juta), hari sepi
+     **Senin** (Rp 5,66 juta; Kruskal-Wallis `p = 4,23e-20`), median margin `9,71%`, dan penurunan omzet
+     per hari operasional `17,6%` yang sejalan dengan berkurangnya toko pembeli (`4,41` menjadi `3,72` toko per
+     hari) dan konsentrasi pembelian (`12` dari `36` toko aktif menyumbang `80%` omzet), sementara laba
+     per hari hanya turun `1,7%` karena margin naik (`8,39%` menjadi `10,00%`). Semua dalam bentuk agregat.
 
-3. **`DS-03`: Eksperimen Peramalan Stage 1, Stage 2 (SKB 3 Menteri + 4-Fase), & Hybrid ([`scripts/run_experiments.py`](../scripts/run_experiments.py) & [`notebooks/02_forecasting_experiments.ipynb`](../notebooks/02_forecasting_experiments.ipynb))**:
-   - **Stage 1**: Membandingkan *Missing-Aware* vs *Imputasi Berpola Train-only* (`Kalman Smoother`, `STL Interpolation`, `Linear Interpolation`).
-   - **Stage 2 & Hybrid Gabungan**: Memakai kalender resmi SKB 3 Menteri ([`dataset/referensi/kalender_libur.csv`](../dataset/referensi/kalender_libur.csv), [`scripts/calendar_utils.py`](../scripts/calendar_utils.py)) untuk fitur `is_ramadhan` & `is_lebaran_window`, menambahkan model adaptif 4-fase **`Stage2_Rizu_MA56_Kal4Fase_DOW`**, serta memadukannya menjadi juara **`Stage2_Hybrid_SARIMAX_MA56_Kal4Fase`** (50% `Stage2 SARIMAX011_Exog` + 50% `MA56 Kal4Fase DOW`). Evaluasi dilengkapi **Interval 80%** (*out-of-sample* mingguan `77,8%`, empiris *in-backtest* bulanan `71,4%`), **Paired Block Bootstrap 95% CI**, metrik **`MdAPE`**, dan **`7/7` pengujian `pytest` anti-leakage, strict JSON, & penjaga privasi anti kode toko** (`10/10` total bersama `test_dataset_v1.py`: [`tests/test_pipeline_and_leakage.py`](../tests/test_pipeline_and_leakage.py)).
+3. **`DS-03`: eksperimen peramalan** ([`scripts/run_experiments.py`](../scripts/run_experiments.py),
+   [`notebooks/02_forecasting_experiments.ipynb`](../notebooks/02_forecasting_experiments.ipynb)).
+   - **Stage 1**: *missing-aware* melawan imputasi berpola (Kalman, STL, linear) pada Train.
+   - **Stage 2**: kalender resmi SKB 3 Menteri ([`dataset/referensi/kalender_libur.csv`](../dataset/referensi/kalender_libur.csv)),
+     model adaptif `Stage2_Rizu_MA56_Kal4Fase_DOW`, dan model terpilih `Stage2_Hybrid_SARIMAX_MA56_Kal4Fase`
+     (50% `Stage2 SARIMAX011_Exog` dan 50% model adaptif). Evaluasi dilengkapi interval 80%, bootstrap
+     95%, `MdAPE`, dan ablasi transformasi.
+   - **10 pengujian `pytest`** (7 di `test_pipeline_and_leakage.py`, 3 di `test_dataset_v1.py`) lolos pada
+     6 Desember 2026. Eksperimen juga dijalankan ulang di salinan terpisah dan hasilnya sama dengan yang
+     tercatat (selisih MAE di bawah `1,6%`, umumnya di bawah `0,4%`).
 
-| Horizon Evaluasi | Model Juara | MAE (Rp) | WAPE | MAPE / MdAPE | Perbandingan vs Baseline & Stage 1 |
+| Horizon | Model | MAE (Rp) | WAPE | MAPE / MdAPE | Dibanding baseline |
 |---|---|---:|---:|---|---|
-| **Harian Val (`n=84`)** | `Exp2_SARIMAX_STLImp` / `Exp1_SARIMAX_MissingAware` | `2.322.076` / `2.322.601` | `32,09%` / `32,10%` | `62,4%` / `27,1%` | Turun **~22,5%** vs `Coverage_MA7` (`2.997.379`) |
-| **Harian Test (`n=81`)** | `Exp1_SARIMAX` / `Stage2_Hybrid` (`MdAPE` terendah) | `2.697.310` / `2.762.998` | `37,46%` / `38,37%` | `71,76%` / **`31,95%`** | Signifikan 95% Bootstrap vs `Coverage_MA7` (`-Rp 649.477/hari`) |
-| **Mingguan Test (`9` w)** | **`Stage2_Hybrid_SARIMAX_MA56_Kal4Fase_7dSum`** | **`5.707.790`** | **`11,54%`** | `12,24%` / `7,89%` | Ungguli `Stage2 SARIMAX` (`5,77 jt`), Stage 1 (`6,12 jt`), & `MA4` (`6,18 jt`); 80% coverage **`77,8%`** |
-| **Bulanan (`7` bln 2025)** | **`Stage2_Hybrid_SARIMAX_MA56_Kal4Fase_MonthlySum`** | **`10.665.317`** | **`5,12%`** | **`5,77%`** / `3,67%` | **RMSE terendah `Rp 11,84 jt`** (`Stage2 SARIMAX` `10,40 jt` / `4,99%`); signifikan 95% vs `ExpandingMean` (`56,02 jt`, **-81%**) |
-| **Laba Mingguan (`9` w *7d-ahead*)** | `Stage2_Hybrid7d × MeanMargin (9,22%)` | **`797.098`** | **`16,34%`** | `16,35%` / `14,80%` | Peringkat #1, ungguli `Weekly_MA4` (`836.472`) & `Direct_Stage2` (`873.427`) |
+| Harian Validation (`n=84`) | `Exp2_SARIMAX_STLImp` dan `Exp1_SARIMAX_MissingAware` (terbaik) | `2.322.076` / `2.322.601` | `32,09%` / `32,10%` | `62,4%` / `27,1%` | MAE turun sekitar `22,5%` dari `Coverage_MA7` (`2.997.379`) |
+| Harian Test (`n=81`) | `Exp1_SARIMAX_MissingAware` (MAE terbaik) dan `Stage2_Hybrid` | `2.697.310` / `2.762.998` | `37,46%` / `38,37%` | `71,76%` / `36,07%` dan `83,11%` / `31,95%` | Hybrid lebih baik daripada `Coverage_MA7` secara signifikan (`-Rp 649.477` per hari, bootstrap 95%). `MdAPE` terendah: `HGBR_MAE` (`30,89%`) |
+| Mingguan Test (`9` minggu) | `Stage2_Hybrid_..._7dSum` (terpilih) | `5.707.790` | `11,54%` | `12,24%` / `7,89%` | Lebih baik daripada `Stage2 SARIMAX` (`5,77 jt`), Stage 1 (`6,12 jt`), dan `Weekly_MA4` (`6,18 jt`; selisih ini **tidak signifikan**). Model adaptif sedikit lebih rendah (`5,64 jt`). Pada Validation, `Weekly_MA4` lebih baik (`5,64 jt` melawan `6,45 jt`) |
+| Bulanan (`7` bulan 2025) | `Stage2_Hybrid_..._MonthlySum` (terpilih) | `10.665.317` | `5,12%` | `5,77%` / `3,67%` | RMSE terendah (`Rp 11,84 jt`). Signifikan lebih baik daripada `ExpandingMean` (`56,02 jt`, turun `81%`) dan `Monthly_MA3`; keunggulan sebagian besar berasal dari Maret 2025 (Ramadan) |
+| Laba mingguan (`9` minggu, *7-day-ahead*) | `Stage2_Hybrid7d × margin rata-rata (9,22%)` | `797.098` | `16,34%` | `16,35%` / `14,80%` | Terbaik di antara pendekatan laba; `Weekly_MA4` `836.472`, `Direct_Stage2` `873.427` |
 
-4. **`H-02`: Paket Serah Terima & CLI Inferensi Dinamis (`hasil/handoff/` & `scripts/predict_forecast.py`)**:
-   - Skrip [`scripts/generate_handoff_exports.py`](../scripts/generate_handoff_exports.py) dan CLI [`scripts/predict_forecast.py`](../scripts/predict_forecast.py) (`--model hybrid|sarimax`) menghasilkan [`historical_daily_revenue.csv`](handoff/historical_daily_revenue.csv) (`857` baris teramati, `revenue_definition = "setelah_diskon"` karena nilai omzet dan laba sebagaimana dicatat Sony biasanya setelah diskon, konfirmasi 4 Des 2026), [`revenue_forecasts.json`](handoff/revenue_forecasts.json) (`week = Rp 49.239.409`, `month = Rp 212.005.226`), [`forecast_intervals_summary.json`](handoff/forecast_intervals_summary.json), [`panduan_belanja.txt`](handoff/panduan_belanja.txt), serta contoh fallback `insufficient_data` yang lolos seluruh `CHECK` constraint PostgreSQL (lihat [`HANDOFF_GUIDE_FS_AE.md`](handoff/HANDOFF_GUIDE_FS_AE.md)).
-   - File `.joblib` berukuran besar (`91,5 MB`) telah diganti dengan parameter JSON ringan ([`hasil/models/champion_params.json`](models/champion_params.json)).
-
----
-
-## 2. Status Checklist Worksheet Tech Stack (Jujur & Tidak Dipaksakan)
-
-### A. Main Quest (Checklist Wajib Data Science)
-- [x] **#1**: Mengidentifikasi & menganalisis masalah UMKM bersama tim serta menjelaskan peran data.
-- [x] **#2**: Merumuskan 5 pertanyaan bisnis yang dijawab melalui analisis data.
-- [x] **#3**: Melakukan seluruh tahapan *data wrangling* (`prepare_dataset.py`, aturan `0` vs `NaN`, audit cross-check, penghapusan fitur leakage).
-- [x] **#4**: Mengolah dan menganalisis data untuk menjawab pertanyaan bisnis beserta penjelasan proses & hasil (`01_eda_storytelling.ipynb`).
-- [x] **#5**: Menyajikan temuan dan rekomendasi relevan (*draf awal di README & notebook; finalisasi laporan bisnis untuk Mas Sony di Minggu 4*).
-- [x] **#6**: Menyediakan data, hasil analisis, dan payload model siap pakai dengan panduan integrasi (`DATA_DICTIONARY.md`, `hasil/handoff/`, `champion_params.json`).
-- [ ] **#7**: Memeriksa ketepatan data dan hasil analisis sebelum digunakan dalam solusi akhir *(dilakukan saat integrasi end-to-end dengan tim FS/AE di Minggu 3 & verifikasi final Minggu 4)*.
-
-### B. Side Quest (Hanya yang Relevan dengan Proyek Ini)
-Tim **tidak memaksakan** item Side Quest yang tidak relevan (tidak membuat aplikasi Streamlit terpisah, tidak melatih klasifikasi sentimen/F1-score, dan tidak membuat data dummy untuk model peramalan karena data primer Blok 1 sudah lengkap `98,76%`). Item Side Quest yang relevan sudah terpenuhi secara alami: kamus data, split kronologis bebas leakage, serta pembandingan & penyempurnaan model *time-series forecasting* pada data uji.
+4. **Paket serah terima untuk `H-02` dan CLI inferensi** (`hasil/handoff/`, [`scripts/predict_forecast.py`](../scripts/predict_forecast.py)).
+   - [`historical_daily_revenue.csv`](handoff/historical_daily_revenue.csv) (`857` baris,
+     `revenue_definition = "setelah_diskon"`) siap diimpor.
+   - Berkas perkiraan (`revenue_forecasts.json`, `forecast_intervals_summary.json`, `panduan_belanja.txt`)
+     adalah **contoh** seolah-olah dibuat pada 12 Oktober 2025, bukan perkiraan terkini. Panduan lengkap:
+     [`HANDOFF_GUIDE_FS_AE.md`](handoff/HANDOFF_GUIDE_FS_AE.md).
+   - Parameter model disimpan ringan di [`hasil/models/champion_params.json`](models/champion_params.json)
+     (menggantikan `.joblib` `91,5 MB`).
 
 ---
 
-## 3. Rencana Tindak Lanjut & Pengingat Administrasi
+## 2. Status checklist Tech Stack (Data Science)
 
-- **Koordinasi 1 Kali dengan Rindra (Ketua Tim) & Faried (AE)**:
-  1. Buka PR terpisah ke folder resmi **`data-science/`** (sesuai `docs/kontrak-antar-divisi.md`) per kode tugas (`ds/ds-01-...`, `ds/ds-02-...`, `ds/ds-03-...`) mengikuti `docs/git-workflow.md`.
-  2. Keputusan **`Q-04`** (`revenue_definition = "setelah_diskon"`) sudah dikonfirmasi langsung ke Mas Sony pada 4 Des 2026 bahwa nilai omzet dan laba sebagaimana dicatat Sony *biasanya setelah diskon* (*"udh biasanya"*); tinggal konfirmasi teknis cara impor historis dan pengesahan **6 butir `Q-05`** oleh Rindra/Faried (data minimum `>= 14/28` hari & `>= 60` historis, jendela MA `MA-7`/`MA-4`/`MA-28`/`MA-56`, uji Val 12w + Test 9w + Backtest 7 bln, pembaruan mingguan Minggu `23:30 WIB` + akhir bulan, metrik utama **`MAE` (Rp)** sesuai `FR-15` didampingi `WAPE`, serta penanda `method = "Stage2_Hybrid_SARIMAX_MA56_Kal4Fase"` / `"baseline_rata_rata_bergerak"` / `null`).
-- **Minggu 3–4 (7–20 Des 2026)**: Verifikasi angka tren & kartu perkiraan di web bersama Rindra/Faried (`H-02`) serta susun laporan rekomendasi bisnis final + demo ke Mas Sony.
-- **Administrasi Segera**: Pastikan seluruh anggota DS telah mengisi **feedback mentoring Advisor** di platform Dicoding.
+### A. Main Quest
+
+- [x] **#1** Mengidentifikasi masalah UMKM bersama tim dan menjelaskan peran data (`README.md` bagian 1, PRD).
+- [x] **#2** Merumuskan pertanyaan bisnis: 6 pertanyaan (`README.md` bagian 1).
+- [x] **#3** Data *wrangling*: *gathering* ([`docs/digitalisasi_foto.md`](../docs/digitalisasi_foto.md)), *assessing* dan *cleaning*
+  ([`notebooks/00_data_wrangling.ipynb`](../notebooks/00_data_wrangling.ipynb), `prepare_dataset.py`, `audit_summary_v1.json`,
+  aturan `0` melawan `NaN`, penghapusan kolom bocoran). Audit atas `v0` (per toko) hanya tampil sebagai ringkasan.
+- [x] **#4** Mengolah dan menganalisis data beserta penjelasan proses dan hasil (notebook 01 dan 02).
+- [x] **#5** Temuan dan rekomendasi: `README.md` bagian 4. Laporan tren untuk Mas Sony disusun Ridho (PRD §12).
+- [x] **#6** Data dan hasil dalam bentuk yang bisa dipakai tim lain, dengan cara pemakaian
+  (`DATA_DICTIONARY.md`, `hasil/handoff/`).
+- [ ] **#7** Memeriksa ketepatan data dan hasil analisis. **Sebagian selesai** pada 6 Desember 2026: verifikasi
+  foto terhadap Excel (620 temuan) dan pembacaan ulang kedua, audit total harian melawan transaksi (`0`
+  selisih), 10 pengujian otomatis, eksperimen dijalankan ulang, dan angka dokumen diperiksa ulang
+  terhadap data. **Belum**: pencocokan dengan rekap Sony sebagai pembanding independen, dan validasi
+  hasil impor di database serta dasbor bersama Full-Stack.
+
+### B. Side Quest (hanya yang relevan)
+
+- **Penyediaan data untuk AI**: kamus data, split kronologis tanpa kebocoran, dan rekayasa fitur
+  kalender sudah ada. Data dummy tidak dipakai, karena data primer Blok 1 lengkap `98,76%`. Bot v1 tidak
+  menjawab pertanyaan omzet dan perkiraan (Q-AI-1 di `apps/ai-service/AGENTS.md`), jadi kebutuhan data
+  dengan tim AI saat ini terbatas pada panduan serah terima.
+- **Model prediksi**: model *forecasting* dengan rekayasa fitur (kalender, fase Ramadan), pengujian pada
+  data yang tidak dilatih, dan perbandingan model beserta keterbatasannya sudah ada.
+  *Integrasi hasil ke aplikasi web belum*: kartu perkiraan (`H-02`) menunggu Full-Stack.
+- **Dasbor pemantau bisnis**: belum dibuat di folder ini. Dasbor analitik dikerjakan Full-Stack di
+  `apps/web`. Item Streamlit, filter, dan unggah file tidak dipaksakan.
+
+---
+
+## 3. Tindak lanjut
+
+- **Perlu keputusan ketua tim** (rincian di `hasil/handoff/HANDOFF_GUIDE_FS_AE.md` bagian 4): siapa yang
+  menjalankan pembaruan mingguan dan menulis ke `revenue_forecasts` (aturan repo: hanya `apps/api` yang menulis
+  ke database), dan apakah perkiraan mingguan ditampilkan sebagai model atau sebagai *Perkiraan Awal*.
+- **Dengan Full-Stack dan AI (`H-02`)**: impor `historical_daily_revenue.csv` lewat seed/upsert, lalu validasi
+  jumlah baris (`857`), total, dan tampilan grafik.
+- **Dengan Mas Sony**: tanyakan rekap pembanding untuk mencocokkan total harian, dan tanyakan alasan 6 mitra besar tidak
+  tercatat sejak 7 September 2026.
+- **Administrasi**: pastikan seluruh anggota DS sudah mengisi feedback mentoring Advisor di platform Dicoding.
