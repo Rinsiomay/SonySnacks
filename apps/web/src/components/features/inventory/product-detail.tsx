@@ -1,4 +1,4 @@
-import { ArrowLeft, Package, PackagePlus, Pencil, Receipt } from "lucide-react";
+import { ArrowLeft, Package, PackagePlus, Pencil, Receipt, SlidersHorizontal } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 
@@ -8,16 +8,18 @@ import type { TransactionRow } from "@/lib/dashboard";
 import type { Product } from "@/lib/products";
 
 import { formatInventoryPrice } from "./inventory-product";
-import { ProductHistory } from "./product-history";
+import { ProductHistory, type StockChanges } from "./product-history";
 
 const stockFormat = new Intl.NumberFormat("id-ID");
 
 export function ProductDetail({
-  product, transactions, backHref,
+  product, transactions, stockChanges, backHref, adjustHref,
 }: {
   product: Product;
   transactions: TransactionRow[];
+  stockChanges: StockChanges;
   backHref: string;
+  adjustHref: string;
 }) {
   const stats = [
     { label: "Stok saat ini", value: `${stockFormat.format(product.stock)} ${product.unit}` },
@@ -86,10 +88,13 @@ export function ProductDetail({
           <Button disabled variant="secondary" className="border-asah-line! disabled:opacity-100!">
             <Pencil aria-hidden="true" size={16} /> Edit produk
           </Button>
+          <Link href={adjustHref} className={buttonClassName({ variant: "secondary", className: "col-span-2 border-asah-line!" })}>
+            <SlidersHorizontal aria-hidden="true" size={16} /> Sesuaikan stok
+          </Link>
         </div>
         <p className="text-xs wrap-break-word text-asah-text-secondary">{product.name} otomatis terpilih saat mencatat barang masuk atau penjualan.</p>
       </div>
-      <ProductHistory product={product} transactions={transactions} />
+      <ProductHistory product={product} transactions={transactions} stockChanges={stockChanges} />
     </>
   );
 }

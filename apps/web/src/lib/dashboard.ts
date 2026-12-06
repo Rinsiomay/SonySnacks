@@ -3,7 +3,7 @@ import "server-only";
 export interface TransactionRow {
   id: string;
   number: string;
-  type: "penjualan" | "barang_masuk";
+  type: "penjualan" | "barang_masuk" | "penyesuaian_stok";
   transaction_date: string;
   created_at: string;
   item_count: number;

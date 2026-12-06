@@ -4,9 +4,6 @@ import { createHash, randomUUID } from "node:crypto";
 
 import type { TransactionRow } from "./dashboard";
 
-const units = ["pak", "toples", "bal"] as const;
-const categories = ["Kacang", "Keripik", "Makaroni"] as const;
-
 export interface Product {
   id: string;
   sku: string;
@@ -14,7 +11,7 @@ export interface Product {
   category: string;
   description: string | null;
   photo_url: string | null;
-  unit: (typeof units)[number];
+  unit: string;
   stock: number;
   purchase_price: string;
   normal_sale_price: string | null;
@@ -40,7 +37,14 @@ interface PageResult<T> {
 }
 
 export interface ProductList extends PageResult<Product> {
-  options: { categories: readonly string[]; units: readonly Product["unit"][] };
+  options: { categories: readonly string[]; units: readonly string[] };
+}
+
+export type ProductOptionKind = "category" | "unit";
+
+export interface ProductOption {
+  name: string;
+  product_count: number;
 }
 
 export interface StockMovement {
@@ -89,44 +93,79 @@ interface ProductWrite {
   savedAt: number;
 }
 
+export const stockAdjustmentReasons = ["selisih_hitung_fisik", "pecah_kemasan", "rusak", "kedaluwarsa"] as const;
+export type StockAdjustmentReason = (typeof stockAdjustmentReasons)[number];
+
+export interface StockAdjustmentInput {
+  counted_stock: number;
+  reason: StockAdjustmentReason;
+  expected_stock_before: number;
+  note?: string;
+}
+
+type StockChange = { before: number; after: number };
+
+export interface StockAdjustmentDetail {
+  id: string;
+  number: string;
+  type: "penyesuaian_stok";
+  transaction_date: string;
+  created_at: string;
+  recorded_by: OpeningStock["recorded_by"];
+  revision: number;
+  buyer: null;
+  source: null;
+  channel: "dashboard";
+  note: string | null;
+  adjustment_reason: StockAdjustmentReason;
+  items: (TransactionRow["product_summary"][number] & {
+    id: string;
+    purchase_price: string;
+    stock_change: StockChange;
+    original_stock_change: StockChange;
+  })[];
+  discount: null;
+  totals: null;
+}
+
+interface AdjustmentWrite {
+  detail: StockAdjustmentDetail;
+  movement: StockMovement;
+  key: string;
+  fingerprint: string;
+  savedAt: number;
+}
+
 interface DemoInventory {
-  writes: ProductWrite[];
-  uploads: Map<string, { url: string; expiresAt: number }>;
-  lastUsed: number;
+  products: Map<string, Product>;
+  options: Record<ProductOptionKind, Set<string>>;
+  productWrites: ProductWrite[];
+  adjustments: AdjustmentWrite[];
+  nextMovementSequence: number;
 }
 
 const demoLifetime = 24 * 60 * 60 * 1000;
-const processStore = globalThis as typeof globalThis & { sonySnackDemoInventory?: Map<string, DemoInventory> };
-// Next compiles actions and pages separately. Keep the local demo store shared within the process.
-const demoInventories = (processStore.sonySnackDemoInventory ??= new Map<string, DemoInventory>());
+type PhotoUpload = { url: string; expiresAt: number };
+const processStore = globalThis as typeof globalThis & {
+  sonySnackFs10Inventory?: DemoInventory;
+  sonySnackTemporaryProductPhotos?: Map<string, Map<string, PhotoUpload>>;
+};
 
-function demoInventory(sessionId: string) {
-  const now = Date.now();
-  for (const [id, demo] of demoInventories) {
-    if (now - demo.lastUsed >= demoLifetime) demoInventories.delete(id);
-  }
-  const demo: DemoInventory = demoInventories.get(sessionId) ?? { writes: [], uploads: new Map(), lastUsed: now };
-  demo.lastUsed = now;
-  demoInventories.set(sessionId, demo);
-  return demo;
-}
-
-function savedWrites(sessionId?: string) {
-  const demo = sessionId && demoInventories.get(sessionId);
-  if (!demo || Date.now() - demo.lastUsed >= demoLifetime) return [];
-  demo.lastUsed = Date.now();
-  return demo.writes;
-}
+const sessionUploads = (processStore.sonySnackTemporaryProductPhotos ??= new Map<string, Map<string, PhotoUpload>>());
 
 export function mockProductPhotoUpload(sessionId: string, mime: string, bytes: Buffer) {
-  const { uploads } = demoInventory(sessionId);
   const now = Date.now();
-  for (const [id, upload] of uploads) {
-    if (now >= upload.expiresAt) uploads.delete(id);
+  for (const [owner, ownedUploads] of sessionUploads) {
+    for (const [id, upload] of ownedUploads) {
+      if (now >= upload.expiresAt) ownedUploads.delete(id);
+    }
+    if (ownedUploads.size === 0) sessionUploads.delete(owner);
   }
+  const uploads = sessionUploads.get(sessionId) ?? new Map<string, PhotoUpload>();
   const upload_id = randomUUID();
   const expiresAt = now + demoLifetime;
   uploads.set(upload_id, { url: `data:${mime};base64,${bytes.toString("base64")}`, expiresAt });
+  sessionUploads.set(sessionId, uploads);
   return { upload_id, expires_at: new Date(expiresAt).toISOString() };
 }
 
@@ -178,6 +217,15 @@ const products: Product[] = [
     updated_at: "2026-06-23T09:00:00+07:00",
   },
 ];
+
+// Next compiles actions and pages separately. Share one inventory for the demo account within the process.
+const inventory = (processStore.sonySnackFs10Inventory ??= {
+  products: new Map(products.map(product => [product.id, product])),
+  options: { category: new Set(products.map(product => product.category)), unit: new Set(["pak", "toples", "bal"]) },
+  productWrites: [],
+  adjustments: [],
+  nextMovementSequence: 109,
+});
 
 function productItem({ id, name, sku, unit }: Product, quantity: number): TransactionRow["product_summary"][number] {
   return { product_id: id, name, sku, quantity, unit };
@@ -296,30 +344,73 @@ function searchName(name: string) {
   return name.trim().toLocaleLowerCase("id-ID");
 }
 
-export function getProducts({ q, category, ...pagination }: ProductQuery = {}, sessionId?: string): ProductList {
+function optionNames(kind: ProductOptionKind) {
+  return Array.from(inventory.options[kind]).sort((a, b) => byName.compare(a, b));
+}
+
+function productCount(kind: ProductOptionKind, name: string) {
+  let count = 0;
+  for (const product of inventory.products.values()) {
+    if (product[kind] === name) count += 1;
+  }
+  return count;
+}
+
+export function getProductOptions(kind: ProductOptionKind): ProductOption[] {
+  return optionNames(kind).map(name => ({ name, product_count: productCount(kind, name) }));
+}
+
+function optionNameExists(kind: ProductOptionKind, name: string, except?: string) {
+  const normalized = searchName(name);
+  return Array.from(inventory.options[kind]).some(option => option !== except && searchName(option) === normalized);
+}
+
+export function createProductOption(kind: ProductOptionKind, input: string) {
+  const name = input.trim();
+  if (!name) return { code: "VALIDATION_ERROR" as const };
+  if (optionNameExists(kind, name)) return { code: "DUPLICATE_NAME" as const };
+  inventory.options[kind].add(name);
+  return { name };
+}
+
+export function renameProductOption(kind: ProductOptionKind, from: string, input: string) {
+  if (!inventory.options[kind].has(from)) return { code: "NOT_FOUND" as const };
+  if (productCount(kind, from) > 0) return { code: "OPTION_IN_USE" as const };
+  const name = input.trim();
+  if (!name) return { code: "VALIDATION_ERROR" as const };
+  if (optionNameExists(kind, name, from)) return { code: "DUPLICATE_NAME" as const };
+  inventory.options[kind].delete(from);
+  inventory.options[kind].add(name);
+  return { name };
+}
+
+export function deleteProductOption(kind: ProductOptionKind, name: string) {
+  if (!inventory.options[kind].has(name)) return { code: "NOT_FOUND" as const };
+  if (productCount(kind, name) > 0) return { code: "OPTION_IN_USE" as const };
+  inventory.options[kind].delete(name);
+}
+
+export function getProducts({ q, category, ...pagination }: ProductQuery = {}): ProductList {
   const search = q && searchName(q);
   const selectedCategory = category?.trim();
-  const rows = [...products, ...savedWrites(sessionId).map(({ result }) => result.product)].filter(product => product.active
+  const rows = Array.from(inventory.products.values()).filter(product => product.active
     && (!search || searchName(product.name).includes(search))
     && (!selectedCategory || product.category === selectedCategory));
   rows.sort((a, b) => byName.compare(a.name, b.name) || a.id.localeCompare(b.id));
 
-  return { ...paginate(rows, pagination), options: { categories, units } };
+  return { ...paginate(rows, pagination), options: { categories: optionNames("category"), units: optionNames("unit") } };
 }
 
-export function getProduct(id: string, sessionId?: string): Product | null {
-  return products.find(product => product.id === id)
-    ?? savedWrites(sessionId).find(({ result }) => result.product.id === id)?.result.product
-    ?? null;
+export function getProduct(id: string): Product | null {
+  return inventory.products.get(id) ?? null;
 }
 
-function openingForProduct(id: string, sessionId?: string) {
-  return savedWrites(sessionId).find(({ result }) => result.product.id === id)?.opening;
+function openingForProduct(id: string) {
+  return inventory.productWrites.find(({ result }) => result.product.id === id)?.opening;
 }
 
 export function getProductTransactions(
   { product_id, ...pagination }: Pagination & { product_id: string },
-  sessionId?: string,
 ): PageResult<TransactionRow> {
   const rows = transactions.flatMap(transaction => {
     const item = transaction.product_summary.find(product => product.product_id === product_id);
@@ -327,7 +418,7 @@ export function getProductTransactions(
     const quantity = transaction.type === "penjualan" ? -item.quantity : item.quantity;
     return [{ ...transaction, matched_quantity: quantity }];
   });
-  const opening = openingForProduct(product_id, sessionId);
+  const opening = openingForProduct(product_id);
   if (opening) {
     const { product_id, name, sku, unit, quantity } = opening.item;
     rows.push({
@@ -344,16 +435,34 @@ export function getProductTransactions(
       matched_quantity: quantity,
     });
   }
+  for (const { detail, movement } of inventory.adjustments) {
+    const { product_id: itemProductId, name, sku, quantity, unit } = detail.items[0];
+    if (itemProductId !== product_id) continue;
+    rows.push({
+      id: detail.id,
+      number: detail.number,
+      type: detail.type,
+      transaction_date: detail.transaction_date,
+      created_at: detail.created_at,
+      item_count: 1,
+      product_summary: [{ product_id, name, sku, quantity, unit }],
+      buyer: detail.buyer,
+      source: detail.source,
+      net_sales: null,
+      matched_quantity: movement.stock_after - movement.stock_before,
+    });
+  }
   rows.sort((a, b) => b.transaction_date.localeCompare(a.transaction_date)
     || Date.parse(b.created_at) - Date.parse(a.created_at) || a.id.localeCompare(b.id));
 
   return paginate(rows, pagination);
 }
 
-export function getProductStockMovements(id: string, pagination: Pagination = {}, sessionId?: string): PageResult<StockMovement> {
-  const opening = openingForProduct(id, sessionId);
+export function getProductStockMovements(id: string, pagination: Pagination = {}): PageResult<StockMovement> {
+  const opening = openingForProduct(id);
   const fixture = Object.hasOwn(movementsByProduct, id) ? movementsByProduct[id] : [];
-  const rows = opening ? [opening.movement] : fixture;
+  const recent = inventory.adjustments.flatMap(({ detail, movement }) => detail.items[0].product_id === id ? [movement] : []);
+  const rows = [...(opening ? [opening.movement] : fixture), ...recent];
   const sorted = rows.toSorted((a, b) => {
     const aSequence = BigInt(a.sequence);
     const bSequence = BigInt(b.sequence);
@@ -361,6 +470,10 @@ export function getProductStockMovements(id: string, pagination: Pagination = {}
   });
 
   return paginate(sorted, pagination);
+}
+
+export function getStockAdjustment(id: string): StockAdjustmentDetail | null {
+  return inventory.adjustments.find(({ detail }) => detail.id === id)?.detail ?? null;
 }
 
 function openingStock(product: Product, sequence: number, admin: OpeningStock["recorded_by"]): OpeningStock {
@@ -388,28 +501,30 @@ function openingStock(product: Product, sequence: number, admin: OpeningStock["r
 }
 
 export function createProduct(input: CreateProductInput, sessionId: string, key: string, admin: OpeningStock["recorded_by"]) {
-  const demo = demoInventory(sessionId);
   const now = Date.now();
   const name = input.name.trim();
   const fingerprint = createHash("sha256").update(JSON.stringify({ ...input, name })).digest("hex");
-  const replay = demo.writes.find(write => write.key === key && now - write.savedAt < demoLifetime);
+  const replay = inventory.productWrites.find(write => write.key === key && now - write.savedAt < demoLifetime);
   if (replay) {
     return replay.fingerprint === fingerprint ? replay.result : { code: "IDEMPOTENCY_KEY_REUSED" as const };
   }
   const normalized = searchName(name);
-  if (products.some(product => searchName(product.name) === normalized)
-    || demo.writes.some(({ result }) => searchName(result.product.name) === normalized)) {
+  if (Array.from(inventory.products.values()).some(product => searchName(product.name) === normalized)) {
     return { code: "DUPLICATE_NAME" as const };
   }
-  const photo = input.photo_upload_id && demo.uploads.get(input.photo_upload_id);
+  for (const kind of ["category", "unit"] as const) {
+    if (!inventory.options[kind].has(input[kind])) return { code: "VALIDATION_ERROR" as const, field: kind };
+  }
+  const uploads = sessionUploads.get(sessionId);
+  const photo = input.photo_upload_id && uploads?.get(input.photo_upload_id);
   if (input.photo_upload_id && (!photo || photo.expiresAt <= now)) {
     return { code: "VALIDATION_ERROR" as const };
   }
 
-  const sequence = 109 + demo.writes.length;
+  const skuNumber = 109 + inventory.productWrites.length;
   const product: Product = {
     id: randomUUID(),
-    sku: `SON-${String(sequence).padStart(3, "0")}`,
+    sku: `SON-${String(skuNumber).padStart(3, "0")}`,
     name,
     category: input.category,
     description: input.description ?? null,
@@ -421,9 +536,61 @@ export function createProduct(input: CreateProductInput, sessionId: string, key:
     active: true,
     updated_at: new Date(now).toISOString(),
   };
-  const opening = product.stock > 0 ? openingStock(product, sequence, admin) : null;
+  const opening = product.stock > 0 ? openingStock(product, inventory.nextMovementSequence++, admin) : null;
   const result = { product, opening_transaction_id: opening?.id ?? null };
-  demo.writes.push({ key, fingerprint, savedAt: now, result, opening });
-  if (input.photo_upload_id) demo.uploads.delete(input.photo_upload_id);
+  inventory.products.set(product.id, product);
+  inventory.productWrites.push({ key, fingerprint, savedAt: now, result, opening });
+  if (input.photo_upload_id && uploads) {
+    uploads.delete(input.photo_upload_id);
+    if (uploads.size === 0) sessionUploads.delete(sessionId);
+  }
   return result;
+}
+
+export function saveStockAdjustment(
+  productId: string, input: StockAdjustmentInput, key: string, admin: OpeningStock["recorded_by"],
+) {
+  const now = Date.now();
+  const { expected_stock_before, counted_stock, reason, note } = input;
+  if (![counted_stock, expected_stock_before].every(stock => Number.isInteger(stock) && stock >= 0 && stock <= 2147483647)
+    || !stockAdjustmentReasons.includes(reason)) {
+    return { code: "VALIDATION_ERROR" as const };
+  }
+  const fingerprint = createHash("sha256").update(JSON.stringify([expected_stock_before, counted_stock, reason, note ?? null])).digest("hex");
+  const replay = inventory.adjustments.find(write => write.key === key && write.detail.recorded_by.id === admin.id
+    && write.detail.items[0].product_id === productId && now - write.savedAt < demoLifetime);
+  if (replay) return replay.fingerprint === fingerprint ? replay.detail : { code: "IDEMPOTENCY_KEY_REUSED" as const };
+
+  const product = getProduct(productId);
+  if (!product?.active) return { code: "NOT_FOUND" as const };
+  if (product.stock !== expected_stock_before) return { code: "PREVIEW_CHANGED" as const, stock: product.stock };
+  if (product.stock === counted_stock) return { code: "NO_CHANGES" as const };
+
+  const sequence = inventory.nextMovementSequence;
+  const id = randomUUID();
+  const number = `PS-${String(inventory.adjustments.length + 1).padStart(3, "0")}`;
+  const created_at = new Date(now).toISOString();
+  const stock_change = { before: product.stock, after: counted_stock };
+  const delta = counted_stock - product.stock;
+  const quantity = Math.abs(delta);
+  const detail: StockAdjustmentDetail = {
+    id, number, type: "penyesuaian_stok",
+    transaction_date: businessDate.format(new Date(now)),
+    created_at, recorded_by: admin, revision: 1,
+    buyer: null, source: null, channel: "dashboard",
+    note: note ?? null, adjustment_reason: reason, discount: null, totals: null,
+    items: [{
+      id: randomUUID(), ...productItem(product, quantity), purchase_price: product.purchase_price,
+      stock_change, original_stock_change: stock_change,
+    }],
+  };
+  const movement: StockMovement = {
+    movement_id: randomUUID(), sequence: String(sequence), transaction_id: id, transaction_number: number, correction_id: null,
+    direction: delta > 0 ? "in" : "out", quantity, stock_before: stock_change.before, stock_after: stock_change.after, created_at,
+  };
+
+  inventory.adjustments.push({ detail, movement, key, fingerprint, savedAt: now });
+  inventory.products.set(product.id, { ...product, stock: counted_stock, updated_at: created_at });
+  inventory.nextMovementSequence += 1;
+  return detail;
 }

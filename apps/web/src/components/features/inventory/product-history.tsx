@@ -1,4 +1,4 @@
-import { ArrowRight, History, PackagePlus, Receipt } from "lucide-react";
+import { ArrowRight, History, PackagePlus, Receipt, SlidersHorizontal } from "lucide-react";
 
 import { Button } from "@/components/shared/button";
 import { FeedbackState } from "@/components/shared/feedback-state";
@@ -10,11 +10,18 @@ const dateFormat = new Intl.DateTimeFormat("id-ID", {
   day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Jakarta",
 });
 const quantityFormat = new Intl.NumberFormat("id-ID", { signDisplay: "exceptZero" });
+const stockFormat = new Intl.NumberFormat("id-ID");
 const historyCell = "border-b border-asah-line px-asah-10 py-asah-6";
+const transactionTypes = {
+  barang_masuk: { label: "Barang masuk", icon: PackagePlus },
+  penjualan: { label: "Penjualan", icon: Receipt },
+  penyesuaian_stok: { label: "Penyesuaian stok", icon: SlidersHorizontal },
+};
+
+export type StockChanges = Record<string, { before: number; after: number }>;
 
 function TransactionType({ row, mobile = false }: { row: TransactionRow; mobile?: boolean }) {
-  const incoming = row.type === "barang_masuk";
-  const Icon = incoming ? PackagePlus : Receipt;
+  const { label, icon: Icon } = transactionTypes[row.type];
 
   return (
     <div className="flex min-w-0 items-center gap-asah-8">
@@ -22,7 +29,7 @@ function TransactionType({ row, mobile = false }: { row: TransactionRow; mobile?
         <Icon size={16} />
       </span>
       <div className="min-w-0">
-        <p className="font-semibold">{incoming ? "Barang masuk" : "Penjualan"}</p>
+        <p className="font-semibold">{label}</p>
         <p className="text-xs wrap-break-word text-asah-text-secondary">
           {row.number}{row.source === "opening_stock" && " · Stok awal"}{mobile && <> · <TransactionDate row={row} /></>}
         </p>
@@ -35,12 +42,21 @@ function TransactionDate({ row }: { row: TransactionRow }) {
   return <time dateTime={row.transaction_date}>{dateFormat.format(new Date(row.transaction_date))}</time>;
 }
 
-function StockChange({ row, unit }: { row: TransactionRow; unit: Product["unit"] }) {
+function StockChange({ row, unit, change }: { row: TransactionRow; unit: string; change?: StockChanges[string] }) {
   const { matched_quantity: quantity } = row;
   if (quantity === null) return <span>—</span>;
 
   const formatted = quantityFormat.format(quantity).replace("-", "−");
-  return <span className={`font-semibold ${quantity > 0 ? "text-asah-success" : ""}`}>{formatted} {unit}</span>;
+  return (
+    <div className="grid gap-asah-4">
+      <span className={`font-semibold ${quantity > 0 ? "text-asah-success" : ""}`}>{formatted} {unit}</span>
+      {change && (
+        <span className="text-xs text-asah-text-secondary">
+          {stockFormat.format(change.before)} → {stockFormat.format(change.after)} {unit}
+        </span>
+      )}
+    </div>
+  );
 }
 
 function TransactionAction({ number }: { number: string }) {
@@ -57,12 +73,12 @@ function TransactionAction({ number }: { number: string }) {
   );
 }
 
-export function ProductHistory({ product, transactions }: { product: Product; transactions: TransactionRow[] }) {
+export function ProductHistory({ product, transactions, stockChanges }: { product: Product; transactions: TransactionRow[]; stockChanges: StockChanges }) {
   return (
     <section aria-labelledby="product-history-heading" className="grid min-w-0 gap-asah-12 rounded-2xl border border-asah-line bg-asah-white p-asah-14 min-[810px]:p-asah-16">
       <div className="grid gap-asah-4">
         <h2 id="product-history-heading" className="text-xl font-bold tracking-tight">Riwayat transaksi</h2>
-        <p className="text-[13px] wrap-break-word text-asah-text-secondary">Barang masuk dan penjualan khusus {product.name}.</p>
+        <p className="text-[13px] wrap-break-word text-asah-text-secondary">Barang masuk, penjualan, dan penyesuaian stok khusus {product.name}.</p>
       </div>
       {transactions.length === 0 ? (
         <FeedbackState
@@ -70,7 +86,7 @@ export function ProductHistory({ product, transactions }: { product: Product; tr
           variant="embedded"
           icon={History}
           title="Belum ada riwayat transaksi"
-          description={`Barang masuk dan penjualan ${product.name} akan muncul di sini setelah dicatat.`}
+          description={`Barang masuk, penjualan, dan penyesuaian stok ${product.name} akan muncul di sini setelah dicatat.`}
         />
       ) : (
         <>
@@ -87,7 +103,7 @@ export function ProductHistory({ product, transactions }: { product: Product; tr
                 <tr key={row.id} className="last:[&>*]:border-b-0">
                   <td className={historyCell}><TransactionDate row={row} /></td>
                   <td className={historyCell}><TransactionType row={row} /></td>
-                  <td className={historyCell}><StockChange row={row} unit={product.unit} /></td>
+                  <td className={historyCell}><StockChange row={row} unit={row.product_summary.find(item => item.product_id === product.id)?.unit ?? product.unit} change={stockChanges[row.id]} /></td>
                   <td className={historyCell}><TransactionAction number={row.number} /></td>
                 </tr>
               ))}
@@ -98,7 +114,7 @@ export function ProductHistory({ product, transactions }: { product: Product; tr
               <li key={row.id} className="grid min-w-0 border-b border-asah-line pt-asah-8 text-[13px] last:border-b-0">
                 <div className="flex flex-wrap items-start justify-between gap-asah-8">
                   <TransactionType row={row} mobile />
-                  <StockChange row={row} unit={product.unit} />
+                  <StockChange row={row} unit={row.product_summary.find(item => item.product_id === product.id)?.unit ?? product.unit} change={stockChanges[row.id]} />
                 </div>
                 <div><TransactionAction number={row.number} /></div>
               </li>

@@ -1,4 +1,4 @@
-import { PackagePlus, Plus, Receipt, Search, X } from "lucide-react";
+import { PackagePlus, Plus, Receipt, Search, Settings2, X } from "lucide-react";
 import Link from "next/link";
 
 import { Button, buttonClassName } from "@/components/shared/button";
@@ -37,6 +37,9 @@ export function ProductsList({ result, query }: { result: ProductList; query: Pr
         <Button disabled variant="secondary" className="border-asah-line! disabled:opacity-100!">
           <Receipt aria-hidden="true" size={18} /> Catat penjualan
         </Button>
+        <Link href={productsUrl({ ...query, manage: true })} className={buttonClassName({ variant: "secondary", className: "col-span-2 border-asah-line!" })}>
+          <Settings2 aria-hidden="true" size={16} /> Kelola pilihan produk
+        </Link>
       </div>
       <section aria-labelledby="products-heading" className="grid min-w-0 gap-asah-12 rounded-2xl border border-asah-line bg-asah-white p-asah-14 min-[810px]:p-asah-16">
         <div className="flex items-baseline justify-between gap-asah-8">
