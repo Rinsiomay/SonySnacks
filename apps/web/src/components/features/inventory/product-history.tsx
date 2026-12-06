@@ -31,7 +31,7 @@ function TransactionType({ row, mobile = false }: { row: TransactionRow; mobile?
       <div className="min-w-0">
         <p className="font-semibold">{label}</p>
         <p className="text-xs wrap-break-word text-asah-text-secondary">
-          {row.number}{row.source === "opening_stock" && " · Stok awal"}{mobile && <> · <TransactionDate row={row} /></>}
+          {row.number}{row.source === "opening_stock" && " · Stok awal"}{row.source === "pabrik" && " · Pabrik"}{mobile && <> · <TransactionDate row={row} /></>}
         </p>
       </div>
     </div>

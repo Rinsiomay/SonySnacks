@@ -4,10 +4,10 @@ import { redirect } from "next/navigation";
 import { ProductDetail } from "@/components/features/inventory/product-detail";
 import { ProductOptionsPanel } from "@/components/features/inventory/product-options-panel";
 import { ProductsList } from "@/components/features/inventory/products-list";
-import { adjustStockUrl, productsUrl } from "@/components/features/inventory/product-url";
+import { adjustStockUrl, productsUrl, stockReceiptUrl } from "@/components/features/inventory/product-url";
 import { AdminShell } from "@/components/features/navigation/admin-shell";
 import { inventoryHref } from "@/components/features/navigation/navigation-link";
-import { getProduct, getProductOptions, getProducts, getProductTransactions, getStockAdjustment, type ProductQuery } from "@/lib/products";
+import { getProduct, getProductOptions, getProducts, getProductTransactions, getStockAdjustment, getStockReceipt, type ProductQuery } from "@/lib/products";
 import { getCurrentSession } from "@/lib/session";
 
 export const metadata: Metadata = { title: "Produk & Stok | Sony Snack" };
@@ -51,12 +51,14 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
           product={product}
           transactions={transactions}
           stockChanges={Object.fromEntries(transactions.flatMap(row => {
-            if (row.type !== "penyesuaian_stok") return [];
-            const change = getStockAdjustment(row.id)?.items[0].stock_change;
+            const detail = row.type === "penyesuaian_stok" ? getStockAdjustment(row.id)
+              : row.type === "barang_masuk" ? getStockReceipt(row.id) : null;
+            const change = detail?.items[0].stock_change;
             return change ? [[row.id, change] as const] : [];
           }))}
           backHref={productsUrl(listQuery)}
           adjustHref={adjustStockUrl(product.id, listQuery)}
+          receiptHref={stockReceiptUrl({ ...listQuery, product: product.id })}
         />
       </AdminShell>
     );

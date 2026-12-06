@@ -1,5 +1,7 @@
 import "server-only";
 
+import { getActiveProducts, getRecentStockReceipts } from "./products";
+
 export interface TransactionRow {
   id: string;
   number: string;
@@ -41,10 +43,10 @@ export async function getDashboardOverview(): Promise<DashboardOverview> {
 
   return {
     period: { from: `${to.slice(0, 7)}-01`, to },
-    active_product_count: 0,
+    active_product_count: getActiveProducts().length,
     net_sales: "0",
     cost_of_goods: "0",
     profit: "0",
-    recent_transactions: [],
+    recent_transactions: getRecentStockReceipts(),
   };
 }

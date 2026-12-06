@@ -1,7 +1,9 @@
 import { ArrowRight, CalendarDays, PackagePlus, Plus, Receipt } from "lucide-react";
+import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { Button } from "@/components/shared/button";
+import { stockReceiptUrl } from "@/components/features/inventory/product-url";
+import { Button, buttonClassName } from "@/components/shared/button";
 import { FeedbackState } from "@/components/shared/feedback-state";
 import type { DashboardOverview, TransactionRow } from "@/lib/dashboard";
 
@@ -39,10 +41,10 @@ export function DashboardShortcuts() {
         <Receipt aria-hidden="true" size={20} className="shrink-0" />
         Catat penjualan
       </Button>
-      <Button size="sm" variant="secondary" disabled aria-disabled="true" className={`${quickAction} border-asah-line!`}>
+      <Link href={stockReceiptUrl({ fromDashboard: true })} className={buttonClassName({ size: "sm", variant: "secondary", className: `${quickAction} border-asah-line!` })}>
         <PackagePlus aria-hidden="true" size={20} className="shrink-0" />
         Barang masuk
-      </Button>
+      </Link>
       <Button size="sm" variant="secondary" disabled aria-disabled="true" className={`${quickAction} border-asah-line!`}>
         <Plus aria-hidden="true" size={20} className="shrink-0" />
         Tambah produk
