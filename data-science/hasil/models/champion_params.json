@@ -1,0 +1,124 @@
+{
+  "selected_model": "Stage2_Hybrid_SARIMAX_MA56_Kal4Fase",
+  "scale": 1000000.0,
+  "training_window": {
+    "start": "2023-07-31",
+    "end": "2025-10-12"
+  },
+  "calendar_source": "dataset/referensi/kalender_libur.csv",
+  "calendar_exog_windows": {
+    "awal_ramadan": [
+      "2023-03-23",
+      "2024-03-12",
+      "2025-03-01",
+      "2026-02-19",
+      "2027-02-08"
+    ],
+    "idul_fitri": [
+      "2023-04-22",
+      "2024-04-10",
+      "2025-03-31",
+      "2026-03-21",
+      "2027-03-10"
+    ]
+  },
+  "hybrid_weights": {
+    "stage2_sarimax011_exog": 0.5,
+    "rizu_ma56_kal4fase_dow": 0.5
+  },
+  "stage2_sarimax011_exog": {
+    "order": [
+      0,
+      1,
+      1
+    ],
+    "seasonal_order": [
+      0,
+      1,
+      1,
+      7
+    ],
+    "params": {
+      "is_ramadhan": -3.311246,
+      "is_lebaran_window": -5.897291,
+      "ma.L1": -1.000007,
+      "ma.S.L7": -1.099891,
+      "sigma2": 11.627975
+    }
+  },
+  "rizu_ma56_kal4fase_dow": {
+    "window": 56,
+    "pakai_hari": true,
+    "blok1_4phase_factors": {
+      "biasa": 1.0,
+      "ramadan": 0.575394,
+      "jelang_lebaran": 0.41967,
+      "minggu_lebaran": 0.371262,
+      "pasca_lebaran": 1.051185
+    }
+  },
+  "stage2_uc_llt_exog": {
+    "level": "local linear trend",
+    "seasonal": 7,
+    "params": {
+      "sigma2.irregular": 12.855192,
+      "sigma2.level": 0.0,
+      "sigma2.trend": 0.0,
+      "sigma2.seasonal": 0.065322,
+      "beta.is_ramadhan": -3.548238,
+      "beta.is_lebaran_window": -4.88426
+    }
+  },
+  "stage1_sarimax_missing_aware": {
+    "order": [
+      1,
+      0,
+      1
+    ],
+    "seasonal_order": [
+      1,
+      1,
+      1,
+      7
+    ],
+    "params": {
+      "ar.L1": 0.954736,
+      "ma.L1": -1.110069,
+      "ar.S.L7": -0.000877,
+      "ma.S.L7": -0.909779,
+      "sigma2": 12.430195
+    }
+  },
+  "interval_80_ratios": {
+    "weekly_hybrid": {
+      "model": "Stage2_Hybrid_SARIMAX_MA56_Kal4Fase_7dSum",
+      "calibration_source": "Validation_12w",
+      "rasio_bawah_q10": 0.8674,
+      "rasio_atas_q90": 1.1972,
+      "test_9w_coverage_pct": 77.8
+    },
+    "weekly_sarimax": {
+      "model": "Stage2_Exp1_SARIMAX011_Exog_7dSum",
+      "calibration_source": "Validation_12w",
+      "rasio_bawah_q10": 0.866,
+      "rasio_atas_q90": 1.2012,
+      "test_9w_coverage_pct": 77.8
+    },
+    "monthly_hybrid": {
+      "model": "Stage2_Hybrid_SARIMAX_MA56_Kal4Fase_MonthlySum",
+      "calibration_source": "Empirical_7m_2025_Backtest",
+      "rasio_bawah_q10": 0.9489,
+      "rasio_atas_q90": 1.0965,
+      "in_backtest_coverage_pct": 71.4
+    },
+    "monthly_sarimax": {
+      "model": "Stage2_Exp1_SARIMAX011_Exog_MonthlySum",
+      "calibration_source": "Empirical_7m_2025_Backtest",
+      "rasio_bawah_q10": 0.9614,
+      "rasio_atas_q90": 1.1815,
+      "in_backtest_coverage_pct": 71.4
+    }
+  },
+  "hist_margin_mean": 0.093042,
+  "hist_margin_median": 0.097129
+}

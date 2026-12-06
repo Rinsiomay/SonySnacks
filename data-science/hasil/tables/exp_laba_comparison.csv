@@ -1,0 +1,15 @@
+granularity,approach,n_eval,n_nonzero,mae,rmse,wape_pct,mape_operasional_pct,mdape_operasional_pct
+Daily_Test,Laba_Direct_SARIMAX,81,80,302162.08,365085.81,41.86,115.55,36.48
+Daily_Test,Laba_Direct_StateSpace_UC,81,80,303435.48,367425.39,42.04,115.14,38.43
+Daily_Test,Laba_Derived_OmzetPred_x_MedianMargin(9.66%),81,80,310465.32,373582.21,43.01,113.36,34.61
+Daily_Test,Laba_Derived_OmzetPred_x_MeanMargin(9.22%),81,80,312063.18,376199.87,43.23,108.44,36.63
+Daily_Test,Laba_Baseline_Coverage_MA7,81,80,365197.68,444413.51,50.6,194.02,34.02
+Weekly_Test_9w,Laba_Derived_Hybrid7d_x_MeanMargin(9.22%),9,9,797098.35,1035372.54,16.34,16.35,14.8
+Weekly_Test_9w,Laba_Derived_Stage2_Omzet7d_x_MeanMargin(9.22%),9,9,797223.14,1037569.3,16.34,16.35,14.84
+Weekly_Test_9w,Laba_Derived_Hybrid7d_x_MedianMargin(9.66%),9,9,821447.57,1000224.06,16.84,17.65,10.71
+Weekly_Test_9w,Laba_Derived_Stage2_Omzet7d_x_MedianMargin(9.66%),9,9,822117.03,1000769.53,16.85,17.67,10.75
+Weekly_Test_9w,Laba_Weekly_Baseline_MA4,9,9,836472.22,1116572.16,17.15,18.87,12.11
+Weekly_Test_9w,Laba_Direct_Stage2_SARIMAX011_Exog_7dSum,9,9,873426.56,1044176.48,17.9,19.78,13.98
+Weekly_Test_9w,Laba_Direct_StateSpace_UC_7dSum,9,9,1006750.88,1220794.23,20.64,22.15,16.84
+Weekly_Test_9w,Laba_Direct_SARIMAX_7dSum,9,9,1009746.9,1204885.63,20.7,22.06,15.86
+Weekly_Test_9w,Laba_Weekly_Baseline_Coverage_MA7_x7,9,9,1549712.96,1815158.21,31.77,32.51,28.81

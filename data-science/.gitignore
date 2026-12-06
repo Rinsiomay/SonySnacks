@@ -1,0 +1,23 @@
+# Large serialized model binaries (keep lightweight JSON params instead)
+*.joblib
+
+# Python & virtual environment
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.ipynb_checkpoints/
+.pytest_cache/
+
+# Raw, sensitive, and unredacted UMKM files (Use Case Bagian L)
+Konteks/
+*.xlsx
+*peta_toko*
+transaksi.csv
+verifikasi/
+.env
+.env.*
+
+# OS & Editor
+.DS_Store
+Thumbs.db

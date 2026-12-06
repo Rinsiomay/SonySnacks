@@ -1,0 +1,30 @@
+import {
+  Boxes,
+  ChartColumn,
+  ClipboardList,
+  LayoutDashboard,
+  Receipt,
+  Users,
+} from "lucide-react";
+
+export const inventoryHref = "/dashboard/produk";
+
+export interface NavigationLink {
+  href: string;
+  label: string;
+}
+
+export const adminNavigationIcons = {
+  dashboard: LayoutDashboard,
+  inventory: Boxes,
+  sales: Receipt,
+  partners: Users,
+  reports: ClipboardList,
+  analytics: ChartColumn,
+};
+
+export interface AdminNavigationItem {
+  href?: string;
+  label: string;
+  icon: keyof typeof adminNavigationIcons;
+}

@@ -6,7 +6,7 @@ Sony Snack adalah distributor makanan ringan. Selama ini stok dicatat di buku tu
 
 ## Yang dibangun
 
-- **Katalog publik** untuk pelanggan: daftar produk dan harga jual.
+- **Katalog publik** untuk pelanggan: daftar produk berupa foto, nama, dan deskripsi. Harga dan stok tidak ditampilkan karena privat, sesuai permintaan Sony.
 - **Dasbor pemilik**: kelola produk dan stok, lihat catatan penjualan.
 - **Dasbor analitik penjualan**: omzet, laba, dan produk terlaris, plus prediksi sederhana dari data historis.
 - **Chatbot WhatsApp khusus pemilik**: pemilik mencatat stok dan penjualan dengan bahasa sehari hari, sistem menerjemahkannya jadi data terstruktur. Chatbot ini untuk pencatatan pribadi pemilik, bukan untuk pelanggan memesan.
@@ -18,6 +18,7 @@ Tiga bagian, jalan terpisah, ngomong lewat API:
 - `apps/web`, frontend Next.js. Isinya katalog publik, dasbor katalog pemilik, dan dasbor analitik.
 - `apps/api`, backend Node.js + Express. Ini gerbang satu satunya: menerima webhook WhatsApp, memeriksa nomor pengirim adalah nomor pemilik, dan satu satunya bagian yang menulis ke database PostgreSQL (lewat Prisma, validasi Joi).
 - `apps/ai-service`, layanan AI Python + FastAPI. Isinya intent classifier dan LLM yang menerjemahkan pesan pemilik jadi data terstruktur. Layanan ini hanya membaca database, tidak pernah menulis atau menghapus data.
+- `data-science`, wilayah Data Science. Isinya dataset bersih dan kamus data, notebook eksperimen peramalan, dan hasil evaluasi. Data mentah dari Sony tidak masuk repo ini.
 
 Alurnya: pesan WhatsApp masuk ke api, api memeriksa pengirimnya, lalu meneruskan isi pesan ke ai-service untuk diterjemahkan. Hasil terjemahan dikonfirmasi balik ke pemilik, dan hanya api yang menyimpan hasilnya ke database. Web meminta data ke api, api yang mengambilnya dari database. Web dan ai-service tidak menyentuh database secara langsung untuk menulis.
 

@@ -1,0 +1,7 @@
+evaluation,model_a,model_b,mae_diff_a_minus_b_idr,ci95_low_idr,ci95_high_idr,statistically_better_95pct,interval_q10,interval_q90,test_coverage_pct
+Daily_Test_81d,Stage2_Hybrid_SARIMAX_MA56_Kal4Fase (Retrain Train+Val),Exp1_Baseline_Coverage_MA7,-649477.13,-1012023.4,-331929.91,True,,,
+Weekly_Test_9w,Stage2_Hybrid_SARIMAX_MA56_Kal4Fase_7dSum,Baseline_Weekly_MA4,-470848.45,-1766216.18,46525.56,False,0.8674,1.1972,77.8
+Weekly_Test_9w,Stage2_Hybrid_SARIMAX_MA56_Kal4Fase_7dSum,Stage2_Exp1_SARIMAX011_Exog_7dSum,-64838.89,-174543.29,66220.96,False,0.8674,1.1972,77.8
+Monthly_Backtest_7m,Stage2_Hybrid_SARIMAX_MA56_Kal4Fase_MonthlySum,Baseline_Monthly_ExpandingMean,-45350865.76,-79838866.75,-24956309.75,True,0.9489,1.0965,71.4
+Monthly_Backtest_7m,Stage2_Hybrid_SARIMAX_MA56_Kal4Fase_MonthlySum,Baseline_Monthly_MA3,-25800896.89,-46190696.58,-14205966.68,True,0.9489,1.0965,71.4
+Monthly_Backtest_7m,Stage2_Hybrid_SARIMAX_MA56_Kal4Fase_MonthlySum,Stage2_Exp1_SARIMAX011_Exog_MonthlySum,266574.44,-5579514.16,3762685.85,False,0.9489,1.0965,71.4
