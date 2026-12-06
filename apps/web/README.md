@@ -34,7 +34,7 @@ Screenshot build produksi: login [1280 px](docs/fs-03/login-1280.png) dan [390 p
 3. Gunakan `/dashboard/produk?page_size=2` untuk memeriksa paginasi dengan tiga produk demo. Coba **Sebelumnya**, **Berikutnya**, dan tombol nomor di desktop. Buka **Ke halaman** di desktop atau **Halaman 1 dari 2** di HP, lalu masukkan **2** dan pilih **Buka**. Angka di luar rentang memunculkan pesan pada kolom nomor halaman.
 4. Buka Detail **Keripik Pisang**. Penjualan `TRX-024` tampil sebagai satu baris `−4 pak` setelah koreksi jumlah dari 5 menjadi 4. Buka **Kacang Bawang** untuk melihat stok nol dan riwayat kosong. Tautan **Produk & Stok** di Detail mengembalikan pencarian, kategori, dan halaman sebelumnya.
 
-`src/lib/products.ts` menyediakan mock daftar produk dan opsi, Detail Produk, riwayat transaksi per produk, dan mutasi stok. Detail menyediakan tempat untuk foto opsional. Tombol tambah, edit, barang masuk, penjualan, dan detail transaksi menunggu layar tujuan masing-masing. Akses ke mutasi stok menunggu keputusan Q-06.
+`src/lib/products.ts` menyediakan mock daftar produk dan opsi, Detail Produk, riwayat transaksi per produk, dan mutasi stok. Daftar dan Detail menampilkan foto produk bila tersedia. Tombol **Tambah produk** membuka wizard. Edit, barang masuk, penjualan, dan detail transaksi menunggu layar tujuan masing-masing. Akses ke mutasi stok menunggu keputusan Q-06.
 
 Daftar memuat 20 produk per halaman secara bawaan. Paginasi muncul bila jumlah hasil pencarian dan filter melebihi ukuran halaman. Jika ruang desktop terbatas, daftar nomor menampilkan halaman pertama, terakhir, dan nomor di sekitar halaman aktif. Nomor yang dilewati ditandai dengan elipsis dan tetap bisa dibuka lewat **Ke halaman**. Pencarian atau filter baru kembali ke halaman pertama.
 
@@ -48,3 +48,25 @@ Daftar memuat 20 produk per halaman secara bawaan. Paginasi muncul bila jumlah h
 | Riwayat kosong | [1280 px](docs/fs-04/riwayat-kosong-1280.png) | [390 px](docs/fs-04/riwayat-kosong-390.png) |
 
 [Contoh 14 nomor halaman pada 1280 px](docs/fs-04/paginasi-14-halaman-1280.png) diambil dari build dengan fixture uji tambahan.
+
+### Wizard Tambah Produk
+
+Jalankan `npm run build` dan `npm run start` dari `apps/web` untuk mencoba alur ini di build produksi. Demo berjalan tanpa backend.
+
+1. Masuk dengan sesi demo. Dari **Produk & Stok**, pilih **Tambah produk**. Tautan **Kembali** pada langkah pertama memulihkan pencarian, kategori, dan halaman daftar sebelumnya.
+2. Isi nama dan kategori. Deskripsi dan foto boleh dikosongkan. Foto bisa berupa JPEG, PNG, atau WebP hingga 5 MiB.
+3. Di **Stok dan modal**, pilih satuan, isi stok awal dan harga beli per satuan. Stok awal boleh 0 dan harga jual normal opsional. Coba `2,5` pada stok awal untuk melihat validasi bilangan bulat.
+4. Di **Periksa & simpan**, gunakan **Ubah** untuk kembali ke bagian yang ingin diperbaiki. **Simpan produk** menolak nama duplikat, termasuk jika kapital atau spasi di tepinya berbeda.
+5. Pilih **Lihat produk** pada layar berhasil. Stok awal positif menambah satu baris barang masuk berlabel **Stok awal** di riwayat Detail Produk. Stok awal 0 menghasilkan riwayat kosong. Kembali ke **Produk & Stok**, cari nama baru, lalu muat ulang untuk memeriksa hasilnya.
+
+Produk baru dan foto disimpan di memori proses Next.js melalui modul mock `src/lib/products.ts`. Data tersedia selama sesi demo yang sama dan masih aktif setelah refresh. Setelah keluar dan masuk lagi atau me-restart server, demo kembali ke data contoh.
+
+| Keadaan build produksi | Desktop | HP |
+| --- | --- | --- |
+| Informasi produk | [1280 px](docs/fs-04-tambah-produk/informasi-1280.png) | [390 px](docs/fs-04-tambah-produk/informasi-390.png) |
+| Stok dan modal | [1280 px](docs/fs-04-tambah-produk/stok-1280.png) | [390 px](docs/fs-04-tambah-produk/stok-390.png) |
+| Validasi stok dan harga | [1280 px](docs/fs-04-tambah-produk/stok-invalid-1280.png) | [390 px](docs/fs-04-tambah-produk/stok-invalid-390.png) |
+| Periksa & simpan | [1280 px](docs/fs-04-tambah-produk/periksa-1280.png) | [390 px](docs/fs-04-tambah-produk/periksa-390.png) |
+| Produk berhasil disimpan | [1280 px](docs/fs-04-tambah-produk/berhasil-1280.png) | [390 px](docs/fs-04-tambah-produk/berhasil-390.png) |
+| Detail produk baru | [1280 px](docs/fs-04-tambah-produk/detail-1280.png) | [390 px](docs/fs-04-tambah-produk/detail-390.png) |
+| Produk baru di daftar | [1280 px](docs/fs-04-tambah-produk/daftar-1280.png) | [390 px](docs/fs-04-tambah-produk/daftar-390.png) |

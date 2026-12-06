@@ -523,7 +523,7 @@ Papan di atas tersusun per fitur. Daftar ini memetakan pekerjaan layar web di da
 | Riwayat & detail transaksi | Utama | Diisi dari `SonySnack.pen` | FS-07 | Riwayat dan detail (§7) | Belum mulai |
 | Rekap & cetak | Utama | Diisi dari `SonySnack.pen` | FS-07 | Rekap dan cetak (§9) | Belum mulai |
 | Analitik + kartu perkiraan | Utama | Diisi dari `SonySnack.pen` | H-02 | Analitik (§9) + `revenue_forecasts` | Belum mulai |
-| Tambah Produk (induk: Produk & Stok, pemicu: tombol Tambah produk) | Wizard | Diisi dari `SonySnack.pen` | FS-04 | Produk (§3) | Belum mulai |
+| Tambah Produk (induk: Produk & Stok, pemicu: tombol Tambah produk) | Wizard | Desktop `R7RfV`: informasi `ddeQ6`, stok dan modal `h4sYJm`, periksa `cnwfJ`, berhasil `mH7rV`. HP `JJv2P`: informasi `l2MYQO`, stok dan modal `p893Z`, validasi stok `RmSwp`, periksa `ZXIjD`, berhasil `x2ssGo`. | FS-04 | Produk (§3) | Frontend data mock |
 | Edit Produk (induk: Produk & Stok, pemicu: tombol Edit) | Wizard | Diisi dari `SonySnack.pen` | FS-04 | Produk (§3) | Belum mulai |
 | Barang Masuk (induk: Dashboard/Produk & Stok, pemicu: tombol Barang masuk) | Wizard | Diisi dari `SonySnack.pen` | FS-04 | Barang masuk (§5) | Belum mulai |
 | Catat Penjualan (induk: Dashboard, pemicu: tombol Catat penjualan) | Wizard | Diisi dari `SonySnack.pen` | FS-06 | Catat penjualan (§6) | Belum mulai |

@@ -1,13 +1,14 @@
 import { PackagePlus, Plus, Receipt, Search, X } from "lucide-react";
+import Link from "next/link";
 
-import { Button } from "@/components/shared/button";
+import { Button, buttonClassName } from "@/components/shared/button";
 import { FeedbackState } from "@/components/shared/feedback-state";
 import { PageHeader } from "@/components/shared/page-header";
 import type { ProductList, ProductQuery } from "@/lib/products";
 
 import { StockProductCard, StockProductRow } from "./inventory-product";
 import { ProductFilters } from "./product-filters";
-import { productsUrl } from "./product-url";
+import { addProductUrl, productsUrl } from "./product-url";
 import { ProductsPagination } from "./products-pagination";
 
 const columns = ["Foto & nama", "Kategori", "Stok", "Harga beli / satuan", "Aksi"];
@@ -27,9 +28,9 @@ export function ProductsList({ result, query }: { result: ProductList; query: Pr
         variant="plain"
       />
       <div className="grid grid-cols-2 gap-asah-8 min-[810px]:flex min-[810px]:flex-wrap">
-        <Button disabled className="col-span-2 disabled:opacity-100!">
+        <Link href={addProductUrl(query)} className={buttonClassName({ className: "col-span-2" })}>
           <Plus aria-hidden="true" size={16} /> Tambah produk
-        </Button>
+        </Link>
         <Button disabled variant="secondary" className="border-asah-line! disabled:opacity-100!">
           <PackagePlus aria-hidden="true" size={18} /> Barang masuk
         </Button>
