@@ -92,6 +92,20 @@ test('setiap produk berstok punya tepat satu barang masuk opening_stock dengan i
   }
 });
 
+test('daftar pilihan produk terisi dan memuat kategori serta satuan setiap produk (FS-10)', async () => {
+  const units = await client.query('SELECT name FROM product_units ORDER BY name');
+  assert.deepEqual(units.rows.map((r) => r.name), ['bal', 'pak', 'toples']);
+  const categories = await client.query('SELECT name FROM product_categories ORDER BY name');
+  const used = await client.query('SELECT DISTINCT category FROM products ORDER BY category');
+  assert.deepEqual(categories.rows.map((r) => r.name), used.rows.map((r) => r.category));
+  const { rows } = await client.query(
+    `SELECT p.name FROM products p
+     LEFT JOIN product_categories c ON lower(btrim(c.name)) = lower(btrim(p.category))
+     LEFT JOIN product_units u ON lower(btrim(u.name)) = lower(btrim(p.unit))
+     WHERE c.id IS NULL OR u.id IS NULL`);
+  assert.deepEqual(rows, [], 'setiap produk seed harus memakai kategori dan satuan dari daftar');
+});
+
 test('menjalankan seed dua kali tidak membuat data dobel', async () => {
   const { rows } = await client.query(
     `SELECT (SELECT count(*) FROM transactions)::int AS transactions,
