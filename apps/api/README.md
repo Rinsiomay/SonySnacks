@@ -1,6 +1,6 @@
 # apps/api
 
-Backend Express Sony Snack. Saat ini folder ini baru berisi database (tugas FS-01): skema Prisma dari `docs/erd.md`, migrasi, dan seed sementara. Endpoint menyusul di FS-02 dan seterusnya.
+Backend Express Sony Snack. Isi saat ini: database (tugas FS-01) berupa skema Prisma dari `docs/erd.md`, migrasi, dan seed sementara; serta katalog publik (tugas FS-02) berupa endpoint pertama. Endpoint berikutnya menyusul di FS-03 dan seterusnya.
 
 ## Kebutuhan
 
@@ -23,6 +23,17 @@ Login dashboard memakai username `admin` dan kata sandi dari `SEED_ADMIN_PASSWOR
 
 **Perhatian:** `npm run db:seed` dan `npm test` mengosongkan semua tabel di database yang ditunjuk `DATABASE_URL`. Jangan arahkan ke database yang berisi data asli.
 
+## Menjalankan server
+
+```bash
+cd apps/api
+npm run start    # mode biasa: node src/server.js
+npm run dev      # mode pengembangan: nodemon, restart saat file berubah
+```
+
+Server berjalan di `http://localhost:3000/api/v1` (port bisa diatur lewat `PORT` di `.env`, default 3000).
+
+
 ## Skrip
 
 | Skrip | Fungsi |
@@ -33,6 +44,9 @@ Login dashboard memakai username `admin` dan kata sandi dari `SEED_ADMIN_PASSWOR
 | `db:seed` | Kosongkan semua tabel lalu isi data sementara. |
 | `db:reset` | Hapus database, terapkan ulang migrasi, lalu seed. |
 | `test` | Tes constraint database dan seed (`node:test`). |
+| `start` | Jalankan server produksi (node src/server.js). |
+| `dev` | Jalankan server mode pengembangan (nodemon, restart otomatis saat file berubah). |
+
 
 ## Isi skema
 
