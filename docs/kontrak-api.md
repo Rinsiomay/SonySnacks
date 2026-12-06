@@ -9,7 +9,7 @@ Base URL `/api/v1`. Kliennya katalog publik dan dashboard pengelola di browser H
 | ID | UUID. SKU, kode mitra, dan nomor transaksi adalah identitas tampilan yang dibuat server dan tetap setelah koreksi. |
 | Tanggal usaha | `YYYY-MM-DD` di zona `Asia/Jakarta`. `from` dan `to` inklusif serta wajib berpasangan. Tanggal transaksi boleh mundur sampai hari ini. `created_at` dan `generated_at` memakai RFC 3339 dengan zona waktu. |
 | Rupiah | String bilangan bulat dasar 10 tanpa `Rp` atau pemisah, misalnya `"14000"`. Harga dan potongan ≥ 0. Laba bisa negatif. Server menghitung dengan aritmetika eksak dan memvalidasi batas penyimpanan. |
-| Jumlah | Integer. Kuantitas transaksi `> 0`, stok awal `>= 0`. Satuan `pak`, `toples`, atau `bal`. |
+| Jumlah | Integer. Kuantitas transaksi `> 0`, stok awal `>= 0`. Satuan mengikuti daftar satuan tersimpan (§3); isi awalnya `pak`, `toples`, dan `bal`. |
 | Normalisasi | Teks di-trim. Field opsional yang kosong disimpan `null`. Pada `PATCH`, field yang absen tetap memakai nilai lama. `null` hanya boleh dikirim untuk field yang bisa dikosongkan. |
 | Respons | Objek JSON tunggal untuk detail dan aksi, `201` untuk pembuatan dan `200` untuk baca/pratinjau/perubahan. `204` untuk logout. Field bertanda `?` opsional pada request. Field bertanda `\| null` dapat bernilai `null`. `period` berbentuk `{ from, to }`. |
 | Daftar | `{ data: [...], page, page_size, total }`. `page` mulai dari 1, `page_size` default 20, maksimal 100. Filter dan urutan diterapkan sebelum paginasi. Hasil kosong `200` dengan `data: []`. ID jadi pemecah seri pada urutan yang sama. |
@@ -85,15 +85,15 @@ Area privat memakai sesi server melalui cookie `HttpOnly`, `Secure`, dan `SameSi
 | `PATCH /product-units/{name}` | `name` baru | `200` dengan `{ name }`. Bila sudah dipakai produk mendapat `409 OPTION_IN_USE`. |
 | `DELETE /product-units/{name}` | Sesi pengelola | `204`. Bila sudah dipakai produk mendapat `409 OPTION_IN_USE`. |
 
-Kategori dan satuan yang sudah dipakai produk bersifat permanen: tidak dapat diubah namanya dan tidak dapat dihapus, supaya produk, filter, dan snapshot riwayat tidak kehilangan rujukannya. Satuan dipilih saat produk dibuat dan terkunci untuk produk itu selamanya. Satuan adalah label per produk, bukan konversi: server tidak menyimpan dan tidak menghitung isi kemasan antar satuan, dan item transaksi selalu menyimpan snapshot satuan saat transaksi terjadi. Isi awal daftar satuan adalah `pak`, `toples`, dan `bal`; isi awal daftar kategori diisi dari konfigurasi yang berjalan saat migrasi.
+Kategori dan satuan yang sedang dipakai produk (`product_count > 0`) tidak dapat diubah namanya dan tidak dapat dihapus, supaya produk, filter, dan snapshot riwayat tidak kehilangan rujukannya. Bila jumlah produk yang memakainya kembali `0`, pilihan itu dapat diubah namanya atau dihapus lagi. Satuan dipilih saat produk dibuat dan terkunci untuk produk itu selamanya. Satuan adalah label per produk, bukan konversi: server tidak menyimpan dan tidak menghitung isi kemasan antar satuan, dan item transaksi selalu menyimpan snapshot satuan saat transaksi terjadi. Isi awal daftar satuan adalah `pak`, `toples`, dan `bal`; isi awal daftar kategori diisi dari konfigurasi yang berjalan saat migrasi.
 
 #### Penyesuaian stok
 
 | Method dan route | Request | Respons |
 |---|---|---|
-| `POST /products/{id}/stock-adjustments` | `counted_stock`, `reason`, `note?` | `201` dengan `TransactionDetail` jenis `penyesuaian_stok`. |
+| `POST /products/{id}/stock-adjustments` | `counted_stock`, `reason`, `expected_stock_before`, `note?` | `201` dengan `TransactionDetail` jenis `penyesuaian_stok`. |
 
-Pengelola memasukkan `counted_stock`, yaitu jumlah hasil hitung fisik, dan `reason` wajib bernilai salah satu dari `selisih_hitung_fisik`, `pecah_kemasan`, `rusak`, atau `kedaluwarsa`. Server menghitung selisih terhadap stok tercatat: selisih positif menjadi mutasi masuk, selisih negatif menjadi mutasi keluar, dan stok sesudah penyesuaian sama dengan `counted_stock`. `counted_stock` harus bilangan bulat minimal `0`; nilai yang sama dengan stok tercatat mendapat `422 NO_CHANGES`. Penyesuaian disimpan atomik sebagai satu transaksi jenis `penyesuaian_stok` dengan satu item (jumlah sebesar nilai mutlak selisih) dan satu mutasi, dan tidak pernah mengubah catatan transaksi lama.
+Pengelola memasukkan `counted_stock`, yaitu jumlah hasil hitung fisik, dan `reason` wajib bernilai salah satu dari `selisih_hitung_fisik`, `pecah_kemasan`, `rusak`, atau `kedaluwarsa`. Server menghitung selisih terhadap stok tercatat: selisih positif menjadi mutasi masuk, selisih negatif menjadi mutasi keluar, dan stok sesudah penyesuaian sama dengan `counted_stock`. `counted_stock` harus bilangan bulat minimal `0`; nilai yang sama dengan stok tercatat mendapat `422 NO_CHANGES`. Penyesuaian disimpan atomik sebagai satu transaksi jenis `penyesuaian_stok` dengan satu item (jumlah sebesar nilai mutlak selisih) dan satu mutasi, dan tidak pernah mengubah catatan transaksi lama. `expected_stock_before` adalah stok tercatat yang ditampilkan pada langkah Periksa. Bila stok aktual saat simpan berbeda dari `expected_stock_before`, simpan ditolak dengan `409 PREVIEW_CHANGED` beserta stok terbaru, tanpa menulis transaksi atau mutasi apa pun; pengelola memeriksa ulang hasil hitungnya terhadap stok terbaru, lalu menyimpan dengan kunci idempotensi baru.
 
 ## 4. Mitra dan harga acuan
 

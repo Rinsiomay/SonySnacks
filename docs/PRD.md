@@ -355,10 +355,12 @@ Diputuskan ketua tim bersama Sony, 6 Des 2026 (lihat Q-07). Kategori dan satuan 
 **Kriteria penerimaan**
 
 - [ ] Pengelola dapat menambah kategori dan satuan baru. Nama yang sama setelah trim dan pencocokan tanpa beda kapital ditolak sebagai duplikat.
-- [ ] Kategori atau satuan hanya dapat diubah namanya atau dihapus selama belum dipakai produk mana pun. Yang sudah terpakai bersifat permanen, supaya filter, produk, dan riwayat tidak kehilangan rujukannya.
+- [ ] Kategori atau satuan hanya dapat diubah namanya atau dihapus selama jumlah produk yang memakainya nol (`product_count = 0`). Selama masih dipakai produk mana pun, perubahan nama dan penghapusan ditolak, supaya filter, produk, dan riwayat tidak kehilangan rujukannya. Bila produk terakhir yang memakainya dipindahkan ke pilihan lain, pilihan itu bebas diubah namanya atau dihapus kembali.
 - [ ] Satuan dipilih saat produk dibuat dan terkunci untuk produk itu selamanya. Satuan adalah label per produk, bukan konversi: sistem tidak mengetahui isi kemasan (misalnya berapa pak dalam satu bal), dan pemecahan kemasan tetap dicatat manual sebagai penyesuaian pada masing-masing produk.
 - [ ] Penyesuaian stok adalah wizard dari tombol Sesuaikan stok pada Detail Produk (induk: Produk & Stok). Pengelola memasukkan jumlah hasil hitung fisik dan alasan wajib (`selisih_hitung_fisik`, `pecah_kemasan`, `rusak`, atau `kedaluwarsa`); sistem menghitung selisihnya terhadap stok tercatat. Hasil penyesuaian tidak boleh negatif, dan jumlah yang sama dengan stok tercatat ditolak sebagai tidak ada perubahan.
 - [ ] Penyesuaian tersimpan sebagai transaksi jenis `penyesuaian_stok` beserta mutasinya, tampil di Riwayat dan di riwayat produk dengan stok sebelum dan sesudah. Catatan transaksi lama tidak pernah diubah oleh penyesuaian.
+
+- [ ] Bila stok berubah setelah langkah Periksa (misalnya ada penjualan yang tersimpan lebih dulu), simpan penyesuaian ditolak dan pengelola diarahkan memeriksa ulang hasil hitungnya terhadap stok terbaru sebelum menyimpan.
 
 **Rujukan** API §3 (Kelola pilihan produk, Penyesuaian stok) dan §7. ERD `product_categories`, `product_units`, `transactions`, `stock_movements`.
 
