@@ -8,7 +8,8 @@ import { Button, buttonClassName } from "@/components/shared/button";
 import { WizardSteps } from "@/components/shared/wizard-steps";
 import type { ProductList } from "@/lib/products";
 
-import { saveNewProduct, uploadNewProductPhoto } from "./add-product-actions";
+import { saveNewProduct } from "./add-product-actions";
+import { uploadProductPhoto } from "./product-photo-action";
 import { ProductInformationFields, ProductReview, ProductStockFields, type ProductPhoto } from "./add-product-steps";
 import { productsUrl } from "./product-url";
 import { informationFields, initialProductDraft, stockFields, validateProductDraft, validateProductPhoto, type ProductDraft, type ProductErrors, type ProductField } from "./product-draft";
@@ -89,7 +90,7 @@ export function AddProductWizard({ options, backHref }: { options: ProductList["
     inFlight.current = true;
     setUploading(true);
     try {
-      const result = await uploadNewProductPhoto(form);
+      const result = await uploadProductPhoto(form);
       if ("upload_id" in result) {
         setPhoto({ name: file.name, preview: URL.createObjectURL(file), uploadId: result.upload_id });
         saveKey.current = null;

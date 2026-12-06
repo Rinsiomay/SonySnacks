@@ -8,17 +8,20 @@ import type { TransactionRow } from "@/lib/dashboard";
 import type { Product } from "@/lib/products";
 
 import { formatInventoryPrice } from "./inventory-product";
+import { ProductEditNotice } from "./product-edit-notice";
 import { ProductHistory, type StockChanges } from "./product-history";
 
 const stockFormat = new Intl.NumberFormat("id-ID");
 
 export function ProductDetail({
-  product, transactions, stockChanges, backHref, adjustHref, receiptHref,
+  product, transactions, stockChanges, backHref, editHref, edited, adjustHref, receiptHref,
 }: {
   product: Product;
   transactions: TransactionRow[];
   stockChanges: StockChanges;
   backHref: string;
+  editHref: string;
+  edited: boolean;
   adjustHref: string;
   receiptHref: string;
 }) {
@@ -46,6 +49,7 @@ export function ProductDetail({
           description={`SKU ${product.sku}`}
         />
       </div>
+      {edited && <ProductEditNotice />}
       <section aria-label="Informasi produk" className="grid min-w-0 gap-asah-16 rounded-2xl border border-asah-line bg-asah-white p-asah-14 min-[810px]:grid-cols-[minmax(0,264px)_minmax(0,1fr)] min-[810px]:p-asah-16">
         {product.photo_url ? (
           <Image
@@ -92,9 +96,9 @@ export function ProductDetail({
           <Button disabled variant="secondary" className="border-asah-line! disabled:opacity-100!">
             <Receipt aria-hidden="true" size={18} /> Catat penjualan
           </Button>
-          <Button disabled variant="secondary" className="border-asah-line! disabled:opacity-100!">
+          <Link href={editHref} className={buttonClassName({ variant: "secondary", className: "border-asah-line!" })}>
             <Pencil aria-hidden="true" size={16} /> Edit produk
-          </Button>
+          </Link>
           <Link href={adjustHref} className={buttonClassName({ variant: "secondary", className: "col-span-2 border-asah-line!" })}>
             <SlidersHorizontal aria-hidden="true" size={16} /> Sesuaikan stok
           </Link>

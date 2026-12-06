@@ -1,4 +1,5 @@
 import type { CreateProductInput, ProductList } from "@/lib/products";
+import { parseProductPrice } from "@/lib/product-price";
 
 export interface ProductDraft {
   name: string;
@@ -27,13 +28,6 @@ export function validateProductPhoto(file: File) {
   if (file.size > maxPhotoBytes) return "Ukuran foto maksimal 5 MiB.";
 }
 
-function rupiah(value: string) {
-  if (!/^(?:[0-9]+|[0-9]{1,3}(?:\.[0-9]{3})+)$/.test(value)) return null;
-  const digits = value.replaceAll(".", "").replace(/^0+(?=[0-9])/, "");
-  if (digits.length > 19 || (digits.length === 19 && digits > "9223372036854775807")) return null;
-  return digits;
-}
-
 export function validateProductDraft(draft: ProductDraft, options: ProductList["options"]) {
   const errors: ProductErrors = {};
   const name = draft.name.trim();
@@ -46,9 +40,9 @@ export function validateProductDraft(draft: ProductDraft, options: ProductList["
   if (!/^[0-9]+$/.test(draft.opening_stock) || !Number.isInteger(stock) || stock > 2147483647) {
     errors.opening_stock = "Masukkan bilangan bulat, minimal 0.";
   }
-  const purchase_price = rupiah(draft.purchase_price.trim());
+  const purchase_price = parseProductPrice(draft.purchase_price.trim());
   const normalPrice = draft.normal_sale_price.trim();
-  const normal_sale_price = normalPrice ? rupiah(normalPrice) : null;
+  const normal_sale_price = normalPrice ? parseProductPrice(normalPrice) : null;
   if (purchase_price === null) errors.purchase_price = "Masukkan harga beli dalam rupiah, minimal Rp0.";
   if (normalPrice && normal_sale_price === null) errors.normal_sale_price = "Masukkan harga jual dalam rupiah, minimal Rp0.";
 

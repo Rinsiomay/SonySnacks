@@ -8,7 +8,7 @@ import type { ProductList, ProductQuery } from "@/lib/products";
 
 import { StockProductCard, StockProductRow } from "./inventory-product";
 import { ProductFilters } from "./product-filters";
-import { addProductUrl, productsUrl, stockReceiptUrl } from "./product-url";
+import { addProductUrl, editProductUrl, productsUrl, stockReceiptUrl } from "./product-url";
 import { ProductsPagination } from "./products-pagination";
 
 const columns = ["Foto & nama", "Kategori", "Stok", "Harga beli / satuan", "Aksi"];
@@ -65,12 +65,12 @@ export function ProductsList({ result, query }: { result: ProductList; query: Pr
                 </tr>
               </thead>
               <tbody>
-                {data.map(product => <StockProductRow key={product.id} product={product} detailHref={detailUrl(product.id)} />)}
+                {data.map(product => <StockProductRow key={product.id} product={product} detailHref={detailUrl(product.id)} editHref={editProductUrl(product.id, query)} />)}
               </tbody>
             </table>
             <ul className="grid min-w-0 gap-asah-8 min-[810px]:hidden">
               {data.map(product => (
-                <li key={product.id}><StockProductCard product={product} detailHref={detailUrl(product.id)} /></li>
+                <li key={product.id}><StockProductCard product={product} detailHref={detailUrl(product.id)} editHref={editProductUrl(product.id, query)} /></li>
               ))}
             </ul>
           </>

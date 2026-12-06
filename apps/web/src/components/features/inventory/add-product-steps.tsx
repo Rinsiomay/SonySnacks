@@ -1,6 +1,5 @@
-import { ImagePlus, Pencil, Trash2, Upload } from "lucide-react";
+import { Pencil } from "lucide-react";
 import Image from "next/image";
-import { useRef } from "react";
 
 import { Button } from "@/components/shared/button";
 import { SelectField, TextAreaField, TextField } from "@/components/shared/field";
@@ -8,7 +7,8 @@ import { CurrencyInput } from "@/components/shared/number-fields";
 import type { ProductList } from "@/lib/products";
 
 import { formatInventoryPrice } from "./inventory-product";
-import { photoMimeTypes, type ProductDraft, type ProductErrors } from "./product-draft";
+import type { ProductDraft, ProductErrors } from "./product-draft";
+import { ProductPhotoField } from "./product-photo-field";
 
 export interface ProductPhoto {
   name: string;
@@ -33,7 +33,6 @@ export function ProductInformationFields({
   choosePhoto: (file: File) => void;
   removePhoto: () => void;
 }) {
-  const input = useRef<HTMLInputElement>(null);
   return (
     <div className="grid gap-asah-16 min-[810px]:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
       <div className="grid content-start gap-asah-12">
@@ -53,46 +52,10 @@ export function ProductInformationFields({
           value={draft.description} onChange={event => change("description", event.target.value)}
         />
       </div>
-      <fieldset className="grid min-w-0 content-start gap-asah-8">
-        <legend className="mb-asah-6 text-[13px] font-semibold">Foto produk</legend>
-        {photo ? (
-          <>
-            <Image
-              src={photo.preview} alt="Pratinjau foto produk" unoptimized width={640} height={400}
-              className="aspect-[5/2] w-full rounded-lg object-cover min-[810px]:aspect-[5/3]"
-            />
-            <p className="text-xs wrap-break-word text-asah-text-secondary">{photo.name}</p>
-          </>
-        ) : (
-          <div className="grid aspect-[5/2] place-items-center rounded-lg bg-asah-surface text-asah-muted min-[810px]:aspect-[5/3]">
-            <ImagePlus aria-hidden="true" size={28} />
-          </div>
-        )}
-        <input
-          ref={input} type="file" hidden accept={photoMimeTypes.join(",")}
-          onChange={event => {
-            const file = event.currentTarget.files?.[0];
-            if (file) choosePhoto(file);
-            event.currentTarget.value = "";
-          }}
-        />
-        <div className="flex flex-wrap gap-asah-8">
-          <Button
-            id="product-photo" variant="secondary" size="sm" disabled={uploading}
-            aria-describedby={errors.photo ? "product-photo-error" : undefined}
-            onClick={() => input.current?.click()}
-          >
-            <Upload aria-hidden="true" size={15} />
-            {uploading ? "Mengunggah…" : photo ? "Ganti foto" : "Unggah foto"}
-          </Button>
-          {(photo || errors.photo) && (
-            <Button variant="ghost" size="sm" disabled={uploading} onClick={removePhoto}>
-              <Trash2 aria-hidden="true" size={15} /> {photo ? "Hapus foto" : "Hapus pilihan"}
-            </Button>
-          )}
-        </div>
-        {errors.photo && <p id="product-photo-error" role="alert" className="text-xs text-asah-error">{errors.photo}</p>}
-      </fieldset>
+      <ProductPhotoField
+        photo={photo} error={errors.photo} uploading={uploading}
+        choosePhoto={choosePhoto} removePhoto={removePhoto}
+      />
     </div>
   );
 }

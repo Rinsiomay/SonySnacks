@@ -6,7 +6,7 @@ import { test } from "node:test";
 registerHooks({
   resolve(specifier, context, nextResolve) {
     if (specifier === "server-only") return { url: "data:text/javascript,export {}", shortCircuit: true };
-    if (context.parentURL?.includes("/src/lib/") && ["./products", "./stock-receipt-input"].includes(specifier)) {
+    if (context.parentURL?.includes("/src/lib/") && ["./products", "./product-price", "./stock-receipt-input"].includes(specifier)) {
       return nextResolve(specifier + ".ts", context);
     }
     return nextResolve(specifier, context);
@@ -43,8 +43,7 @@ test("opsi trim dan tahan login ulang, pilihan terkunci mengikuti jumlah pemakai
   assert.deepEqual(inventory.deleteProductOption("category", "Biskuit"), { code: "OPTION_IN_USE" });
   assert.deepEqual(inventory.deleteProductOption("unit", "dus"), { code: "OPTION_IN_USE" });
 
-  // Simulasikan perpindahan kategori dari Edit Produk pada fixture inventori.
-  inventory.getProduct(created.product.id).category = "Keripik";
+  assert.equal(inventory.updateProduct(created.product.id, { category: "Keripik" }, firstSession).product.category, "Keripik");
   assert.deepEqual(inventory.getProductOptions("category").find(option => option.name === "Biskuit"),
     { name: "Biskuit", product_count: 0 });
   assert.deepEqual(inventory.renameProductOption("category", "Biskuit", "Biskuit kering"), { name: "Biskuit kering" });
@@ -181,4 +180,59 @@ test("penerimaan memvalidasi jumlah, tanggal WIB dan produk, Dashboard memuat ma
   const other = inventory.getProducts({ q: "Makaroni Pedas" }).data[0];
   const receipts = Array.from({ length: 6 }, () => inventory.saveStockReceipt({ ...valid, product_id: other.id }, randomUUID(), admin));
   assert.deepEqual((await getDashboardOverview()).recent_transactions.map(row => row.id), receipts.slice(-5).reverse().map(row => row.id));
+});
+
+test("edit menolak kategori draf yang dihapus dan mempertahankan nilai produk tersimpan", () => {
+  const firstSession = randomUUID();
+  const original = inventory.getProducts({ q: "Makaroni Pedas" }).data[0];
+  const other = inventory.getProducts({ q: "Keripik Pisang" }).data[0];
+  const category = "Kacang Panggang";
+  inventory.createProductOption("category", category);
+  const draftOptions = inventory.getProducts().options.categories;
+  const photo = inventory.mockProductPhotoUpload(firstSession, "image/png", Buffer.from("edit"));
+  const patch = { category, description: "Deskripsi dari draf", photo_upload_id: photo.upload_id };
+  assert.deepEqual(inventory.getProductOptions("category").find(option => option.name === category),
+    { name: category, product_count: 0 });
+  assert.equal(inventory.deleteProductOption("category", category), undefined);
+  assert.ok(draftOptions.includes(category));
+  assert.deepEqual(inventory.updateProduct(original.id, patch, firstSession),
+    { code: "VALIDATION_ERROR", field: "category" });
+  assert.deepEqual(inventory.getProduct(original.id), original);
+  assert.deepEqual(inventory.updateProduct(original.id, { name: ` ${other.name.toUpperCase()} ` }, firstSession),
+    { code: "DUPLICATE_NAME" });
+
+  const saved = inventory.updateProduct(original.id, { ...patch, category: original.category }, firstSession);
+  assert.equal(saved.product.description, patch.description);
+  assert.match(saved.product.photo_url, /^data:image\/png;base64,/);
+});
+
+test("edit parsial menjaga stok dan snapshot riwayat serta membedakan foto absen, diganti, dan dihapus", () => {
+  const session = randomUUID();
+  const { product } = inventory.createProduct({
+    ...productInput, name: "Uji edit parsial", category: "Keripik", unit: "pak", opening_stock: 10,
+    description: "Deskripsi awal", normal_sale_price: "15000",
+  }, session, randomUUID(), admin);
+  const receiptInput = { product_id: product.id, quantity: 2, transaction_date: "2025-06-30" };
+  const receipt = inventory.saveStockReceipt(receiptInput, randomUUID(), admin);
+  const movements = inventory.getProductStockMovements(product.id);
+  const history = inventory.getProductTransactions({ product_id: product.id });
+  const photo = inventory.mockProductPhotoUpload(session, "image/png", Buffer.from("edit"));
+  const patch = {
+    name: ` ${product.name} `, purchase_price: "11000", normal_sale_price: null,
+    description: null, photo_upload_id: photo.upload_id,
+  };
+  assert.deepEqual(inventory.updateProduct(product.id, patch, randomUUID()),
+    { code: "VALIDATION_ERROR", field: "photo_upload_id" });
+  assert.deepEqual(inventory.updateProduct(product.id, { purchase_price: "-1" }, session),
+    { code: "VALIDATION_ERROR", field: "purchase_price" });
+  const saved = inventory.updateProduct(product.id, { ...patch, stock: 0, sku: "lain", unit: "dus" }, session).product;
+  assert.deepEqual([saved.name, saved.sku, saved.unit, saved.stock, saved.description, saved.normal_sale_price],
+    [product.name, product.sku, "pak", 12, null, null]);
+  assert.match(saved.photo_url, /^data:image\/png;base64,/);
+  assert.deepEqual(inventory.getProductStockMovements(product.id), movements);
+  assert.deepEqual(inventory.getProductTransactions({ product_id: product.id }), history);
+  assert.equal(inventory.getStockReceipt(receipt.id).items[0].purchase_price, "10000");
+  assert.equal(inventory.saveStockReceipt(receiptInput, randomUUID(), admin).items[0].purchase_price, "11000");
+  assert.equal(inventory.updateProduct(product.id, { description: "Baru" }, session).product.photo_url, saved.photo_url);
+  assert.equal(inventory.updateProduct(product.id, { photo_upload_id: null }, session).product.photo_url, null);
 });

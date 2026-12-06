@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { ProductDetail } from "@/components/features/inventory/product-detail";
 import { ProductOptionsPanel } from "@/components/features/inventory/product-options-panel";
 import { ProductsList } from "@/components/features/inventory/products-list";
-import { adjustStockUrl, productsUrl, stockReceiptUrl } from "@/components/features/inventory/product-url";
+import { adjustStockUrl, editProductUrl, productsUrl, stockReceiptUrl } from "@/components/features/inventory/product-url";
 import { AdminShell } from "@/components/features/navigation/admin-shell";
 import { inventoryHref } from "@/components/features/navigation/navigation-link";
 import { getProduct, getProductOptions, getProducts, getProductTransactions, getStockAdjustment, getStockReceipt, type ProductQuery } from "@/lib/products";
@@ -57,6 +57,8 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
             return change ? [[row.id, change] as const] : [];
           }))}
           backHref={productsUrl(listQuery)}
+          editHref={editProductUrl(product.id, listQuery, true)}
+          edited={first(params.edited) === "1"}
           adjustHref={adjustStockUrl(product.id, listQuery)}
           receiptHref={stockReceiptUrl({ ...listQuery, product: product.id })}
         />
