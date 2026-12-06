@@ -49,3 +49,26 @@ export function validateParams(schema) {
         return next();
     };
 }
+export function validateBody(schema) {
+    return (req, res, next) => {
+        const { value, error } = schema.validate(req.body ?? {}, {
+            abortEarly: false,
+            convert: true,
+            stripUnknown: true,
+        });
+        if (error) {
+            return sendProblem(res, {
+                status: 422,
+                title: 'Unprocessable Entity',
+                code: 'VALIDATION_ERROR',
+                detail: 'Body permintaan tidak valid.',
+                errors: error.details.map((d) => ({
+                    path: `/${d.path.join('/')}`,
+                    message: d.message,
+                })),
+            });
+        }
+        req.validatedBody = value;
+        return next();
+    };
+}

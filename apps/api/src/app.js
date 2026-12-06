@@ -1,6 +1,7 @@
 import express from 'express';
 import { createApiRouter } from './routes/api.js';
 import { sendProblem } from './utils/problem.js';
+import { HttpException } from './exceptions/http-exception.js';
 
 export function createApp({ prisma }) {
     const app = express();
@@ -20,9 +21,17 @@ export function createApp({ prisma }) {
 
     app.use((err, req, res, next) => {
         if (res.headersSent) return next(err);
+        if (err instanceof HttpException) {
+            return sendProblem(res, {
+                status: err.status,
+                title: err.title,
+                code: err.code,
+                detail: err.detail,
+                errors: err.errors,
+            });
+        }
         const status = Number(err.status || err.statusCode) || 0;
-        console.error(err);
-        if (status === 400 ) {
+        if (status === 400) {
             return sendProblem(res, {
                 status: 400,
                 title: 'Bad Request',
@@ -30,6 +39,7 @@ export function createApp({ prisma }) {
                 detail: 'Body atau header permintaan tidak valid',
             });
         }
+        console.error(err); // log internal saja, tidak dikirim ke klien
         return sendProblem(res, {
             status: 500,
             title: 'Internal Server Error',
