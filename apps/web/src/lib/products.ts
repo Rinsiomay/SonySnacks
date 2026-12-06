@@ -233,7 +233,9 @@ export function getProduct(id: string): Product | null {
 export function getProductTransactions({ product_id, ...pagination }: Pagination & { product_id: string }): PageResult<TransactionRow> {
   const rows = transactions.flatMap(transaction => {
     const item = transaction.product_summary.find(product => product.product_id === product_id);
-    return item ? [{ ...transaction, matched_quantity: item.quantity }] : [];
+    if (!item) return [];
+    const quantity = transaction.type === "penjualan" ? -item.quantity : item.quantity;
+    return [{ ...transaction, matched_quantity: quantity }];
   });
   rows.sort((a, b) => b.transaction_date.localeCompare(a.transaction_date)
     || Date.parse(b.created_at) - Date.parse(a.created_at) || a.id.localeCompare(b.id));

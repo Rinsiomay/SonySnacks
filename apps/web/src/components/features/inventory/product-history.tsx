@@ -36,12 +36,11 @@ function TransactionDate({ row }: { row: TransactionRow }) {
 }
 
 function StockChange({ row, unit }: { row: TransactionRow; unit: Product["unit"] }) {
-  if (row.matched_quantity === null) return <span>—</span>;
+  const { matched_quantity: quantity } = row;
+  if (quantity === null) return <span>—</span>;
 
-  const incoming = row.type === "barang_masuk";
-  const quantity = incoming ? row.matched_quantity : -row.matched_quantity;
   const formatted = quantityFormat.format(quantity).replace("-", "−");
-  return <span className={`font-semibold ${incoming ? "text-asah-success" : ""}`}>{formatted} {unit}</span>;
+  return <span className={`font-semibold ${quantity > 0 ? "text-asah-success" : ""}`}>{formatted} {unit}</span>;
 }
 
 function TransactionAction({ number }: { number: string }) {
