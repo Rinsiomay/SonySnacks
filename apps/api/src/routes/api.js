@@ -26,7 +26,7 @@ export function createApiRouter({ prisma }) {
 
     // Katalog publik (FS-02)
     router.get('/public/products', validateQuery(listQuerySchema), publicController.listProducts);
-    router.get('/public/products/{id}', validateParams(idParamSchema), publicController.detailProduct);
+    router.get('/public/products/:id', validateParams(idParamSchema), publicController.detailProduct);
 
     // Login & dashboard privat (FS-03) menyusul di sini
     // Produk/stok/barang masuk (FS-04) menyusul di sini
