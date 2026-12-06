@@ -64,10 +64,11 @@ interface ControlFrameProps {
   multiline?: boolean;
   invalid?: FieldAttributes["aria-invalid"];
   disabled?: boolean;
+  className?: string;
   children: ReactNode;
 }
 
-function ControlFrame({ leading, trailing, invalid, disabled, multiline, children }: ControlFrameProps) {
+function ControlFrame({ leading, trailing, invalid, disabled, multiline, className, children }: ControlFrameProps) {
   const isInvalid = Boolean(invalid && invalid !== "false");
   return (
     <div className={[
@@ -75,6 +76,7 @@ function ControlFrame({ leading, trailing, invalid, disabled, multiline, childre
       multiline ? "min-h-24" : "min-h-[46px] items-center",
       isInvalid ? "border-asah-error" : "border-asah-muted",
       disabled ? "bg-asah-surface opacity-65" : "bg-asah-white",
+      className,
     ].join(" ")}>
       {leading != null && (
         <span aria-hidden="true" className="pointer-events-none shrink-0 ps-asah-12 text-xs font-semibold text-asah-text-secondary">{leading}</span>
@@ -92,18 +94,19 @@ const controlClass = "min-w-0 flex-1 bg-transparent px-asah-12 text-sm font-medi
 type DecorativeContent = { leading?: ReactNode; trailing?: ReactNode };
 export type TextFieldProps = ComponentProps<"input"> & FieldContent & DecorativeContent & {
   endControl?: ReactNode;
+  controlClassName?: string;
 };
-export type SelectFieldProps = ComponentProps<"select"> & FieldContent & DecorativeContent;
+export type SelectFieldProps = ComponentProps<"select"> & FieldContent & DecorativeContent & { controlClassName?: string };
 export type TextAreaFieldProps = ComponentProps<"textarea"> & FieldContent;
 
 export function TextField({
-  label, hint, error, fieldClassName, id, required, className, leading, trailing, endControl, disabled,
+  label, hint, error, fieldClassName, id, required, className, controlClassName, leading, trailing, endControl, disabled,
   "aria-describedby": describedBy, "aria-invalid": invalid, ...props
 }: TextFieldProps) {
   return (
     <Field {...{ label, hint, error, fieldClassName, id, required, describedBy, invalid }}>
       {(attributes) => (
-        <ControlFrame leading={leading} trailing={trailing} invalid={attributes["aria-invalid"]} disabled={disabled}>
+        <ControlFrame leading={leading} trailing={trailing} invalid={attributes["aria-invalid"]} disabled={disabled} className={controlClassName}>
           <input {...props} {...attributes} required={required} disabled={disabled}
             className={`${controlClass} min-h-[44px] ${className ?? ""}`} />
           {endControl}
@@ -114,13 +117,13 @@ export function TextField({
 }
 
 export function SelectField({
-  label, hint, error, fieldClassName, id, required, className, leading, trailing, disabled, children,
+  label, hint, error, fieldClassName, id, required, className, controlClassName, leading, trailing, disabled, children,
   "aria-describedby": describedBy, "aria-invalid": invalid, ...props
 }: SelectFieldProps) {
   return (
     <Field {...{ label, hint, error, fieldClassName, id, required, describedBy, invalid }}>
       {(attributes) => (
-        <ControlFrame leading={leading} invalid={attributes["aria-invalid"]} disabled={disabled}>
+        <ControlFrame leading={leading} invalid={attributes["aria-invalid"]} disabled={disabled} className={controlClassName}>
           <select {...props} {...attributes} required={required} disabled={disabled}
             className={`${controlClass} min-h-[44px] appearance-none pe-asah-40 ${className ?? ""}`}>
             {children}

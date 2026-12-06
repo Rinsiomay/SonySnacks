@@ -9,7 +9,7 @@ const views = {
   success: { icon: CircleCheck, color: "bg-asah-success-bg text-asah-success", actionIcon: ArrowRight },
 };
 
-type FeedbackAction = { label: string } & (
+type FeedbackAction = { label: string; icon?: LucideIcon; appearance?: "outlined" } & (
   | { href: string; onClick?: never }
   | { href?: never; onClick: MouseEventHandler<HTMLButtonElement> }
 );
@@ -24,10 +24,17 @@ interface FeedbackStateProps {
 }
 
 export function FeedbackState({ state, title, description, action, variant = "card", icon }: FeedbackStateProps) {
-  const { icon: defaultIcon, color, actionIcon: ActionIcon } = views[state];
+  const { icon: defaultIcon, color, actionIcon } = views[state];
   const StateIcon = icon ?? defaultIcon;
+  const ActionIcon = action?.icon ?? actionIcon;
   const loading = state === "loading";
-  const actionContent = action && ActionIcon && <><ActionIcon aria-hidden="true" size={16} />{action.label}</>;
+  const outlined = action?.appearance === "outlined";
+  const actionStyle = outlined
+    ? { variant: "secondary" as const, size: "sm" as const, className: "border-asah-line!" }
+    : { variant: "subtle" as const, size: "sm" as const };
+  const actionContent = action && ActionIcon && (
+    <><ActionIcon aria-hidden="true" className={outlined ? "text-asah-action-strong" : undefined} size={16} />{action.label}</>
+  );
 
   return (
     <div className={`flex min-w-0 flex-col items-start gap-asah-8 rounded-2xl font-asah-sans ${variant === "embedded" ? "bg-asah-surface p-asah-14" : "min-h-48 border border-asah-line bg-asah-white p-3.5"}`}>
@@ -45,8 +52,8 @@ export function FeedbackState({ state, title, description, action, variant = "ca
         </div>
       )}
       {actionContent && (action?.href !== undefined
-        ? <a href={action.href} className={buttonClassName({ variant: "subtle", size: "sm" })}>{actionContent}</a>
-        : <Button onClick={action?.onClick} variant="subtle" size="sm">{actionContent}</Button>)}
+        ? <a href={action.href} className={buttonClassName(actionStyle)}>{actionContent}</a>
+        : <Button onClick={action?.onClick} {...actionStyle}>{actionContent}</Button>)}
     </div>
   );
 }

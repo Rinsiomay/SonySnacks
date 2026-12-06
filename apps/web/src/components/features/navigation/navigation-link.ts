@@ -7,6 +7,8 @@ import {
   Users,
 } from "lucide-react";
 
+export const inventoryHref = "/dashboard/produk";
+
 export interface NavigationLink {
   href: string;
   label: string;
