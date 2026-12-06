@@ -6,11 +6,15 @@ import { test } from "node:test";
 registerHooks({
   resolve(specifier, context, nextResolve) {
     if (specifier === "server-only") return { url: "data:text/javascript,export {}", shortCircuit: true };
+    if (context.parentURL?.includes("/src/lib/") && ["./products", "./stock-receipt-input"].includes(specifier)) {
+      return nextResolve(specifier + ".ts", context);
+    }
     return nextResolve(specifier, context);
   },
 });
 
 const inventory = await import("../src/lib/products.ts");
+const { getDashboardOverview } = await import("../src/lib/dashboard.ts");
 const admin = { id: randomUUID(), name: "Admin demo" };
 const productInput = { name: "Produk satuan dus", category: "Biskuit", unit: "dus", opening_stock: 0, purchase_price: "10000" };
 
@@ -109,4 +113,72 @@ test("penyesuaian menolak pratinjau usang tanpa menulis dan percobaan ulang suks
   assert.equal(movements.total, startingMovements + 2);
   assert.equal(movements.data[0].stock_after, 0);
   assert.equal(movements.data[0].direction, "out");
+});
+
+test("penerimaan mencatat saldo aktual, berbagi nomor dengan stok awal, dan aman dikirim ulang", async () => {
+  const { product } = inventory.createProduct({
+    ...productInput, name: "Uji penerimaan", category: "Keripik", unit: "pak", opening_stock: 48,
+  }, randomUUID(), randomUUID(), admin);
+  const previewed = { product_id: product.id, quantity: 20, transaction_date: "2025-06-30", note: "Kemasan utuh" };
+  assert.equal((await getDashboardOverview()).recent_transactions.length, 0);
+  const key = randomUUID();
+
+  const competing = inventory.saveStockReceipt({ ...previewed, quantity: 5, transaction_date: "2025-07-01" }, randomUUID(), admin);
+  const saved = inventory.saveStockReceipt(previewed, key, admin);
+  assert.equal(saved.type, "barang_masuk");
+  assert.equal(saved.source, "pabrik");
+  assert.equal(saved.channel, "dashboard");
+  assert.equal(saved.transaction_date, previewed.transaction_date);
+  assert.notEqual(saved.created_at.slice(0, 10), saved.transaction_date);
+  assert.equal(saved.note, "Kemasan utuh");
+  assert.equal(saved.totals, null);
+  assert.equal(saved.discount, null);
+  assert.deepEqual(saved.items[0].stock_change, { before: 53, after: 73 });
+  assert.deepEqual(saved.items[0].original_stock_change, { before: 53, after: 73 });
+  assert.equal(saved.items[0].purchase_price, product.purchase_price);
+  assert.equal(inventory.getProduct(product.id).stock, 73);
+  assert.deepEqual(inventory.saveStockReceipt(previewed, key, admin), saved);
+  assert.deepEqual(inventory.saveStockReceipt({ ...previewed, quantity: 21 }, key, admin), { code: "IDEMPOTENCY_KEY_REUSED" });
+  assert.equal(inventory.getProduct(product.id).stock, 73);
+
+  const rows = inventory.getProductTransactions({ product_id: product.id }).data;
+  const opening = rows.find(row => row.source === "opening_stock");
+  assert.equal(new Set(rows.map(row => row.number)).size, 3);
+  assert.ok(opening.number.startsWith("BM-"));
+  assert.deepEqual(rows.filter(row => row.source === "pabrik").map(row => row.id), [competing.id, saved.id]);
+  assert.equal(rows.find(row => row.id === saved.id).matched_quantity, 20);
+  const { data: moves } = inventory.getProductStockMovements(product.id);
+  assert.deepEqual(moves.map(move => move.transaction_number), [saved.number, competing.number, opening.number]);
+  assert.equal(moves[0].direction, "in");
+  assert.equal(moves[0].quantity, 20);
+
+  const recent = (await getDashboardOverview()).recent_transactions;
+  assert.deepEqual(recent.map(row => row.id), [saved.id, competing.id]);
+  assert.equal(recent[0].matched_quantity, null);
+  assert.equal(recent[0].product_summary[0].quantity, 20);
+});
+
+test("penerimaan memvalidasi jumlah, tanggal WIB dan produk, Dashboard memuat maksimal lima", async () => {
+  const { product } = inventory.createProduct({
+    ...productInput, name: "Penerimaan stok nol", category: "Keripik", unit: "pak",
+  }, randomUUID(), randomUUID(), admin);
+  const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Jakarta" }).format(new Date());
+  const valid = { product_id: product.id, quantity: 1, transaction_date: today };
+  for (const quantity of [0, -1, 1.5, "1", undefined, 2147483648]) {
+    assert.deepEqual(inventory.saveStockReceipt({ ...valid, quantity }, randomUUID(), admin), { code: "VALIDATION_ERROR" });
+  }
+  for (const transaction_date of ["", "9999-01-01", "2025-02-29", "1/2/2025"]) {
+    assert.deepEqual(inventory.saveStockReceipt({ ...valid, transaction_date }, randomUUID(), admin), { code: "VALIDATION_ERROR" });
+  }
+  assert.deepEqual(inventory.saveStockReceipt({ ...valid, product_id: randomUUID() }, randomUUID(), admin), { code: "NOT_FOUND" });
+  assert.equal(inventory.getProductStockMovements(product.id).total, 0);
+
+  const first = inventory.saveStockReceipt({ ...valid, quantity: 2147483646 }, randomUUID(), admin);
+  assert.deepEqual(first.items[0].stock_change, { before: 0, after: 2147483646 });
+  assert.deepEqual(inventory.saveStockReceipt({ ...valid, quantity: 2 }, randomUUID(), admin), { code: "STOCK_LIMIT_EXCEEDED" });
+  assert.equal(inventory.getProductStockMovements(product.id).total, 1);
+
+  const other = inventory.getProducts({ q: "Makaroni Pedas" }).data[0];
+  const receipts = Array.from({ length: 6 }, () => inventory.saveStockReceipt({ ...valid, product_id: other.id }, randomUUID(), admin));
+  assert.deepEqual((await getDashboardOverview()).recent_transactions.map(row => row.id), receipts.slice(-5).reverse().map(row => row.id));
 });

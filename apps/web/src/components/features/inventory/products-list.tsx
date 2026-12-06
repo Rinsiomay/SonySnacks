@@ -8,7 +8,7 @@ import type { ProductList, ProductQuery } from "@/lib/products";
 
 import { StockProductCard, StockProductRow } from "./inventory-product";
 import { ProductFilters } from "./product-filters";
-import { addProductUrl, productsUrl } from "./product-url";
+import { addProductUrl, productsUrl, stockReceiptUrl } from "./product-url";
 import { ProductsPagination } from "./products-pagination";
 
 const columns = ["Foto & nama", "Kategori", "Stok", "Harga beli / satuan", "Aksi"];
@@ -31,9 +31,9 @@ export function ProductsList({ result, query }: { result: ProductList; query: Pr
         <Link href={addProductUrl(query)} className={buttonClassName({ className: "col-span-2" })}>
           <Plus aria-hidden="true" size={16} /> Tambah produk
         </Link>
-        <Button disabled variant="secondary" className="border-asah-line! disabled:opacity-100!">
+        <Link href={stockReceiptUrl(query)} className={buttonClassName({ variant: "secondary", className: "border-asah-line!" })}>
           <PackagePlus aria-hidden="true" size={18} /> Barang masuk
-        </Button>
+        </Link>
         <Button disabled variant="secondary" className="border-asah-line! disabled:opacity-100!">
           <Receipt aria-hidden="true" size={18} /> Catat penjualan
         </Button>

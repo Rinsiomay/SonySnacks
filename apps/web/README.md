@@ -23,7 +23,7 @@ npm run build
 
 Sesi demo dipusatkan di `src/lib/session.ts`. Identitas admin memakai `id` (UUID), `username`, `name`, dan `role` (`admin`) sesuai kontrak auth v1. Form masuk dan keluar berjalan lewat aksi server Next.js di frontend. Pengujian integrasi dari layar sampai API menunggu endpoint auth FS-03 bagian API.
 
-Dashboard membaca ringkasan dan aktivitas dari `getDashboardOverview()` di `src/lib/dashboard.ts`. Data mock mengikuti kontrak `GET /dashboard/overview` dengan angka nol dan daftar transaksi kosong. Periode mengikuti default kontrak, dari awal bulan sampai hari ini di zona `Asia/Jakarta`. Pintasan Catat penjualan, Barang masuk, dan Tambah produk serta tautan Analitik dan Riwayat tampil dalam keadaan nonaktif sampai halaman tujuan tersedia. Saat endpoint siap, ganti isi fungsi di modul ini untuk mengambil data asli.
+Dashboard membaca ringkasan dan aktivitas dari `getDashboardOverview()` di `src/lib/dashboard.ts`. Data mock mengikuti kontrak `GET /dashboard/overview`. Periode mengikuti default kontrak, dari awal bulan sampai hari ini di zona `Asia/Jakarta`. Jumlah jenis produk memakai inventori demo yang sama dengan Produk & Stok. Pintasan **Barang masuk** membuka wizard. **Aktivitas terbaru** memuat paling banyak lima penerimaan dari wizard, diurutkan berdasarkan waktu pencatatan. Catat penjualan, Tambah produk, Analitik, dan Riwayat menunggu halaman tujuan masing-masing pada Dashboard.
 
 Screenshot build produksi: login [1280 px](docs/fs-03/login-1280.png) dan [390 px](docs/fs-03/login-390.png), dashboard [1280 px](docs/fs-03/dashboard-1280.png) dan [390 px](docs/fs-03/dashboard-390.png).
 
@@ -34,7 +34,7 @@ Screenshot build produksi: login [1280 px](docs/fs-03/login-1280.png) dan [390 p
 3. Gunakan `/dashboard/produk?page_size=2` untuk memeriksa paginasi dengan tiga produk demo. Coba **Sebelumnya**, **Berikutnya**, dan tombol nomor di desktop. Buka **Ke halaman** di desktop atau **Halaman 1 dari 2** di HP, lalu masukkan **2** dan pilih **Buka**. Angka di luar rentang memunculkan pesan pada kolom nomor halaman.
 4. Buka Detail **Keripik Pisang**. Penjualan `TRX-024` tampil sebagai satu baris `−4 pak` setelah koreksi jumlah dari 5 menjadi 4. Buka **Kacang Bawang** untuk melihat stok nol dan riwayat kosong. Tautan **Produk & Stok** di Detail mengembalikan pencarian, kategori, dan halaman sebelumnya.
 
-`src/lib/products.ts` menyediakan mock daftar produk dan opsi, Detail Produk, riwayat transaksi per produk, dan mutasi stok. Daftar dan Detail menampilkan foto produk bila tersedia. Tombol **Tambah produk** membuka wizard. Edit, barang masuk, penjualan, dan detail transaksi menunggu layar tujuan masing-masing. Akses ke mutasi stok menunggu keputusan Q-06.
+`src/lib/products.ts` menyediakan mock daftar produk dan opsi, Detail Produk, riwayat transaksi per produk, dan mutasi stok. Daftar dan Detail menampilkan foto produk bila tersedia. Tombol **Tambah produk** dan **Barang masuk** membuka wizard masing-masing. Edit, penjualan, dan detail transaksi menunggu layar tujuan masing-masing. Akses ke mutasi stok menunggu keputusan Q-06.
 
 Daftar memuat 20 produk per halaman secara bawaan. Paginasi muncul bila jumlah hasil pencarian dan filter melebihi ukuran halaman. Jika ruang desktop terbatas, daftar nomor menampilkan halaman pertama, terakhir, dan nomor di sekitar halaman aktif. Nomor yang dilewati ditandai dengan elipsis dan tetap bisa dibuka lewat **Ke halaman**. Pencarian atau filter baru kembali ke halaman pertama.
 
@@ -70,6 +70,28 @@ Produk baru dan foto yang sudah tersimpan memakai inventori akun demo di memori 
 | Produk berhasil disimpan | [1280 px](docs/fs-04-tambah-produk/berhasil-1280.png) | [390 px](docs/fs-04-tambah-produk/berhasil-390.png) |
 | Detail produk baru | [1280 px](docs/fs-04-tambah-produk/detail-1280.png) | [390 px](docs/fs-04-tambah-produk/detail-390.png) |
 | Produk baru di daftar | [1280 px](docs/fs-04-tambah-produk/daftar-1280.png) | [390 px](docs/fs-04-tambah-produk/daftar-390.png) |
+
+### Wizard Barang Masuk
+
+Jalankan `npm run build` dan `npm run start` dari `apps/web`.
+
+1. Buka `/dashboard/produk/barang-masuk` di jendela privat, lalu masuk melalui layar Login. Dari Dashboard atau daftar **Produk & Stok**, pilih **Barang masuk**. Keduanya membuka **Pilih produk**. Dari Detail Produk, tombol yang sama membuka **Jumlah & tanggal** dengan produk sudah terpilih. Gunakan **Kembali** pada langkah pertama untuk kembali ke asal. Pencarian, kategori, dan halaman daftar ikut dipulihkan.
+2. Masukkan jumlah `2,5` untuk melihat validasi, lalu ganti dengan bilangan bulat positif. Tanggal penerimaan memakai zona WIB dan maksimal hari ini. Catatan opsional.
+3. Periksa jumlah, tanggal, dan perkiraan stok. Gunakan **Ubah** untuk kembali ke produk atau penerimaan. Simpan dan cek nomor transaksi, stok sebelumnya, dan stok terbaru. **Lihat produk** membuka detail dengan stok terkini dan penerimaan berlabel **Pabrik** di riwayatnya.
+4. Kembali ke Dashboard. Cocokkan nomor transaksi dan jumlah di **Aktivitas terbaru**. Data bertahan setelah refresh dan login ulang pada proses Next.js yang sama. Bila belum ada produk aktif, wizard menawarkan **Tambah produk**.
+
+Penerimaan, stok, dan mutasi dicatat bersama di inventori akun demo dalam `src/lib/products.ts`. Pengiriman ulang permintaan yang sama memakai kunci idempotensi dan menghasilkan satu transaksi. Nomor `BM-…` adalah konvensi tampilan mock dan memakai penghitung bersama stok awal. `POST /stock-in` sudah didefinisikan dalam kontrak §5 dan belum ada di Express.
+
+| Keadaan build produksi | Desktop | HP |
+| --- | --- | --- |
+| Pilih produk | [1280 px](docs/fs-04-barang-masuk/pilih-1280.png) | [390 px](docs/fs-04-barang-masuk/pilih-390.png) |
+| Jumlah & tanggal dari Detail | [1280 px](docs/fs-04-barang-masuk/dari-detail-1280.png) | [390 px](docs/fs-04-barang-masuk/dari-detail-390.png) |
+| Jumlah tidak valid | [1280 px](docs/fs-04-barang-masuk/validasi-1280.png) | [390 px](docs/fs-04-barang-masuk/validasi-390.png) |
+| Periksa & simpan | [1280 px](docs/fs-04-barang-masuk/periksa-1280.png) | [390 px](docs/fs-04-barang-masuk/periksa-390.png) |
+| Berhasil | [1280 px](docs/fs-04-barang-masuk/berhasil-1280.png) | [390 px](docs/fs-04-barang-masuk/berhasil-390.png) |
+| Detail dengan riwayat penerimaan | [1280 px](docs/fs-04-barang-masuk/riwayat-1280.png) | [390 px](docs/fs-04-barang-masuk/riwayat-390.png) |
+| Dashboard dengan aktivitas penerimaan | [1280 px](docs/fs-04-barang-masuk/dashboard-1280.png) | [390 px](docs/fs-04-barang-masuk/dashboard-390.png) |
+| Tanpa produk aktif (fixture uji) | [1280 px](docs/fs-04-barang-masuk/kosong-1280.png) | [390 px](docs/fs-04-barang-masuk/kosong-390.png) |
 
 ## Demo FS-10
 

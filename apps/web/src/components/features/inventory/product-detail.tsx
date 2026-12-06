@@ -13,13 +13,14 @@ import { ProductHistory, type StockChanges } from "./product-history";
 const stockFormat = new Intl.NumberFormat("id-ID");
 
 export function ProductDetail({
-  product, transactions, stockChanges, backHref, adjustHref,
+  product, transactions, stockChanges, backHref, adjustHref, receiptHref,
 }: {
   product: Product;
   transactions: TransactionRow[];
   stockChanges: StockChanges;
   backHref: string;
   adjustHref: string;
+  receiptHref: string;
 }) {
   const stats = [
     { label: "Stok saat ini", value: `${stockFormat.format(product.stock)} ${product.unit}` },
@@ -79,9 +80,15 @@ export function ProductDetail({
       </section>
       <div className="grid gap-asah-8">
         <div className="grid grid-cols-2 gap-asah-8 min-[810px]:flex min-[810px]:flex-wrap">
-          <Button disabled className="col-span-2 disabled:opacity-100!">
-            <PackagePlus aria-hidden="true" size={18} /> Barang masuk
-          </Button>
+          {product.active ? (
+            <Link href={receiptHref} className={buttonClassName({ className: "col-span-2" })}>
+              <PackagePlus aria-hidden="true" size={18} /> Barang masuk
+            </Link>
+          ) : (
+            <Button disabled className="col-span-2">
+              <PackagePlus aria-hidden="true" size={18} /> Barang masuk
+            </Button>
+          )}
           <Button disabled variant="secondary" className="border-asah-line! disabled:opacity-100!">
             <Receipt aria-hidden="true" size={18} /> Catat penjualan
           </Button>
