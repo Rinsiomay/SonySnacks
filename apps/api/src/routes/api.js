@@ -4,6 +4,7 @@ import { validateQuery, validateParams, validateBody } from '../middlewares/vali
 import { createPublicController } from '../controllers/public.js';
 import { createAuthController } from '../controllers/auth.js';
 import { createDashboardController } from '../controllers/dashboard.js';
+import { CATEGORY, UNIT, createProductOptionController } from '../controllers/product-options.js';
 import { checkOrigin, noStore, requireAuth } from '../middlewares/auth.js';
 
 // Peta seluruh endpoint API — kontrak: docs/kontrak-api.md, base /api/v1.
@@ -32,6 +33,19 @@ const periodQuerySchema = Joi.object({
     to: Joi.string().pattern(/^\d{4}-\d{2}-\d{2}$/),
 });
 
+// Pilihan produk (FS-10). Panjang mengikuti kolom products.category (50) dan products.unit (10).
+const categoryNameBodySchema = Joi.object({
+    name: Joi.string().trim().min(1).max(50).required(),
+});
+
+const unitNameBodySchema = Joi.object({
+    name: Joi.string().trim().min(1).max(10).required(),
+});
+
+const optionNameParamSchema = Joi.object({
+    name: Joi.string().trim().min(1).required(),
+});
+
 // ---------- Deklarasi endpoint ----------
 
 export function createApiRouter({ prisma }) {
@@ -39,6 +53,8 @@ export function createApiRouter({ prisma }) {
     const publicController = createPublicController({ prisma });
     const authController = createAuthController({ prisma });
     const dashboardController = createDashboardController({ prisma });
+    const categoryController = createProductOptionController({ prisma, kind: CATEGORY });
+    const unitController = createProductOptionController({ prisma, kind: UNIT });
 
     // Katalog publik (FS-02)
     router.get('/public/products', validateQuery(listQuerySchema), publicController.listProducts);
@@ -50,6 +66,24 @@ export function createApiRouter({ prisma }) {
     router.post('/auth/logout', checkOrigin, noStore, authController.logout);
     router.get('/dashboard/overview', noStore, requireAuth({ prisma }),
         validateQuery(periodQuerySchema), dashboardController.overview);
+
+    // Pilihan produk dan penyesuaian stok (FS-10).
+    router.get('/product-categories', noStore, requireAuth({ prisma }),
+        validateQuery(listQuerySchema), categoryController.list);
+    router.post('/product-categories', checkOrigin, noStore, requireAuth({ prisma }),
+        validateBody(categoryNameBodySchema), categoryController.create);
+    router.patch('/product-categories/:name', checkOrigin, noStore, requireAuth({ prisma }),
+        validateParams(optionNameParamSchema), validateBody(categoryNameBodySchema), categoryController.rename);
+    router.delete('/product-categories/:name', checkOrigin, noStore, requireAuth({ prisma }),
+        validateParams(optionNameParamSchema), categoryController.remove);
+    router.get('/product-units', noStore, requireAuth({ prisma }),
+        validateQuery(listQuerySchema), unitController.list);
+    router.post('/product-units', checkOrigin, noStore, requireAuth({ prisma }),
+        validateBody(unitNameBodySchema), unitController.create);
+    router.patch('/product-units/:name', checkOrigin, noStore, requireAuth({ prisma }),
+        validateParams(optionNameParamSchema), validateBody(unitNameBodySchema), unitController.rename);
+    router.delete('/product-units/:name', checkOrigin, noStore, requireAuth({ prisma }),
+        validateParams(optionNameParamSchema), unitController.remove);
 
     // Produk/stok/barang masuk (FS-04) menyusul di sini
     // dst. — satu blok per tugas, sesuai kontrak
