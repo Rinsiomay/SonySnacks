@@ -7,6 +7,7 @@ const nextConfig = {
   agentRules: false,
   experimental: {
     agentUpgrade: false,
+    serverActions: { bodySizeLimit: "6mb" },
   },
   outputFileTracingRoot: appRoot,
   turbopack: {

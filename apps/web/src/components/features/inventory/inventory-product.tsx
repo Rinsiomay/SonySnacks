@@ -1,4 +1,5 @@
 import { ArrowRight, Ellipsis, Package, Pencil } from "lucide-react";
+import Image from "next/image";
 import Link from "next/link";
 
 import { Button, buttonClassName } from "@/components/shared/button";
@@ -139,7 +140,9 @@ type StockProductProps = { product: Product; detailHref: string };
 function StockProductIdentity({ product, mobile = false }: { product: Product; mobile?: boolean }) {
   return (
     <div className="flex min-w-0 items-center gap-asah-12">
-      <InventoryPhotoPlaceholder />
+      {product.photo_url ? (
+        <Image src={product.photo_url} alt="" unoptimized width={40} height={40} className="size-asah-40 shrink-0 rounded-lg object-cover" />
+      ) : <InventoryPhotoPlaceholder />}
       <div className="min-w-0">
         <p className="font-bold wrap-break-word">{product.name}</p>
         <p className="text-xs font-normal wrap-break-word text-asah-text-secondary">
