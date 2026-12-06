@@ -522,6 +522,7 @@ Papan tugas resmi tim tinggal di bagian ini: kode tugas, pemilik, yang ditunggu,
 | DS-01 | Audit dan bersihkan dataset: bedakan 0 dan NaN, perbaiki 28 hari Blok 3, hapus kolom identitas | Ananta, Rizki | - | Dataset final dan kamus data selesai paling lambat 3 Desember 2026 |
 | DS-02 | Eksplorasi data dan seri pendapatan untuk analitik | Ananta, Rizki | DS-01 | Seri harian tersedia dengan status cakupan per tanggal |
 | DS-03 | Dua eksperimen perkiraan (sadar data hilang dan imputasi berpola) + laporan evaluasi | Ananta, Rizki | DS-02 | MAE dan MAPE kedua pendekatan tercatat pada potongan waktu yang sama, pemenang dan alasannya tertulis |
+| DS-04 | Dokumentasi asal data dan rapikan dokumen DS | Ananta, Rizki | DS-03 | Dokumen asal data tersedia, README/kamus data/panduan serah terima konsisten dengan hasil, tanpa data toko |
 | H-02 | Hasil perkiraan tersimpan dan terbaca dashboard | Faried, Rindra | DS-03 | Kartu perkiraan di dashboard menampilkan nilai atau status belum tersedia dari data tersimpan |
 | H-03 | Laporan Kemajuan | Seluruh tim | - | Terkumpul pada rentang 4 sampai 6 Desember 2026 |
 | H-04 | Paket Final Deliverables | Seluruh tim | Semua tugas di atas | MVP, dataset, laporan evaluasi, prototipe bot, panduan, dan dokumentasi siap pada 20 Desember 2026 |
