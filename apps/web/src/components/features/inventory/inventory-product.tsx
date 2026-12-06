@@ -2,7 +2,7 @@ import { ArrowRight, Ellipsis, Package, Pencil } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 
-import { Button, buttonClassName } from "@/components/shared/button";
+import { buttonClassName } from "@/components/shared/button";
 import type { Product } from "@/lib/products";
 
 export interface InventoryProduct {
@@ -135,7 +135,7 @@ export function InventoryCard({ product, editHref }: InventoryCardProps) {
 const stockCell = "border-b border-asah-line px-asah-10 py-asah-12";
 const rowActionClass = "border-asah-line! px-asah-8! text-xs! whitespace-nowrap";
 
-type StockProductProps = { product: Product; detailHref: string };
+type StockProductProps = { product: Product; detailHref: string; editHref: string };
 
 function StockProductIdentity({ product, mobile = false }: { product: Product; mobile?: boolean }) {
   return (
@@ -153,7 +153,7 @@ function StockProductIdentity({ product, mobile = false }: { product: Product; m
   );
 }
 
-function StockProductActions({ product, detailHref }: StockProductProps) {
+function StockProductActions({ product, detailHref, editHref }: StockProductProps) {
   return (
     <div className="grid grid-cols-2 gap-asah-6 min-[810px]:flex min-[810px]:flex-wrap min-[810px]:justify-end min-[1050px]:grid">
       <Link
@@ -164,16 +164,14 @@ function StockProductActions({ product, detailHref }: StockProductProps) {
         <ArrowRight aria-hidden="true" size={14} className="text-asah-action-strong" />
         Lihat detail
       </Link>
-      <Button
-        disabled
+      <Link
+        href={editHref}
         aria-label={`Edit produk ${product.name}`}
-        variant="secondary"
-        size="sm"
-        className={`${rowActionClass} disabled:opacity-100!`}
+        className={buttonClassName({ variant: "secondary", size: "sm", className: rowActionClass })}
       >
         <Pencil aria-hidden="true" size={14} className="text-asah-action-strong" />
         Edit produk
-      </Button>
+      </Link>
     </div>
   );
 }
@@ -182,19 +180,19 @@ function StockQuantity({ product }: { product: Product }) {
   return <span className={product.stock === 0 ? "text-asah-error" : undefined}>{numberFormat.format(product.stock)} {product.unit}</span>;
 }
 
-export function StockProductRow({ product, detailHref }: StockProductProps) {
+export function StockProductRow({ product, detailHref, editHref }: StockProductProps) {
   return (
     <tr className="text-[13px] last:[&>*]:border-b-0">
       <th scope="row" className={`${stockCell} text-left`}><StockProductIdentity product={product} /></th>
       <td className={stockCell}>{product.category}</td>
       <td className={`${stockCell} font-semibold`}><StockQuantity product={product} /></td>
       <td className={`${stockCell} font-semibold`}>{formatInventoryPrice(product.purchase_price)} / {product.unit}</td>
-      <td className={stockCell}><StockProductActions product={product} detailHref={detailHref} /></td>
+      <td className={stockCell}><StockProductActions product={product} detailHref={detailHref} editHref={editHref} /></td>
     </tr>
   );
 }
 
-export function StockProductCard({ product, detailHref }: StockProductProps) {
+export function StockProductCard({ product, detailHref, editHref }: StockProductProps) {
   return (
     <article className="grid min-w-0 gap-asah-10 rounded-2xl border border-asah-line bg-asah-white p-asah-12 text-[13px]">
       <StockProductIdentity product={product} mobile />
@@ -208,7 +206,7 @@ export function StockProductCard({ product, detailHref }: StockProductProps) {
           <dd className="font-semibold">{formatInventoryPrice(product.purchase_price)} / {product.unit}</dd>
         </div>
       </dl>
-      <StockProductActions product={product} detailHref={detailHref} />
+      <StockProductActions product={product} detailHref={detailHref} editHref={editHref} />
     </article>
   );
 }

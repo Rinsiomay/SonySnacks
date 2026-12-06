@@ -71,6 +71,24 @@ Produk baru dan foto yang sudah tersimpan memakai inventori akun demo di memori 
 | Detail produk baru | [1280 px](docs/fs-04-tambah-produk/detail-1280.png) | [390 px](docs/fs-04-tambah-produk/detail-390.png) |
 | Produk baru di daftar | [1280 px](docs/fs-04-tambah-produk/daftar-1280.png) | [390 px](docs/fs-04-tambah-produk/daftar-390.png) |
 
+### Wizard Edit Produk
+
+Jalankan `npm run build` dan `npm run start` dari `apps/web`, lalu masuk dengan akun demo.
+
+1. Di **Produk & Stok**, isi pencarian dan filter kategori. Buka **Edit** dari daftar, lalu coba **Batal** untuk memeriksa bahwa filter dan halaman dipulihkan. Buka **Detail Produk** dan pilih **Edit produk**. **Batal** dari sini kembali ke detail.
+2. Ubah nama, kategori, deskripsi, atau harga dalam satu formulir. SKU, satuan, dan stok hanya ditampilkan. Coba harga beli negatif atau nama yang sudah dipakai. Harga beli `0` valid dan mengosongkan harga jual normal akan menghapus nilai sebelumnya.
+3. Coba unggah, ganti, atau hapus foto opsional. Foto lama dipertahankan jika unggahan pengganti ditolak. **Simpan perubahan** membuka **Detail Produk** dengan pemberitahuan. Setelah muat ulang, perubahan tetap tampil dan harga pada transaksi lama tetap sama.
+4. Untuk menguji kategori yang hilang, buat kategori baru tanpa produk melalui **Kelola pilihan produk**. Pilih kategori itu di formulir Edit. Hapus kategorinya dari sesi lain, lalu simpan formulir pertama. Formulir meminta kategori lain dan mempertahankan isian, sementara data produk tetap sama sampai simpan berhasil.
+
+Perubahan dan foto yang tersimpan memakai inventori akun demo di `src/lib/products.ts`. Data bertahan setelah muat ulang dan login ulang selama proses Next.js yang sama. Unggahan sementara mengikuti sesi. `PATCH /products/{id}` dan `POST /products/photo-uploads` sudah tercantum dalam kontrak §3 dan belum ada di Express.
+
+| Keadaan build produksi | Desktop | HP |
+| --- | --- | --- |
+| Formulir dengan slot foto opsional | [1280 px](docs/fs-04-edit-produk/formulir-1280.png) | [390 px](docs/fs-04-edit-produk/formulir-390.png) |
+| Validasi harga beli | [1280 px](docs/fs-04-edit-produk/validasi-1280.png) | [390 px](docs/fs-04-edit-produk/validasi-390.png) |
+| Gagal memastikan penyimpanan | [1280 px](docs/fs-04-edit-produk/gagal-simpan-1280.png) | [390 px](docs/fs-04-edit-produk/gagal-simpan-390.png) |
+| Detail setelah simpan | [1280 px](docs/fs-04-edit-produk/detail-1280.png) | [390 px](docs/fs-04-edit-produk/detail-390.png) |
+
 ### Wizard Barang Masuk
 
 Jalankan `npm run build` dan `npm run start` dari `apps/web`.

@@ -3,6 +3,7 @@ import "server-only";
 import { createHash, randomUUID } from "node:crypto";
 
 import type { TransactionRow } from "./dashboard";
+import { parseProductPrice } from "./product-price";
 import { isReceiptDate, isReceiptQuantity, maxStock } from "./stock-receipt-input";
 
 export interface Product {
@@ -71,6 +72,10 @@ export interface CreateProductInput {
   description?: string;
   photo_upload_id?: string;
 }
+
+export type UpdateProductInput = Partial<Pick<Product, "name" | "category" | "description" | "purchase_price" | "normal_sale_price">> & {
+  photo_upload_id?: string | null;
+};
 
 interface CreatedProduct {
   product: Product;
@@ -583,6 +588,61 @@ export function createProduct(input: CreateProductInput, sessionId: string, key:
     if (uploads.size === 0) sessionUploads.delete(sessionId);
   }
   return result;
+}
+
+export function updateProduct(id: string, input: UpdateProductInput, sessionId: string) {
+  const current = getProduct(id);
+  if (!current) return { code: "NOT_FOUND" as const };
+  const { name, category, description, purchase_price, normal_sale_price, photo_upload_id } = input;
+  const patch: Partial<Product> = {};
+  const invalid = (field: keyof UpdateProductInput) => ({ code: "VALIDATION_ERROR" as const, field });
+
+  if (name !== undefined) {
+    if (typeof name !== "string" || !name.trim()) return invalid("name");
+    const normalized = searchName(name);
+    for (const product of inventory.products.values()) {
+      if (product.id !== id && searchName(product.name) === normalized) return { code: "DUPLICATE_NAME" as const };
+    }
+    patch.name = name.trim();
+  }
+  if (category !== undefined) {
+    if (!inventory.options.category.has(category)) return invalid("category");
+    patch.category = category;
+  }
+  if (description !== undefined) {
+    if (description !== null && typeof description !== "string") return invalid("description");
+    patch.description = description?.trim() || null;
+  }
+  for (const field of ["purchase_price", "normal_sale_price"] as const) {
+    const price = field === "purchase_price" ? purchase_price : normal_sale_price;
+    if (price === undefined) continue;
+    if (field === "normal_sale_price" && price === null) {
+      patch.normal_sale_price = null;
+    } else if (typeof price === "string" && parseProductPrice(price) === price) {
+      patch[field] = price;
+    } else {
+      return invalid(field);
+    }
+  }
+
+  const now = Date.now();
+  const uploads = sessionUploads.get(sessionId);
+  if (photo_upload_id === null) {
+    patch.photo_url = null;
+  } else if (photo_upload_id !== undefined) {
+    const photo = uploads?.get(photo_upload_id);
+    if (!photo || photo.expiresAt <= now) return invalid("photo_upload_id");
+    patch.photo_url = photo.url;
+  }
+
+  if (Object.keys(patch).length === 0) return { product: current };
+  const product = { ...current, ...patch, updated_at: new Date(now).toISOString() };
+  inventory.products.set(id, product);
+  if (photo_upload_id && uploads) {
+    uploads.delete(photo_upload_id);
+    if (uploads.size === 0) sessionUploads.delete(sessionId);
+  }
+  return { product };
 }
 
 export function saveStockReceipt(input: StockReceiptInput, key: string, admin: OpeningStock["recorded_by"]) {
