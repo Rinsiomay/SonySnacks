@@ -35,11 +35,11 @@ Error memakai `application/problem+json` dengan `type`, `title`, `status`, `deta
 | `401` | `AUTH_REQUIRED` untuk sesi absen/kedaluwarsa dan `INVALID_CREDENTIALS` untuk username atau kata sandi salah. |
 | `403` | `FORBIDDEN` untuk pengguna tanpa akses atau pemeriksaan asal permintaan gagal. |
 | `404` | `NOT_FOUND`, termasuk produk yang sudah tidak tampil di katalog publik. |
-| `409` | `STOCK_INSUFFICIENT`, `PREVIEW_CHANGED`, `PREVIEW_EXPIRED`, `REVISION_CONFLICT`, `DUPLICATE_NAME`, atau `IDEMPOTENCY_IN_PROGRESS`. |
+| `409` | `STOCK_INSUFFICIENT`, `PREVIEW_CHANGED`, `PREVIEW_EXPIRED`, `REVISION_CONFLICT`, `DUPLICATE_NAME`, `OPTION_IN_USE`, atau `IDEMPOTENCY_IN_PROGRESS`. |
 | `422` | `VALIDATION_ERROR`, `DISCOUNT_EXCEEDS_BASE`, `DISCOUNT_NOT_ALLOWED` bila kebijakannya menolak, `PRICE_REQUIRED`, `NO_CHANGES`, atau `IDEMPOTENCY_KEY_REUSED`. Sertakan field/baris yang perlu diperbaiki. |
 | `429` | `RATE_LIMITED`, terutama pada percobaan login berulang. |
 
-Header `Idempotency-Key` wajib untuk `POST /products`, `POST /stock-in`, `POST /sales`, dan simpan koreksi. Pakai UUID baru untuk setiap aksi simpan baru. Bila koneksi putus, kirim ulang payload dan key yang sama. Server mengikat key ke admin, operasi dan target, serta hash payload. Simpan hasil sukses bersama perubahan data dalam satu transaksi database. Dalam 24 jam, ulangi respons sukses untuk key dan payload identik, termasuk ketika pratinjau awal sudah kedaluwarsa. Payload berbeda dengan key yang sama mendapat `422`. Permintaan identik yang masih diproses menunggu hasil atau mendapat `409 IDEMPOTENCY_IN_PROGRESS`. Setelah memperbaiki isian atau membuat pratinjau baru, gunakan key baru.
+Header `Idempotency-Key` wajib untuk `POST /products`, `POST /stock-in`, `POST /sales`, simpan koreksi, dan `POST /products/{id}/stock-adjustments`. Pakai UUID baru untuk setiap aksi simpan baru. Bila koneksi putus, kirim ulang payload dan key yang sama. Server mengikat key ke admin, operasi dan target, serta hash payload. Simpan hasil sukses bersama perubahan data dalam satu transaksi database. Dalam 24 jam, ulangi respons sukses untuk key dan payload identik, termasuk ketika pratinjau awal sudah kedaluwarsa. Payload berbeda dengan key yang sama mendapat `422`. Permintaan identik yang masih diproses menunggu hasil atau mendapat `409 IDEMPOTENCY_IN_PROGRESS`. Setelah memperbaiki isian atau membuat pratinjau baru, gunakan key baru.
 
 ## 2. Login dan katalog publik
 
@@ -61,7 +61,7 @@ Area privat memakai sesi server melalui cookie `HttpOnly`, `Secure`, dan `SameSi
 | Method dan route | Request | Respons |
 |---|---|---|
 | `GET /dashboard/overview` | `from?`, `to?`. Default awal bulan berjalan hingga hari ini. | `period`, `active_product_count` saat ini, `net_sales`, `cost_of_goods`, `profit`, `recent_transactions` sebanyak maksimal 5, urut `created_at` terbaru. Aktivitas memakai `TransactionRow` pada bagian 7. |
-| `GET /products` | `q?` untuk nama, `category?`, paginasi | Daftar `Product` aktif urut nama. Tambahkan `options` dengan `categories` dari konfigurasi dan `units` untuk mengisi filter dan form, termasuk saat hasil kosong. |
+| `GET /products` | `q?` untuk nama, `category?`, paginasi | Daftar `Product` aktif urut nama. Tambahkan `options` dengan `categories` dan `units` dari daftar pilihan tersimpan (subbagian Kelola pilihan produk di bawah) untuk mengisi filter dan form, termasuk saat hasil kosong. |
 | `POST /products/photo-uploads` | `multipart/form-data`, field `file`, JPEG/PNG/WebP, maksimal 5 MiB. | `201` dengan `upload_id` dan `expires_at`. Unggahan sementara milik sesi pengguna, berlaku 24 jam, dan menjadi foto publik setelah dipakai dalam produk aktif. |
 | `POST /products` | `name`, `category`, `unit`, `opening_stock`, `purchase_price`, `normal_sale_price?`, `description?`, `photo_upload_id?` | `201` dengan `{ product, opening_transaction_id }`. `opening_transaction_id` bernilai `null` bila stok awal `0`. |
 | `GET /products/{id}` | UUID produk | `Product`. |
@@ -69,6 +69,31 @@ Area privat memakai sesi server melalui cookie `HttpOnly`, `Secure`, dan `SameSi
 | `GET /products/{id}/stock-movements` | Paginasi | Daftar audit urut `sequence` terbaru. Tiap baris memuat `movement_id`, `sequence` sebagai string integer, `transaction_id`, `transaction_number`, `correction_id \| null`, `direction`, `quantity`, `stock_before`, `stock_after`, `created_at`. |
 
 `Product` berisi `id`, `sku`, `name`, `category`, `description`, `photo_url`, `unit`, `stock`, `purchase_price`, `normal_sale_price`, `active`, dan `updated_at`. Nama dan kategori wajib. SKU tetap. Satuan dan stok dibaca saja saat edit. `opening_stock > 0` menghasilkan barang masuk `source=opening_stock` pada tanggal pembuatan sesuai zona usaha. Produk, barang masuk awal, item, dan mutasi disimpan atomik. **Riwayat pada Detail Produk** memakai `GET /transactions?product_id=...` dan menampilkan perubahan stok produk terpilih dari `matched_quantity` (§7). Ledger per mutasi tersedia untuk audit.
+
+`category` dan `unit` pada `POST /products` harus ada di daftar pilihan tersimpan; nilai di luar daftar mendapat `422 VALIDATION_ERROR` dengan entri `errors[]` pada field terkait.
+
+#### Kelola pilihan produk
+
+| Method dan route | Request | Respons |
+|---|---|---|
+| `GET /product-categories` | Sesi pengelola | Daftar `{ name, product_count }` urut nama. |
+| `POST /product-categories` | `name` | `201` dengan `{ name }`. Nama duplikat setelah trim dan pencocokan tanpa beda kapital mendapat `409 DUPLICATE_NAME`. |
+| `PATCH /product-categories/{name}` | `name` baru | `200` dengan `{ name }`. Bila sudah dipakai produk (`product_count > 0`) mendapat `409 OPTION_IN_USE`. |
+| `DELETE /product-categories/{name}` | Sesi pengelola | `204`. Bila sudah dipakai produk mendapat `409 OPTION_IN_USE`. |
+| `GET /product-units` | Sesi pengelola | Daftar `{ name, product_count }` urut nama. |
+| `POST /product-units` | `name` | `201` dengan `{ name }`. Duplikat ternormalisasi mendapat `409 DUPLICATE_NAME`. |
+| `PATCH /product-units/{name}` | `name` baru | `200` dengan `{ name }`. Bila sudah dipakai produk mendapat `409 OPTION_IN_USE`. |
+| `DELETE /product-units/{name}` | Sesi pengelola | `204`. Bila sudah dipakai produk mendapat `409 OPTION_IN_USE`. |
+
+Kategori dan satuan yang sudah dipakai produk bersifat permanen: tidak dapat diubah namanya dan tidak dapat dihapus, supaya produk, filter, dan snapshot riwayat tidak kehilangan rujukannya. Satuan dipilih saat produk dibuat dan terkunci untuk produk itu selamanya. Satuan adalah label per produk, bukan konversi: server tidak menyimpan dan tidak menghitung isi kemasan antar satuan, dan item transaksi selalu menyimpan snapshot satuan saat transaksi terjadi. Isi awal daftar satuan adalah `pak`, `toples`, dan `bal`; isi awal daftar kategori diisi dari konfigurasi yang berjalan saat migrasi.
+
+#### Penyesuaian stok
+
+| Method dan route | Request | Respons |
+|---|---|---|
+| `POST /products/{id}/stock-adjustments` | `counted_stock`, `reason`, `note?` | `201` dengan `TransactionDetail` jenis `penyesuaian_stok`. |
+
+Pengelola memasukkan `counted_stock`, yaitu jumlah hasil hitung fisik, dan `reason` wajib bernilai salah satu dari `selisih_hitung_fisik`, `pecah_kemasan`, `rusak`, atau `kedaluwarsa`. Server menghitung selisih terhadap stok tercatat: selisih positif menjadi mutasi masuk, selisih negatif menjadi mutasi keluar, dan stok sesudah penyesuaian sama dengan `counted_stock`. `counted_stock` harus bilangan bulat minimal `0`; nilai yang sama dengan stok tercatat mendapat `422 NO_CHANGES`. Penyesuaian disimpan atomik sebagai satu transaksi jenis `penyesuaian_stok` dengan satu item (jumlah sebesar nilai mutlak selisih) dan satu mutasi, dan tidak pernah mengubah catatan transaksi lama.
 
 ## 4. Mitra dan harga acuan
 
@@ -133,10 +158,10 @@ Penerimaan manual mengikuti wizard satu produk. Pratinjau jumlah pada UI memakai
 | `GET /transactions` | `from?`, `to?`, `type?`, `product_id?`, `partner_name?`, paginasi | Daftar `TransactionRow` urut `transaction_date` terbaru, lalu `created_at` terbaru. Tanpa date filter, tampilkan semua tanggal secara bertahap. |
 | `GET /transactions/{id}` | UUID transaksi | `TransactionDetail` yang juga dipakai oleh respons simpan dan hasil koreksi. |
 
-- `TransactionRow` punya `id`, `number`, `type`, `transaction_date`, `created_at`, `item_count`, `product_summary` (daftar `{ product_id, name, sku, quantity, unit }`), `buyer`, `source`, `net_sales`, dan `matched_quantity`. `buyer` dan `net_sales` bernilai `null` pada barang masuk. `source` bernilai `pabrik`/`opening_stock` untuk barang masuk atau `null` untuk penjualan.
-- `matched_quantity` adalah perubahan stok dari jumlah terkini produk yang difilter. Nilainya negatif untuk `penjualan`, positif untuk `barang_masuk`, dan `null` tanpa filter `product_id`. `product_summary[].quantity` adalah jumlah item dan selalu positif. Jika penjualan dikoreksi dari 5 menjadi 4, respons memuat `matched_quantity: -4` dan `quantity: 4` pada item terkait.
+- `TransactionRow` punya `id`, `number`, `type`, `transaction_date`, `created_at`, `item_count`, `product_summary` (daftar `{ product_id, name, sku, quantity, unit }`), `buyer`, `source`, `net_sales`, dan `matched_quantity`. `type` bernilai `penjualan`, `barang_masuk`, atau `penyesuaian_stok`. `buyer` dan `net_sales` bernilai `null` pada barang masuk dan penyesuaian stok. `source` bernilai `pabrik`/`opening_stock` untuk barang masuk atau `null` untuk penjualan dan penyesuaian stok.
+- `matched_quantity` adalah perubahan stok dari jumlah terkini produk yang difilter. Nilainya negatif untuk `penjualan`, positif untuk `barang_masuk`, mengikuti arah perubahan stok untuk `penyesuaian_stok` (positif bila stok bertambah, negatif bila berkurang), dan `null` tanpa filter `product_id`. `product_summary[].quantity` adalah jumlah item dan selalu positif. Jika penjualan dikoreksi dari 5 menjadi 4, respons memuat `matched_quantity: -4` dan `quantity: 4` pada item terkait.
 - Filter `product_id` mencari transaksi yang mengandung produk itu. Transaksi tetap muncul sekali dan link detail membuka semua item. `partner_name` mencari snapshot nama mitra, tanpa membedakan kapital. Pencarian nama pembeli langsung dapat ditambahkan setelah aturan UI disepakati.
-- `TransactionDetail` memuat `id`, `number`, `type`, `transaction_date`, `created_at`, `recorded_by`, `revision`, `buyer`, `source`, `channel`, `note`, `items[]`, `discount`, dan `totals`. `recorded_by` memuat `id` dan `name`. `buyer` penjualan memuat `type`, `partner_id` (nullable), dan `name` untuk ditampilkan. `discount` dan `totals` bernilai `null` untuk barang masuk.
+- `TransactionDetail` memuat `id`, `number`, `type`, `transaction_date`, `created_at`, `recorded_by`, `revision`, `buyer`, `source`, `channel`, `note`, `items[]`, `discount`, dan `totals`. `recorded_by` memuat `id` dan `name`. `buyer` penjualan memuat `type`, `partner_id` (nullable), dan `name` untuk ditampilkan. `discount` dan `totals` bernilai `null` untuk barang masuk. Untuk jenis `penyesuaian_stok`, detail juga memuat `adjustment_reason`, dan `discount` serta `totals` bernilai `null`.
 - Kolom bersama setiap item berupa `id`, `product_id`, `name`, `sku`, `unit`, `quantity`, `purchase_price`, dan `stock_change` berisi `{ before, after }`. Pada detail tersimpan, `stock_change` menunjukkan mutasi terakhir yang berkaitan dengan item itu. `original_stock_change` menunjukkan mutasi saat pertama disimpan. Keduanya menggambarkan stok saat pencatatan masing-masing. Gunakan Detail Produk untuk stok terkini.
 - Item penjualan juga memuat `sale_price`, `price_source`, `discount`, `gross_sales`, `item_discount`, `allocated_transaction_discount`, `net_sales`, `cost_of_goods`, dan `profit`. `discount` adalah input potongan item atau `null`. Pada item barang masuk field penjualan tersebut absen. Nama produk dan nama mitra memakai snapshot. Perubahan harga master tidak mengubah nominal historis.
 

@@ -128,11 +128,11 @@ Pengelola dapat mencari produk berdasarkan nama dan kategori, melihat stok bersa
 
 ### FR-04 · Tambah dan edit produk
 
-Wizard Tambah Produk menyimpan nama, kategori, satuan, stok awal, dan harga beli per satuan. Deskripsi, foto, serta harga jual normal bersifat opsional. Pengelola memeriksa nilai yang akan disimpan sebelum menuntaskan wizard. Pada Edit Produk, satuan dan stok ditampilkan sebagai informasi baca saja.
+Wizard Tambah Produk menyimpan nama, kategori, satuan, stok awal, dan harga beli per satuan. Deskripsi, foto, serta harga jual normal bersifat opsional. Pengelola memeriksa nilai yang akan disimpan sebelum menuntaskan wizard. Pada Edit Produk, satuan dan stok ditampilkan sebagai informasi baca saja. Perubahan stok di luar barang masuk dan penjualan berjalan lewat penyesuaian stok (FR-19), bukan lewat edit produk.
 
 **Kriteria penerimaan**
 
-- [ ] Nama dan kategori wajib. Satuan yang tersedia `pak`, `toples`, dan `bal`. Stok awal berupa bilangan bulat minimal nol. Nilai `2,5` untuk jumlah dan harga negatif ditolak pada field terkait.
+- [ ] Nama dan kategori wajib, dipilih dari daftar pilihan tersimpan yang dikelola pengelola (FR-19). Isi awal satuan pada daftar itu `pak`, `toples`, dan `bal`. Stok awal berupa bilangan bulat minimal nol. Nilai `2,5` untuk jumlah dan harga negatif ditolak pada field terkait.
 - [ ] SKU dibuat sistem. Nama produk duplikat setelah trim dan pencocokan tanpa beda kapital ditolak. Produk yang tersimpan dapat langsung dibuka dari konfirmasi.
 - [ ] Stok awal `0` menghasilkan produk tanpa transaksi stok awal. Stok awal positif menghasilkan produk, transaksi barang masuk awal, item, dan mutasi sekaligus. Bila simpan gagal, seluruh perubahan batal.
 - [ ] Pengelola dapat menambah, mengganti, atau mengosongkan foto sesuai kontrak. Unggahan menerima JPEG, PNG, atau WebP hingga 5 MiB.
@@ -348,6 +348,20 @@ Pengelola dapat mengatur batas minimum per produk. Dashboard privat memberi peri
 
 Tidak ada tutup buku (Q-01 diputuskan 1 Des 2026: Sony tidak punya praktik tutup buku). Koreksi harga/diskon mengikuti Q-03.
 
+### FR-19 · Kelola pilihan produk dan penyesuaian stok
+
+Diputuskan ketua tim bersama Sony, 6 Des 2026 (lihat Q-07). Kategori dan satuan tidak lagi daftar tetap di kode, melainkan daftar pilihan tersimpan yang dikelola pengelola dari bagian Kelola pilihan produk di halaman Produk & Stok. Wizard Tambah Produk, Edit Produk, dan filter daftar produk membaca pilihan dari daftar yang sama.
+
+**Kriteria penerimaan**
+
+- [ ] Pengelola dapat menambah kategori dan satuan baru. Nama yang sama setelah trim dan pencocokan tanpa beda kapital ditolak sebagai duplikat.
+- [ ] Kategori atau satuan hanya dapat diubah namanya atau dihapus selama belum dipakai produk mana pun. Yang sudah terpakai bersifat permanen, supaya filter, produk, dan riwayat tidak kehilangan rujukannya.
+- [ ] Satuan dipilih saat produk dibuat dan terkunci untuk produk itu selamanya. Satuan adalah label per produk, bukan konversi: sistem tidak mengetahui isi kemasan (misalnya berapa pak dalam satu bal), dan pemecahan kemasan tetap dicatat manual sebagai penyesuaian pada masing-masing produk.
+- [ ] Penyesuaian stok adalah wizard dari tombol Sesuaikan stok pada Detail Produk (induk: Produk & Stok). Pengelola memasukkan jumlah hasil hitung fisik dan alasan wajib (`selisih_hitung_fisik`, `pecah_kemasan`, `rusak`, atau `kedaluwarsa`); sistem menghitung selisihnya terhadap stok tercatat. Hasil penyesuaian tidak boleh negatif, dan jumlah yang sama dengan stok tercatat ditolak sebagai tidak ada perubahan.
+- [ ] Penyesuaian tersimpan sebagai transaksi jenis `penyesuaian_stok` beserta mutasinya, tampil di Riwayat dan di riwayat produk dengan stok sebelum dan sesudah. Catatan transaksi lama tidak pernah diubah oleh penyesuaian.
+
+**Rujukan** API §3 (Kelola pilihan produk, Penyesuaian stok) dan §7. ERD `product_categories`, `product_units`, `transactions`, `stock_movements`.
+
 ## 8. Aturan bisnis lintas layar
 
 ### Uang dan perhitungan
@@ -420,7 +434,7 @@ Target di bawah ini adalah **usulan untuk uji coba**, karena belum ada pengukura
 | Q-04 — DIPUTUSKAN 5 Des 2026 | Kelengkapan mengikuti audit DS-01: Blok 1 (805 hari) utuh dan dipakai, Blok 2 (224 hari) jeda dan tidak dipakai, Blok 3 (154 hari) sebagian. Definisi nilai: biasanya setelah diskon (konfirmasi Sony, 4 Des 2026). Tanggal mulai operasional: go-live pencatatan transaksi nyata di web (Des 2026), kanal dashboard dan WhatsApp bila bot aktif; celah 26 Okt 2026 sampai go-live tampil sebagai jeda (data absen), bukan nol. Cara impor: skrip seed/upsert oleh Full-Stack lewat Prisma ke `historical_daily_revenue` dari CSV serah terima Data Science, aman dari rangkap karena unik `(date, source)`; kontrak API v1 tidak menyediakan endpoint unggah CSV. Validator: Data Science memvalidasi isi file terhadap catatan Sony; Full-Stack memvalidasi jumlah baris, total pendapatan, dan tampilan grafik setelah impor. Usulan Data Science, disetujui ketua tim 5 Des 2026. | Sony Snack + tim Data Science + backend | Sudah diputuskan. |
 | Q-05 — DIPUTUSKAN 5 Des 2026 | Data minimum: ramalan tampil bila ≥14 dari 28 hari terakhir teramati; model penuh Hybrid mensyaratkan ≥60 hari historis total; di bawah 14/28 status `insufficient_data`; ≥14/28 tetapi total <60 hari boleh fallback Perkiraan Awal. Jendela rata-rata bergerak resmi: Coverage MA-7 (harian), Weekly MA-4 (mingguan), Daily MA-28 (bulanan), komponen adaptif Hybrid MA-56. Periode uji kronologis: Train 31 Jul 2023–27 Apr 2025, Val 28 Apr–20 Jul 2025, Test 21 Jul–12 Okt 2025 (9 minggu penuh), plus Expanding Backtest 7 bulan 2025. Pembaruan tabel `revenue_forecasts`: mingguan tiap Minggu 23:30 WIB + akhir bulan. Metrik utama: MAE (Rp), didampingi WAPE, MAPE operasional, dan MdAPE. Penanda `method`: `Stage2_Hybrid_SARIMAX_MA56_Kal4Fase` (model utama), `baseline_rata_rata_bergerak` (fallback Perkiraan Awal), `null` saat `insufficient_data`. Usulan Data Science di PR #6 (DS-03), disetujui ketua tim 5 Des 2026. | Tim AI, Data Science + product + backend | Sudah diputuskan. |
 | Q-06 | Di mana akses Riwayat mutasi stok di Detail Produk serta rincian diskon di Detail Transaksi untuk HP dan desktop? Apakah pencarian pembeli langsung dan field catatan penjualan dibutuhkan? | Sony Snack + desain + frontend | Saat finalisasi layar. Kontrak sudah menyediakan data mutasi dan potongan, serta menerima catatan opsional. |
-| Q-07 | Apa alamat, URL Maps, dan nomor kontak publik yang sah, serta daftar kategori produk untuk filter dan form? | Sony Snack + product | Sebelum publikasi katalog dan pengisian data awal. Pengembangan dapat memakai data uji yang ditandai. |
+| Q-07 — DIPUTUSKAN SEBAGIAN 6 Des 2026 | Bagian kategori DIPUTUSKAN: kategori dan satuan menjadi daftar pilihan tersimpan yang dikelola pengelola sendiri (FR-19); daftar awal kategori diisi dari daftar Sony saat pengisian data awal, satuan diisi awal `pak`, `toples`, dan `bal`, dan keduanya dapat ditambah pengelola setelah aplikasi berjalan. Bagian alamat, URL Maps, dan nomor kontak publik yang sah MASIH TERBUKA. | Sony Snack + product | Bagian kontak sebelum publikasi katalog. Pengembangan dapat memakai data uji yang ditandai. |
 | Q-08 | ~~Bentuk demo dan integrasi bot WhatsApp~~ **SUDAH DIPUTUSKAN** pada mentoring 27 November 2026: pengujian lewat Kapso instant setup dengan nomor digital, cadangan bot Telegram, akses lewat whitelist nomor pemilik di Express, dan konfirmasi pemilik wajib sebelum simpan. Lihat FR-16. | Tim AI + Full-Stack | Selesai. |
 | Q-09 | Di bagian mana pengelola mengatur batas stok minimum dan membaca peringatannya? | Sony Snack + desain + tim web | Sebelum mengerjakan fitur tambahan stok minimum. |
 | Q-10 | Apakah istilah *income/outcome* di Project Plan cukup dilayani oleh rekap penjualan, modal barang terjual, laba, dan riwayat barang masuk? Jika Sony juga membutuhkan ringkasan uang pembelian stok pada periode tersebut, sepakati metrik dan tampilan privatnya. | Sony Snack + product + backend | Saat validasi isi laporan. Rekap periode bebas yang sekarang tetap dapat dibangun. |
@@ -495,6 +509,7 @@ Papan tugas resmi tim tinggal di bagian ini: kode tugas, pemilik, yang ditunggu,
 | FS-02 | Katalog publik (alur bukti pertama, ujung ke ujung) | Rindra | FS-01 | Daftar produk tampil dari database lewat api, respons publik tanpa harga dan stok. Catatan urutan: desain landing page belum dibuat, jadi pengerjaan frontend dimulai dari setup, token, komponen, dan layar lain dulu; halaman katalog publik dikerjakan terakhir setelah desainnya ada. |
 | FS-03 | Login pengelola dan dashboard privat | Ridho, Rizky | FS-01 | Sesi yang sah membuka dashboard, akses tanpa sesi ditolak |
 | FS-04 | Produk, stok, dan barang masuk | Ridho, Rizky | FS-03 | Tambah produk dan barang masuk mengubah stok dan tercatat di mutasi |
+| FS-10 | Kelola pilihan produk (kategori dan satuan tersimpan) dan penyesuaian stok | Ridho, Rizky (api), Rindra (web) | FS-03 | Kategori/satuan tersimpan dapat ditambah, terpakai di wizard dan filter setelah login ulang; penyesuaian stok tercatat sebagai transaksi jenis `penyesuaian_stok` dan tampil di riwayat produk (FR-19) |
 | FS-05 | Mitra dan harga acuan | Rizky | FS-03 | Harga acuan per mitra tersimpan dan terpakai sebagai nilai awal penjualan |
 | FS-06 | Catat penjualan, diskon dua tingkat, dan laba | Rindra, Ridho | FS-04, FS-05 | Fixture TRX-025 cocok: bersih Rp85.500, modal Rp76.000, laba Rp9.500 |
 | FS-07 | Riwayat, koreksi jumlah, rekap, dan cetak | Rizky, Rindra | FS-06 | Koreksi 5 ke 4 mengembalikan stok 1, rekap cocok dengan rincian transaksi |
@@ -518,7 +533,7 @@ Papan di atas tersusun per fitur. Daftar ini memetakan pekerjaan layar web di da
 | Katalog publik | Utama (publik) | Belum ada desain, dikerjakan terakhir | FS-02 | `GET /public/products` (§2) | Belum mulai |
 | Login | Utama (publik) | `yZe0Z` (desktop), `TrFmx` (HP) | FS-03 | Bagian auth (§2), sesi mock `src/lib/session.ts` | Selesai (PR #10) |
 | Dashboard | Utama | `EgPOp` (desktop), `yslgb` (HP), `NZ8Ih` (menu HP) | FS-03 | `GET /dashboard/overview` (§3), mock `src/lib/dashboard.ts` | Selesai (PR #10, PR #11) |
-| Produk & Stok (termasuk Detail Produk, menyatu di page yang sama) | Utama | Daftar `SQw7r` (desktop) dan `Nhj6b` (HP), filter `tTitB` (desktop) dan `FjrCX`/`T4As2Z` (HP), hasil kosong `YFfAd` (desktop) dan `atAf8` (HP), paginasi tertutup/terbuka `ukLjh`/`Xcwd2` (desktop) dan `rBpOO`/`YZRNw` (HP), Detail dengan riwayat `N9fsOW` (desktop) dan `a9dzy` (HP), Detail tanpa riwayat `cMSqi` (desktop) dan `KjZ7g` (HP) | FS-04 | Produk dan stok (§3), riwayat per produk (§7), mock `src/lib/products.ts` | Siap ditinjau |
+| Produk & Stok (termasuk Detail Produk dan bagian Kelola pilihan produk, menyatu di page yang sama) | Utama | Daftar `SQw7r` (desktop) dan `Nhj6b` (HP), filter `tTitB` (desktop) dan `FjrCX`/`T4As2Z` (HP), hasil kosong `YFfAd` (desktop) dan `atAf8` (HP), paginasi tertutup/terbuka `ukLjh`/`Xcwd2` (desktop) dan `rBpOO`/`YZRNw` (HP), Detail dengan riwayat `N9fsOW` (desktop) dan `a9dzy` (HP), Detail tanpa riwayat `cMSqi` (desktop) dan `KjZ7g` (HP) | FS-04 | Produk dan stok (§3), riwayat per produk (§7), mock `src/lib/products.ts` | Siap ditinjau |
 | Mitra & harga acuan (termasuk form Tambah Mitra, menyatu di page yang sama) | Utama | Diisi dari `SonySnack.pen` | FS-05 | Mitra dan harga acuan (§4) | Belum mulai |
 | Riwayat & detail transaksi | Utama | Diisi dari `SonySnack.pen` | FS-07 | Riwayat dan detail (§7) | Belum mulai |
 | Rekap & cetak | Utama | Diisi dari `SonySnack.pen` | FS-07 | Rekap dan cetak (§9) | Belum mulai |
@@ -526,6 +541,7 @@ Papan di atas tersusun per fitur. Daftar ini memetakan pekerjaan layar web di da
 | Tambah Produk (induk: Produk & Stok, pemicu: tombol Tambah produk) | Wizard | Desktop `R7RfV`: informasi `ddeQ6`, stok dan modal `h4sYJm`, periksa `cnwfJ`, berhasil `mH7rV`. HP `JJv2P`: informasi `l2MYQO`, stok dan modal `p893Z`, validasi stok `RmSwp`, periksa `ZXIjD`, berhasil `x2ssGo`. | FS-04 | Produk (§3) | Frontend data mock |
 | Edit Produk (induk: Produk & Stok, pemicu: tombol Edit) | Wizard | Diisi dari `SonySnack.pen` | FS-04 | Produk (§3) | Belum mulai |
 | Barang Masuk (induk: Dashboard/Produk & Stok, pemicu: tombol Barang masuk) | Wizard | Diisi dari `SonySnack.pen` | FS-04 | Barang masuk (§5) | Belum mulai |
+| Penyesuaian Stok (induk: Produk & Stok pada Detail Produk, pemicu: tombol Sesuaikan stok) | Wizard | Belum ada desain, frame baru dibuat dari `SonySnack.pen` | FS-10 | Penyesuaian stok (§3) | Belum mulai |
 | Catat Penjualan (induk: Dashboard, pemicu: tombol Catat penjualan) | Wizard | Diisi dari `SonySnack.pen` | FS-06 | Catat penjualan (§6) | Belum mulai |
 | Koreksi Transaksi (induk: Riwayat/detail transaksi, pemicu: aksi Koreksi) | Wizard | Diisi dari `SonySnack.pen` | FS-07 | Koreksi jumlah (§8) | Belum mulai |
 

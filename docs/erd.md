@@ -26,10 +26,10 @@ erDiagram
         uuid id PK
         varchar sku UK "dibuat server dan tetap"
         varchar name UK
-        varchar category
+        varchar category "mengikuti daftar product_categories"
         text description "nullable"
         varchar photo_url "nullable"
-        varchar unit "pak, toples, atau bal"
+        varchar unit "mengikuti daftar product_units"
         bigint purchase_price "rupiah per satuan"
         bigint normal_sale_price "rupiah per satuan, nullable"
         int stock "default 0, tidak negatif"
@@ -37,6 +37,18 @@ erDiagram
         boolean active "default true"
         timestamptz created_at
         timestamptz updated_at
+    }
+
+    product_categories {
+        uuid id PK
+        varchar name UK "nama ternormalisasi, unik tanpa beda kapital"
+        timestamptz created_at
+    }
+
+    product_units {
+        uuid id PK
+        varchar name UK "nama ternormalisasi, unik tanpa beda kapital"
+        timestamptz created_at
     }
 
     partners {
@@ -84,8 +96,9 @@ erDiagram
 
     transactions {
         uuid id PK
-        varchar number UK "TRX-### atau BM-###, dibuat server"
-        enum type "penjualan atau barang_masuk"
+        varchar number UK "TRX-###, BM-###, atau PS-###, dibuat server"
+        enum type "penjualan, barang_masuk, atau penyesuaian_stok"
+        enum adjustment_reason "nullable, hanya penyesuaian_stok: selisih_hitung_fisik, pecah_kemasan, rusak, kedaluwarsa"
         date date "tanggal usaha untuk laporan"
         enum stock_in_source "pabrik atau opening_stock, nullable untuk penjualan"
         uuid partner_id FK "nullable, penjualan ke mitra saja"
@@ -169,3 +182,5 @@ erDiagram
     transaction_items ||--|{ stock_movements : "memiliki mutasi awal dan selisih"
     correction_logs |o--o{ stock_movements : "menjelaskan mutasi selisih"
 ```
+
+Catatan daftar pilihan produk (keputusan 6 Des 2026, PRD FR-19 dan Q-07): `products.category` dan `products.unit` menyimpan nama dari daftar `product_categories` dan `product_units`; kesesuaiannya divalidasi API saat produk disimpan, tanpa relasi kunci tamu, supaya snapshot dan riwayat tidak berubah ketika daftar berkembang. Kategori atau satuan yang sudah dipakai produk tidak dapat diubah namanya atau dihapus (dijaga API, `409 OPTION_IN_USE`). Isi awal `product_units` adalah `pak`, `toples`, dan `bal`; isi awal `product_categories` diisi dari konfigurasi yang berjalan saat migrasi.
