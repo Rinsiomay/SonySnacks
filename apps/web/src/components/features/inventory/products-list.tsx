@@ -1,7 +1,6 @@
 import { PackagePlus, Plus, Receipt, Search, X } from "lucide-react";
-import Link from "next/link";
 
-import { Button, buttonClassName } from "@/components/shared/button";
+import { Button } from "@/components/shared/button";
 import { FeedbackState } from "@/components/shared/feedback-state";
 import { PageHeader } from "@/components/shared/page-header";
 import type { ProductList, ProductQuery } from "@/lib/products";
@@ -9,37 +8,9 @@ import type { ProductList, ProductQuery } from "@/lib/products";
 import { StockProductCard, StockProductRow } from "./inventory-product";
 import { ProductFilters } from "./product-filters";
 import { productsUrl } from "./product-url";
+import { ProductsPagination } from "./products-pagination";
 
 const columns = ["Foto & nama", "Kategori", "Stok", "Harga beli / satuan", "Aksi"];
-const pageLinkClass = buttonClassName({ variant: "secondary", size: "sm", className: "border-asah-line!" });
-const disabledPageClass = "border-asah-line! bg-asah-surface! text-asah-text-secondary! disabled:opacity-100!";
-
-function ProductsPagination({ result, query }: { result: ProductList; query: ProductQuery }) {
-  const { page, page_size, total } = result;
-  if (total <= page_size) return null;
-
-  const lastPage = Math.ceil(total / page_size);
-  const pageUrl = (destination: number) => productsUrl({ ...query, page: destination, page_size });
-
-  return (
-    <nav aria-label="Paginasi produk" className="flex flex-wrap items-center justify-between gap-asah-8 min-[810px]:justify-end">
-      {page > 1 ? (
-        <Link href={pageUrl(page - 1)} className={pageLinkClass}>Sebelumnya</Link>
-      ) : (
-        <Button disabled variant="secondary" size="sm" className={disabledPageClass}>Sebelumnya</Button>
-      )}
-      <p className="text-[13px] font-semibold text-asah-text-secondary">
-        <span className="sr-only">Halaman {page} dari {lastPage}</span>
-        <span aria-hidden="true">{page} / {lastPage}</span>
-      </p>
-      {page < lastPage ? (
-        <Link href={pageUrl(page + 1)} className={pageLinkClass}>Berikutnya</Link>
-      ) : (
-        <Button disabled variant="secondary" size="sm" className={disabledPageClass}>Berikutnya</Button>
-      )}
-    </nav>
-  );
-}
 
 export function ProductsList({ result, query }: { result: ProductList; query: ProductQuery }) {
   const { data, options, total, page_size } = result;
@@ -116,7 +87,14 @@ export function ProductsList({ result, query }: { result: ProductList; query: Pr
             } : undefined}
           />
         )}
-        <ProductsPagination result={result} query={query} />
+        {total > page_size && (
+          <ProductsPagination
+            key={productsUrl(query)}
+            page={result.page}
+            lastPage={Math.ceil(total / page_size)}
+            query={query}
+          />
+        )}
       </section>
     </>
   );

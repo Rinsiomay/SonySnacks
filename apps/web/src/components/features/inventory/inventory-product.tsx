@@ -152,7 +152,7 @@ function StockProductIdentity({ product, mobile = false }: { product: Product; m
 
 function StockProductActions({ product, detailHref }: StockProductProps) {
   return (
-    <div className="grid grid-cols-2 gap-asah-6 min-[810px]:flex min-[810px]:flex-wrap">
+    <div className="grid grid-cols-2 gap-asah-6 min-[810px]:flex min-[810px]:flex-wrap min-[810px]:justify-end min-[1050px]:grid">
       <Link
         href={detailHref}
         aria-label={`Lihat detail ${product.name}`}
