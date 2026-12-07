@@ -23,7 +23,7 @@ npm run build
 
 Sesi demo dipusatkan di `src/lib/session.ts`. Identitas admin memakai `id` (UUID), `username`, `name`, dan `role` (`admin`) sesuai kontrak auth v1. Form masuk dan keluar berjalan lewat aksi server Next.js di frontend. Pengujian integrasi dari layar sampai API menunggu endpoint auth FS-03 bagian API.
 
-Dashboard membaca ringkasan dan aktivitas dari `getDashboardOverview()` di `src/lib/dashboard.ts`. Data mock mengikuti kontrak `GET /dashboard/overview`. Periode mengikuti default kontrak, dari awal bulan sampai hari ini di zona `Asia/Jakarta`. Jumlah jenis produk memakai inventori demo yang sama dengan Produk & Stok. Pintasan **Barang masuk** membuka wizard. **Aktivitas terbaru** memuat paling banyak lima penerimaan dari wizard, diurutkan berdasarkan waktu pencatatan. Catat penjualan, Tambah produk, Analitik, dan Riwayat menunggu halaman tujuan masing-masing pada Dashboard.
+Dashboard membaca ringkasan dan aktivitas dari `getDashboardOverview()` di `src/lib/dashboard.ts`. Data mock mengikuti kontrak `GET /dashboard/overview`. Periode mengikuti default kontrak, dari awal bulan sampai hari ini di zona `Asia/Jakarta`. Jumlah jenis produk memakai inventori demo yang sama dengan Produk & Stok. Pintasan **Barang masuk** membuka wizard. **Aktivitas terbaru** memuat paling banyak lima penerimaan dari wizard, diurutkan berdasarkan waktu pencatatan. **Lihat riwayat transaksi** membuka layar FS-07. Catat penjualan, Tambah produk, dan Analitik menunggu halaman tujuan masing-masing pada Dashboard.
 
 Screenshot build produksi: login [1280 px](docs/fs-03/login-1280.png) dan [390 px](docs/fs-03/login-390.png), dashboard [1280 px](docs/fs-03/dashboard-1280.png) dan [390 px](docs/fs-03/dashboard-390.png).
 
@@ -31,10 +31,10 @@ Screenshot build produksi: login [1280 px](docs/fs-03/login-1280.png) dan [390 p
 
 1. Masuk dengan sesi demo, lalu pilih **Produk & Stok** di sidebar desktop atau **Stok** di navigasi HP.
 2. Cari `pisang` atau pilih kategori **Keripik** untuk menyaring daftar. Gunakan kata kunci `keripik mangga` untuk melihat hasil kosong. **Hapus pencarian** mengosongkan kata kunci dan mempertahankan kategori.
-3. Gunakan `/dashboard/produk?page_size=2` untuk memeriksa paginasi dengan tiga produk demo. Coba **Sebelumnya**, **Berikutnya**, dan tombol nomor di desktop. Buka **Ke halaman** di desktop atau **Halaman 1 dari 2** di HP, lalu masukkan **2** dan pilih **Buka**. Angka di luar rentang memunculkan pesan pada kolom nomor halaman.
+3. Gunakan `/dashboard/produk?page_size=2` untuk memeriksa paginasi dengan produk demo. Coba **Sebelumnya**, **Berikutnya**, dan tombol nomor di desktop. Buka **Ke halaman** di desktop atau gunakan tombol halaman aktif di HP, lalu masukkan **2** dan pilih **Buka**. Angka di luar rentang memunculkan pesan pada kolom nomor halaman.
 4. Buka Detail **Keripik Pisang**. Penjualan `TRX-024` tampil sebagai satu baris `−4 pak` setelah koreksi jumlah dari 5 menjadi 4. Buka **Kacang Bawang** untuk melihat stok nol dan riwayat kosong. Tautan **Produk & Stok** di Detail mengembalikan pencarian, kategori, dan halaman sebelumnya.
 
-`src/lib/products.ts` menyediakan mock daftar produk dan opsi, Detail Produk, riwayat transaksi per produk, dan mutasi stok. Daftar dan Detail menampilkan foto produk bila tersedia. Tombol **Tambah produk** dan **Barang masuk** membuka wizard masing-masing. Edit, penjualan, dan detail transaksi menunggu layar tujuan masing-masing. Akses ke mutasi stok menunggu keputusan Q-06.
+`src/lib/products.ts` menyediakan mock daftar produk dan opsi, Detail Produk, dan mutasi stok. Detail Produk membaca riwayat lewat `src/lib/transactions.ts`. Daftar dan Detail menampilkan foto produk bila tersedia. Tombol **Tambah produk** dan **Barang masuk** membuka wizard masing-masing. **Detail transaksi** membuka transaksi lengkap di Riwayat. Akses ke mutasi stok menunggu keputusan Q-06.
 
 Daftar memuat 20 produk per halaman secara bawaan. Paginasi muncul bila jumlah hasil pencarian dan filter melebihi ukuran halaman. Jika ruang desktop terbatas, daftar nomor menampilkan halaman pertama, terakhir, dan nomor di sekitar halaman aktif. Nomor yang dilewati ditandai dengan elipsis dan tetap bisa dibuka lewat **Ke halaman**. Pencarian atau filter baru kembali ke halaman pertama.
 
@@ -110,6 +110,25 @@ Penerimaan, stok, dan mutasi dicatat bersama di inventori akun demo dalam `src/l
 | Detail dengan riwayat penerimaan | [1280 px](docs/fs-04-barang-masuk/riwayat-1280.png) | [390 px](docs/fs-04-barang-masuk/riwayat-390.png) |
 | Dashboard dengan aktivitas penerimaan | [1280 px](docs/fs-04-barang-masuk/dashboard-1280.png) | [390 px](docs/fs-04-barang-masuk/dashboard-390.png) |
 | Tanpa produk aktif (fixture uji) | [1280 px](docs/fs-04-barang-masuk/kosong-1280.png) | [390 px](docs/fs-04-barang-masuk/kosong-390.png) |
+
+## Demo FS-07 · Riwayat & Detail Transaksi
+
+1. Buka `/dashboard/riwayat` dari jendela privat untuk mengecek penjaga sesi. Setelah masuk, buka **Riwayat Transaksi** di sidebar desktop, **Riwayat** di navigasi HP, atau **Lihat riwayat transaksi** dari Dashboard.
+2. Buka rentang **28–30 Juni 2026** dan pilih **Penjualan**. Kedua tanggal batas ikut tampil. Filter **Basreng** atau **Kerupuk**. `TRX-025` muncul sekali dan detailnya tetap memuat kedua item. Cocokkan penjualan bersih **Rp85.500**, modal **Rp76.000**, dan laba **Rp9.500**. `TRX-024` menampilkan revisi terkini dengan **4 pak** dan nilai **Rp66.000**.
+3. Masukkan `tOkO a` di **Cari nama mitra** untuk memeriksa kecocokan snapshot. Masukkan `Pembeli langsung` untuk melihat **0 hasil**, lalu pilih **Reset filter**. Untuk menguji paginasi, buka `/dashboard/riwayat?page_size=2`, pindah halaman, buka detail, dan gunakan tautan kembali. Halaman dan filter dipulihkan.
+4. Dari Detail Produk **Basreng**, catat **Barang masuk** sebanyak **20 bal** dengan tanggal **30 Juni 2026**. Pada inventori awal, stok berubah dari **51 ke 71 bal**. Dari Detail Produk **Keripik Pisang**, catat penyesuaian dari **48 ke 45 pak** dengan alasan **Selisih hitung fisik**. Cocokkan nomor, jumlah, dan saldo di hasil wizard, Detail Produk, dan Riwayat. Buka lagi setelah masuk dari sesi lain pada proses demo yang sama.
+
+`src/lib/transactions.ts` menyediakan daftar dan detail sesuai kontrak §7. Produk memakai pembaca yang sama dengan filter `product_id`. Data penjualan berasal dari fixture, sementara barang masuk, stok awal, dan penyesuaian memakai catatan inventori demo. **Koreksi transaksi** tampil nonaktif pada penjualan dan barang masuk. Pemilih foto opsional di Detail Barang Masuk hanya menyimpan pilihan file di kontrol browser selama detail terbuka.
+
+Verifikasi dari `apps/web` dengan `npm run lint`, `npm run build`, dan `node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/*.test.mjs`. Jalankan `npm run start` untuk mencoba alur di build produksi.
+
+| Keadaan build produksi | Desktop | HP |
+| --- | --- | --- |
+| Daftar terisi | [1280 px](docs/fs-07-riwayat-detail/daftar-1280.png) | [390 px](docs/fs-07-riwayat-detail/daftar-390.png) |
+| Filter tanpa hasil | [1280 px](docs/fs-07-riwayat-detail/filter-kosong-1280.png) | [390 px](docs/fs-07-riwayat-detail/filter-kosong-390.png) |
+| Penjualan berdiskon | [1280 px](docs/fs-07-riwayat-detail/penjualan-1280.png) | [390 px](docs/fs-07-riwayat-detail/penjualan-390.png) |
+| Barang masuk dari wizard | [1280 px](docs/fs-07-riwayat-detail/barang-masuk-1280.png) | [390 px](docs/fs-07-riwayat-detail/barang-masuk-390.png) |
+| Penyesuaian stok turun dari wizard | [1280 px](docs/fs-07-riwayat-detail/penyesuaian-1280.png) | [390 px](docs/fs-07-riwayat-detail/penyesuaian-390.png) |
 
 ## Demo FS-10
 

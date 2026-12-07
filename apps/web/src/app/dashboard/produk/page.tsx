@@ -7,8 +7,9 @@ import { ProductsList } from "@/components/features/inventory/products-list";
 import { adjustStockUrl, editProductUrl, productsUrl, stockReceiptUrl } from "@/components/features/inventory/product-url";
 import { AdminShell } from "@/components/features/navigation/admin-shell";
 import { inventoryHref } from "@/components/features/navigation/navigation-link";
-import { getProduct, getProductOptions, getProducts, getProductTransactions, getStockAdjustment, getStockReceipt, type ProductQuery } from "@/lib/products";
+import { getProduct, getProductOptions, getProducts, type ProductQuery } from "@/lib/products";
 import { getCurrentSession } from "@/lib/session";
+import { getTransaction, getTransactions } from "@/lib/transactions";
 
 export const metadata: Metadata = { title: "Produk & Stok | Sony Snack" };
 
@@ -38,11 +39,11 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
     const product = getProduct(productId);
     if (!product) redirect(productsUrl(listQuery));
     const historyQuery = { product_id: product.id };
-    const history = getProductTransactions(historyQuery);
+    const history = getTransactions(historyQuery);
     const transactions = [...history.data];
     const historyPages = Math.ceil(history.total / history.page_size);
     for (let page = 2; page <= historyPages; page += 1) {
-      transactions.push(...getProductTransactions({ ...historyQuery, page, page_size: history.page_size }).data);
+      transactions.push(...getTransactions({ ...historyQuery, page, page_size: history.page_size }).data);
     }
 
     return (
@@ -51,9 +52,8 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
           product={product}
           transactions={transactions}
           stockChanges={Object.fromEntries(transactions.flatMap(row => {
-            const detail = row.type === "penyesuaian_stok" ? getStockAdjustment(row.id)
-              : row.type === "barang_masuk" ? getStockReceipt(row.id) : null;
-            const change = detail?.items[0].stock_change;
+            const detail = row.type === "penjualan" ? null : getTransaction(row.id);
+            const change = detail?.items.find(item => item.product_id === product.id)?.stock_change;
             return change ? [[row.id, change] as const] : [];
           }))}
           backHref={productsUrl(listQuery)}

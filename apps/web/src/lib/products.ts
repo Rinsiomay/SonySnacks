@@ -2,7 +2,7 @@ import "server-only";
 
 import { createHash, randomUUID } from "node:crypto";
 
-import type { TransactionRow } from "./dashboard";
+import type { TransactionRow } from "./transactions";
 import { parseProductPrice } from "./product-price";
 import { isReceiptDate, isReceiptQuantity, maxStock } from "./stock-receipt-input";
 
@@ -149,6 +149,9 @@ export interface StockReceiptDetail extends StockTransactionDetail {
   source: "pabrik";
 }
 
+export type InventoryTransactionDetail = StockReceiptDetail | StockAdjustmentDetail
+  | (Omit<StockReceiptDetail, "source"> & { source: "opening_stock" });
+
 interface StockWrite<Detail extends StockTransactionDetail> {
   detail: Detail;
   movement: StockMovement;
@@ -225,6 +228,18 @@ const products: Product[] = [
   keripik,
   makaroni,
   {
+    id: "de305d54-75b4-431b-adb2-eb6b9e546014",
+    sku: "SON-047", name: "Basreng", category: "Keripik", description: null, photo_url: null,
+    unit: "bal", stock: 51, purchase_price: "11000", normal_sale_price: "14000",
+    active: true, updated_at: "2026-06-30T14:15:00+07:00",
+  },
+  {
+    id: "2cf4f7e4-ff2e-4d6f-83bc-55a10144c1b1",
+    sku: "SON-052", name: "Kerupuk", category: "Keripik", description: null, photo_url: null,
+    unit: "bal", stock: 27, purchase_price: "7000", normal_sale_price: "10000",
+    active: true, updated_at: "2026-06-30T14:15:00+07:00",
+  },
+  {
     id: "a96b2c8e-ac08-4ed2-bd0d-36be2e456032",
     sku: "SON-032",
     name: "Kacang Bawang",
@@ -246,70 +261,13 @@ const inventory: DemoInventory = (processStore.sonySnackFs10Inventory ??= {
   options: { category: new Set(products.map(product => product.category)), unit: new Set(["pak", "toples", "bal"]) },
   productWrites: [],
   adjustments: [],
-  nextMovementSequence: 109,
+  nextMovementSequence: 111,
 });
 const receipts = (inventory.receipts ??= []);
 
 function productItem({ id, name, sku, unit }: Product, quantity: number): TransactionRow["product_summary"][number] {
   return { product_id: id, name, sku, quantity, unit };
 }
-
-const directBuyer = { type: "direct", partner_id: null, name: "Pembeli langsung" } as const;
-
-const transactions: TransactionRow[] = [
-  {
-    id: "8c36ba0d-d5d5-4b55-b80f-ff601bf47024",
-    number: "TRX-024",
-    type: "penjualan",
-    transaction_date: "2026-06-28",
-    created_at: "2026-06-28T14:40:00+07:00",
-    item_count: 1,
-    product_summary: [productItem(keripik, 4)],
-    buyer: directBuyer,
-    source: null,
-    net_sales: "66000",
-    matched_quantity: null,
-  },
-  {
-    id: "8c36ba0d-d5d5-4b55-b80f-ff601bf47018",
-    number: "BM-018",
-    type: "barang_masuk",
-    transaction_date: "2026-06-26",
-    created_at: "2026-06-26T09:30:00+07:00",
-    item_count: 1,
-    product_summary: [productItem(keripik, 20)],
-    buyer: null,
-    source: "pabrik",
-    net_sales: null,
-    matched_quantity: null,
-  },
-  {
-    id: "8c36ba0d-d5d5-4b55-b80f-ff601bf47012",
-    number: "BM-012",
-    type: "barang_masuk",
-    transaction_date: "2026-06-25",
-    created_at: "2026-06-25T12:00:00+07:00",
-    item_count: 1,
-    product_summary: [productItem(makaroni, 8)],
-    buyer: null,
-    source: "opening_stock",
-    net_sales: null,
-    matched_quantity: null,
-  },
-  {
-    id: "8c36ba0d-d5d5-4b55-b80f-ff601bf47019",
-    number: "TRX-019",
-    type: "penjualan",
-    transaction_date: "2026-06-23",
-    created_at: "2026-06-23T10:20:00+07:00",
-    item_count: 1,
-    product_summary: [productItem(keripik, 8)],
-    buyer: directBuyer,
-    source: null,
-    net_sales: "132000",
-    matched_quantity: null,
-  },
-];
 
 const movementsByProduct: Record<string, StockMovement[]> = {
   [keripik.id]: [
@@ -346,7 +304,49 @@ const movementsByProduct: Record<string, StockMovement[]> = {
       stock_before: 0, stock_after: 8, created_at: "2026-06-25T12:00:00+07:00",
     },
   ],
+  "de305d54-75b4-431b-adb2-eb6b9e546014": [{
+    movement_id: "0e62456a-e9ff-4617-8c43-ba851aed0009", sequence: "109",
+    transaction_id: "8c36ba0d-d5d5-4b55-b80f-ff601bf47025", transaction_number: "TRX-025",
+    correction_id: null, direction: "out", quantity: 5,
+    stock_before: 56, stock_after: 51, created_at: "2026-06-30T14:15:00+07:00",
+  }],
+  "2cf4f7e4-ff2e-4d6f-83bc-55a10144c1b1": [{
+    movement_id: "0e62456a-e9ff-4617-8c43-ba851aed0010", sequence: "110",
+    transaction_id: "8c36ba0d-d5d5-4b55-b80f-ff601bf47025", transaction_number: "TRX-025",
+    correction_id: null, direction: "out", quantity: 3,
+    stock_before: 30, stock_after: 27, created_at: "2026-06-30T14:15:00+07:00",
+  }],
 };
+
+export function getFixtureStockMovements(productId: string): readonly StockMovement[] {
+  return Object.hasOwn(movementsByProduct, productId) ? movementsByProduct[productId] : [];
+}
+
+function inboundDetail(
+  item: OpeningStock["item"], movement: StockMovement, source: StockReceiptDetail["source"] | "opening_stock",
+  recorded_by: OpeningStock["recorded_by"], transaction_date: string,
+): InventoryTransactionDetail {
+  const stock_change = { before: movement.stock_before, after: movement.stock_after };
+  return {
+    id: movement.transaction_id, number: movement.transaction_number, type: "barang_masuk", transaction_date,
+    created_at: movement.created_at, recorded_by, revision: 1, buyer: null, source, channel: "dashboard",
+    note: null, items: [{ ...item, stock_change, original_stock_change: stock_change }], discount: null, totals: null,
+  };
+}
+
+const stockFixtureAdmin = { id: "99caa225-cb9c-4cc8-acb7-f73603520a01", name: "Admin gudang" };
+const seededInbound = [
+  { product: keripik, number: "BM-018", id: "049f65af-9315-4f32-a964-af6e887d0018", source: "pabrik" },
+  { product: makaroni, number: "BM-012", id: "049f65af-9315-4f32-a964-af6e887d0012", source: "opening_stock" },
+] as const;
+
+const inboundFixtures = seededInbound.map(({ product, number, id, source }) => {
+  const movement = movementsByProduct[product.id].find(row => row.transaction_number === number)!;
+  return inboundDetail(
+    { ...productItem(product, movement.quantity), id, purchase_price: product.purchase_price },
+    movement, source, stockFixtureAdmin, movement.created_at.slice(0, 10),
+  );
+});
 
 function positiveInteger(value: number, fallback: number) {
   return Number.isSafeInteger(value) && value > 0 ? value : fallback;
@@ -456,45 +456,20 @@ export function getRecentStockReceipts(): TransactionRow[] {
     .map(({ detail }) => stockTransactionRow(detail, null));
 }
 
-export function getProductTransactions(
-  { product_id, ...pagination }: Pagination & { product_id: string },
-): PageResult<TransactionRow> {
-  const rows: TransactionRow[] = transactions.flatMap(transaction => {
-    const item = transaction.product_summary.find(product => product.product_id === product_id);
-    if (!item) return [];
-    const quantity = transaction.type === "penjualan" ? -item.quantity : item.quantity;
-    return [{ ...transaction, matched_quantity: quantity }];
-  });
-  const opening = openingForProduct(product_id);
-  if (opening) {
-    const { product_id, name, sku, unit, quantity } = opening.item;
-    rows.push({
-      id: opening.id,
-      number: opening.number,
-      type: "barang_masuk",
-      transaction_date: opening.transaction_date,
-      created_at: opening.movement.created_at,
-      item_count: 1,
-      product_summary: [{ product_id, name, sku, unit, quantity }],
-      buyer: null,
-      source: "opening_stock",
-      net_sales: null,
-      matched_quantity: quantity,
-    });
-  }
-  for (const { detail, movement } of [...inventory.adjustments, ...receipts]) {
-    if (detail.items[0].product_id !== product_id) continue;
-    rows.push(stockTransactionRow(detail, movement.stock_after - movement.stock_before));
-  }
-  rows.sort((a, b) => b.transaction_date.localeCompare(a.transaction_date)
-    || Date.parse(b.created_at) - Date.parse(a.created_at) || a.id.localeCompare(b.id));
-
-  return paginate(rows, pagination);
+export function getInventoryTransactions(): InventoryTransactionDetail[] {
+  return [
+    ...inboundFixtures,
+    ...inventory.productWrites.flatMap(({ opening }) => opening
+      ? [inboundDetail(opening.item, opening.movement, "opening_stock", opening.recorded_by, opening.transaction_date)]
+      : []),
+    ...receipts.map(({ detail }) => detail),
+    ...inventory.adjustments.map(({ detail }) => detail),
+  ];
 }
 
 export function getProductStockMovements(id: string, pagination: Pagination = {}): PageResult<StockMovement> {
   const opening = openingForProduct(id);
-  const fixture = Object.hasOwn(movementsByProduct, id) ? movementsByProduct[id] : [];
+  const fixture = getFixtureStockMovements(id);
   const recent = [...inventory.adjustments, ...receipts]
     .flatMap(({ detail, movement }) => detail.items[0].product_id === id ? [movement] : []);
   const rows = [...(opening ? [opening.movement] : fixture), ...recent];

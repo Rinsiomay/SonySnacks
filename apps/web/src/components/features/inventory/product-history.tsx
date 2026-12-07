@@ -1,6 +1,8 @@
 import { ArrowRight, History, PackagePlus, Receipt, SlidersHorizontal } from "lucide-react";
+import Link from "next/link";
 
-import { Button } from "@/components/shared/button";
+import { transactionsUrl } from "@/components/features/transactions/transaction-url";
+import { buttonClassName } from "@/components/shared/button";
 import { FeedbackState } from "@/components/shared/feedback-state";
 import type { TransactionRow } from "@/lib/dashboard";
 import type { Product } from "@/lib/products";
@@ -59,17 +61,16 @@ function StockChange({ row, unit, change }: { row: TransactionRow; unit: string;
   );
 }
 
-function TransactionAction({ number }: { number: string }) {
+function TransactionAction({ row, productId }: { row: TransactionRow; productId: string }) {
   return (
-    <Button
-      disabled
-      aria-label={`Detail transaksi ${number}`}
-      variant="ghost"
-      size="sm"
-      className="justify-start! px-0! text-asah-action-strong! disabled:opacity-100!"
+    <Link
+      href={transactionsUrl({ product_id: productId }, row.id)}
+      prefetch={false}
+      aria-label={`Detail transaksi ${row.number}`}
+      className={buttonClassName({ variant: "ghost", size: "sm", className: "justify-start! px-0! text-asah-action-strong!" })}
     >
       Detail transaksi <ArrowRight aria-hidden="true" size={14} />
-    </Button>
+    </Link>
   );
 }
 
@@ -104,7 +105,7 @@ export function ProductHistory({ product, transactions, stockChanges }: { produc
                   <td className={historyCell}><TransactionDate row={row} /></td>
                   <td className={historyCell}><TransactionType row={row} /></td>
                   <td className={historyCell}><StockChange row={row} unit={row.product_summary.find(item => item.product_id === product.id)?.unit ?? product.unit} change={stockChanges[row.id]} /></td>
-                  <td className={historyCell}><TransactionAction number={row.number} /></td>
+                  <td className={historyCell}><TransactionAction row={row} productId={product.id} /></td>
                 </tr>
               ))}
             </tbody>
@@ -116,7 +117,7 @@ export function ProductHistory({ product, transactions, stockChanges }: { produc
                   <TransactionType row={row} mobile />
                   <StockChange row={row} unit={row.product_summary.find(item => item.product_id === product.id)?.unit ?? product.unit} change={stockChanges[row.id]} />
                 </div>
-                <div><TransactionAction number={row.number} /></div>
+                <div><TransactionAction row={row} productId={product.id} /></div>
               </li>
             ))}
           </ul>

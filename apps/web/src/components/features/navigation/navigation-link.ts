@@ -9,6 +9,7 @@ import {
 
 export const inventoryHref = "/dashboard/produk";
 export const partnersHref = "/dashboard/mitra";
+export const historyHref = "/dashboard/riwayat";
 
 export interface NavigationLink {
   href: string;
