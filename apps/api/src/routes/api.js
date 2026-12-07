@@ -10,6 +10,7 @@ import { createAnalyticsController } from '../controllers/analytics.js';
 import { createProductController } from '../controllers/products.js';
 import { createStockInController } from '../controllers/stock-in.js';
 import { receivePhoto } from '../middlewares/photo-upload.js';
+import { createWhatsappWebhookController } from '../controllers/whatsapp-webhook.js';
 import { checkOrigin, noStore, requireAuth } from '../middlewares/auth.js';
 import { requireIdempotencyKey } from '../middlewares/idempotency.js';
 import { parseYmd } from '../utils/business-date.js';
@@ -129,7 +130,7 @@ const trendsForecastQuerySchema = Joi.object({
 
 // ---------- Deklarasi endpoint ----------
 
-export function createApiRouter({ prisma }) {
+export function createApiRouter({ prisma, bot }) {
     const router = Router();
     const publicController = createPublicController({ prisma });
     const authController = createAuthController({ prisma });
@@ -140,6 +141,7 @@ export function createApiRouter({ prisma }) {
     const productController = createProductController({ prisma });
     const stockInController = createStockInController({ prisma });
     const analyticsController = createAnalyticsController({ prisma });
+    const webhookController = createWhatsappWebhookController({ prisma, bot });
 
     // Katalog publik (FS-02)
     router.get('/public/products', validateQuery(listQuerySchema), publicController.listProducts);
@@ -197,6 +199,9 @@ export function createApiRouter({ prisma }) {
     router.get('/analytics/trends-forecast', noStore, requireAuth({ prisma }),
         validateQuery(trendsForecastQuerySchema), analyticsController.trendsForecast);
 
+    // Webhook WhatsApp (FS-08, kontrak §12). Tanpa checkOrigin/requireAuth: kliennya BSP (Kapso),
+    // bukan browser. Keamanannya tanda tangan webhook dan whitelist nomor pemilik.
+    router.post('/webhooks/whatsapp', webhookController.receive);
     // dst. — satu blok per tugas, sesuai kontrak
 
     return router;
