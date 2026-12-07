@@ -6,7 +6,7 @@ import { test } from "node:test";
 registerHooks({
   resolve(specifier, context, nextResolve) {
     if (specifier === "server-only") return { url: "data:text/javascript,export {}", shortCircuit: true };
-    if (context.parentURL?.includes("/src/lib/") && ["./products", "./product-price", "./stock-receipt-input"].includes(specifier)) {
+    if (context.parentURL?.includes("/src/lib/") && ["./products", "./product-price", "./stock-receipt-input", "./transactions"].includes(specifier)) {
       return nextResolve(specifier + ".ts", context);
     }
     return nextResolve(specifier, context);
@@ -14,6 +14,7 @@ registerHooks({
 });
 
 const inventory = await import("../src/lib/products.ts");
+const { getTransactions } = await import("../src/lib/transactions.ts");
 const { getDashboardOverview } = await import("../src/lib/dashboard.ts");
 const admin = { id: randomUUID(), name: "Admin demo" };
 const productInput = { name: "Produk satuan dus", category: "Biskuit", unit: "dus", opening_stock: 0, purchase_price: "10000" };
@@ -28,7 +29,8 @@ test("opsi trim dan tahan login ulang, pilihan terkunci mengikuti jumlah pemakai
   assert.equal(inventory.getProducts().options.categories.includes("Biskuit"), true);
   assert.deepEqual(inventory.getProductOptions("category").find(option => option.name === "Biskuit"),
     { name: "Biskuit", product_count: 0 });
-  assert.deepEqual(inventory.renameProductOption("unit", "bal", "kantong"), { name: "kantong" });
+  assert.deepEqual(inventory.createProductOption("unit", "sachet"), { name: "sachet" });
+  assert.deepEqual(inventory.renameProductOption("unit", "sachet", "kantong"), { name: "kantong" });
   assert.equal(inventory.deleteProductOption("unit", "kantong"), undefined);
   assert.equal(inventory.getProducts().options.units.includes("kantong"), false);
 
@@ -78,12 +80,12 @@ test("validasi hasil hitung dan pencatatan pecah kemasan per produk", () => {
   assert.equal(outMove.direction, "out");
   assert.equal(inMove.transaction_id, incoming.id);
   assert.equal(inMove.direction, "in");
-  assert.equal(inventory.getProductTransactions({ product_id: repacked.id }).data[0].matched_quantity, 3);
+  assert.equal(getTransactions({ product_id: repacked.id }).data[0].matched_quantity, 3);
 });
 
 test("penyesuaian menolak pratinjau usang tanpa menulis dan percobaan ulang sukses hanya menulis sekali", () => {
   const product = inventory.getProducts({ q: "Keripik Pisang" }).data[0];
-  const startingHistory = inventory.getProductTransactions({ product_id: product.id }).total;
+  const startingHistory = getTransactions({ product_id: product.id }).total;
   const startingMovements = inventory.getProductStockMovements(product.id).total;
   const input = { counted_stock: 45, expected_stock_before: 48, reason: "selisih_hitung_fisik" };
   const competing = { ...input, counted_stock: 46 };
@@ -93,7 +95,7 @@ test("penyesuaian menolak pratinjau usang tanpa menulis dan percobaan ulang suks
   assert.deepEqual(invalid, { code: "NO_CHANGES" });
   assert.equal(inventory.saveStockAdjustment(product.id, competing, randomUUID(), admin).type, "penyesuaian_stok");
   assert.deepEqual(inventory.saveStockAdjustment(product.id, input, staleKey, admin), { code: "PREVIEW_CHANGED", stock: 46 });
-  assert.equal(inventory.getProductTransactions({ product_id: product.id }).total, startingHistory + 1);
+  assert.equal(getTransactions({ product_id: product.id }).total, startingHistory + 1);
   assert.equal(inventory.getProductStockMovements(product.id).total, startingMovements + 1);
 
   const revised = { ...input, expected_stock_before: 46, counted_stock: 0 };
@@ -105,7 +107,7 @@ test("penyesuaian menolak pratinjau usang tanpa menulis dan percobaan ulang suks
   assert.deepEqual(inventory.saveStockAdjustment(product.id, revised, key, admin), saved);
   assert.deepEqual(inventory.saveStockAdjustment(product.id, { ...revised, counted_stock: 1 }, key, admin), { code: "IDEMPOTENCY_KEY_REUSED" });
   assert.equal(inventory.getProduct(product.id).stock, 0);
-  const history = inventory.getProductTransactions({ product_id: product.id });
+  const history = getTransactions({ product_id: product.id });
   assert.equal(history.total, startingHistory + 2);
   assert.equal(history.data.find(row => row.id === saved.id).matched_quantity, -46);
   const movements = inventory.getProductStockMovements(product.id);
@@ -140,7 +142,7 @@ test("penerimaan mencatat saldo aktual, berbagi nomor dengan stok awal, dan aman
   assert.deepEqual(inventory.saveStockReceipt({ ...previewed, quantity: 21 }, key, admin), { code: "IDEMPOTENCY_KEY_REUSED" });
   assert.equal(inventory.getProduct(product.id).stock, 73);
 
-  const rows = inventory.getProductTransactions({ product_id: product.id }).data;
+  const rows = getTransactions({ product_id: product.id }).data;
   const opening = rows.find(row => row.source === "opening_stock");
   assert.equal(new Set(rows.map(row => row.number)).size, 3);
   assert.ok(opening.number.startsWith("BM-"));
@@ -215,7 +217,7 @@ test("edit parsial menjaga stok dan snapshot riwayat serta membedakan foto absen
   const receiptInput = { product_id: product.id, quantity: 2, transaction_date: "2025-06-30" };
   const receipt = inventory.saveStockReceipt(receiptInput, randomUUID(), admin);
   const movements = inventory.getProductStockMovements(product.id);
-  const history = inventory.getProductTransactions({ product_id: product.id });
+  const history = getTransactions({ product_id: product.id });
   const photo = inventory.mockProductPhotoUpload(session, "image/png", Buffer.from("edit"));
   const patch = {
     name: ` ${product.name} `, purchase_price: "11000", normal_sale_price: null,
@@ -230,7 +232,7 @@ test("edit parsial menjaga stok dan snapshot riwayat serta membedakan foto absen
     [product.name, product.sku, "pak", 12, null, null]);
   assert.match(saved.photo_url, /^data:image\/png;base64,/);
   assert.deepEqual(inventory.getProductStockMovements(product.id), movements);
-  assert.deepEqual(inventory.getProductTransactions({ product_id: product.id }), history);
+  assert.deepEqual(getTransactions({ product_id: product.id }), history);
   assert.equal(inventory.getStockReceipt(receipt.id).items[0].purchase_price, "10000");
   assert.equal(inventory.saveStockReceipt(receiptInput, randomUUID(), admin).items[0].purchase_price, "11000");
   assert.equal(inventory.updateProduct(product.id, { description: "Baru" }, session).product.photo_url, saved.photo_url);

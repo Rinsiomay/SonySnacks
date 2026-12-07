@@ -1,26 +1,9 @@
 import "server-only";
 
 import { getActiveProducts, getRecentStockReceipts } from "./products";
+import type { TransactionRow } from "./transactions";
 
-export interface TransactionRow {
-  id: string;
-  number: string;
-  type: "penjualan" | "barang_masuk" | "penyesuaian_stok";
-  transaction_date: string;
-  created_at: string;
-  item_count: number;
-  product_summary: {
-    product_id: string;
-    name: string;
-    sku: string;
-    quantity: number;
-    unit: string;
-  }[];
-  buyer: { type: "partner" | "direct"; partner_id: string | null; name: string } | null;
-  source: "pabrik" | "opening_stock" | null;
-  net_sales: string | null;
-  matched_quantity: number | null;
-}
+export type { TransactionRow } from "./transactions";
 
 export interface DashboardOverview {
   period: { from: string; to: string };

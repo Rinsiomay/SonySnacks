@@ -7,7 +7,7 @@ import { SonySnackBrand } from "@/components/shared/sony-snack-brand";
 
 import { AdminDesktopNavigation } from "./admin-desktop-navigation";
 import { AdminMobileNavigation } from "./admin-mobile-navigation";
-import { inventoryHref, partnersHref, type AdminNavigationItem } from "./navigation-link";
+import { historyHref, inventoryHref, partnersHref, type AdminNavigationItem } from "./navigation-link";
 
 const dashboard = { icon: "dashboard", label: "Dashboard", href: "/dashboard" } satisfies AdminNavigationItem;
 const partners = { icon: "partners", label: "Mitra", href: partnersHref } satisfies AdminNavigationItem;
@@ -18,7 +18,7 @@ const desktopLinks: AdminNavigationItem[] = [
   dashboard,
   { icon: "inventory", label: "Produk & Stok", href: inventoryHref },
   partners,
-  { icon: "sales", label: "Riwayat Transaksi" },
+  { icon: "sales", label: "Riwayat Transaksi", href: historyHref },
   reports,
   analytics,
 ];
@@ -26,7 +26,7 @@ const desktopLinks: AdminNavigationItem[] = [
 const mobileLinks: AdminNavigationItem[] = [
   dashboard,
   { icon: "inventory", label: "Stok", href: inventoryHref },
-  { icon: "sales", label: "Riwayat" },
+  { icon: "sales", label: "Riwayat", href: historyHref },
 ];
 
 function LogoutForm() {

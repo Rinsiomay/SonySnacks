@@ -3,6 +3,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { stockReceiptUrl } from "@/components/features/inventory/product-url";
+import { historyHref } from "@/components/features/navigation/navigation-link";
 import { Button, buttonClassName } from "@/components/shared/button";
 import { FeedbackState } from "@/components/shared/feedback-state";
 import type { DashboardOverview, TransactionRow } from "@/lib/dashboard";
@@ -141,7 +142,9 @@ export function DashboardActivity({ transactions }: { transactions: TransactionR
           {transactions.map((transaction) => <ActivityRow key={transaction.id} transaction={transaction} />)}
         </ul>
       )}
-      <UnavailableLink>Lihat riwayat transaksi</UnavailableLink>
+      <Link href={historyHref} className={buttonClassName({ variant: "ghost", className: "px-0! text-asah-action-strong!" })}>
+        Lihat riwayat transaksi <ArrowRight aria-hidden="true" size={16} />
+      </Link>
     </section>
   );
 }
