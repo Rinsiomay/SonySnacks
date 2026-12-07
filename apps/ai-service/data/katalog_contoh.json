@@ -1,0 +1,11 @@
+{
+  "_catatan": "DATA CONTOH. Salinan produk dan mitra dummy dari apps/api/prisma/seed.js, dipakai saat DATABASE_URL kosong. Bukan katalog asli Sony Snack.",
+  "products": [
+    {"id": "00000000-0000-4000-8000-000000000001", "sku": "SKU-0001", "name": "Basreng", "unit": "bal", "stock": 50},
+    {"id": "00000000-0000-4000-8000-000000000002", "sku": "SKU-0002", "name": "Kerupuk", "unit": "bal", "stock": 40},
+    {"id": "00000000-0000-4000-8000-000000000003", "sku": "SKU-0003", "name": "Keripik Singkong Balado", "unit": "pak", "stock": 30},
+    {"id": "00000000-0000-4000-8000-000000000004", "sku": "SKU-0004", "name": "Makaroni Pedas", "unit": "toples", "stock": 12},
+    {"id": "00000000-0000-4000-8000-000000000005", "sku": "SKU-0005", "name": "Kacang Atom", "unit": "pak", "stock": 0}
+  ],
+  "partners": ["Mitra Dummy Toko 01", "Mitra Dummy Sales 01"]
+}

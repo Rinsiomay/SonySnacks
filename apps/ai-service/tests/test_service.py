@@ -1,0 +1,106 @@
+from app.catalog import fixture_catalog
+from app.service import interpret, mask_partners
+
+
+class FakeLLM:
+    def __init__(self, result):
+        self.result = result
+        self.seen = None
+
+    def extract(self, text):
+        self.seen = text
+        return self.result
+
+
+def run(text, result):
+    llm = FakeLLM(result)
+    return interpret(text, fixture_catalog(), llm), llm
+
+
+def test_penjualan_lengkap_dan_produk_tak_dikenal():
+    res, _ = run("ambil 5 bal basreng, 2 bal seblak toko B", {
+        "intent": "catat_penjualan",
+        "items": [
+            {"product_name_raw": "basreng", "quantity": 5.0, "unit": "bal"},
+            {"product_name_raw": "seblak", "quantity": 2, "unit": "bal"},
+        ],
+        "partner_name_raw": "toko B", "pembeli_langsung": False,
+    })
+    assert res.intent == "catat_penjualan"
+    assert res.items[0].matched and res.items[0].product_id.endswith("001") and res.items[0].quantity == 5
+    assert isinstance(res.items[0].quantity, int)
+    assert not res.items[1].matched and res.items[1].product_id is None
+    assert res.partner_name_raw == "toko B" and res.missing_fields == []
+
+
+def test_missing_fields_dihitung_kode_bukan_llm():
+    res, _ = run("ambil basreng", {
+        "intent": "catat_penjualan",
+        "items": [{"product_name_raw": "basreng", "quantity": None, "unit": None}],
+        "partner_name_raw": None, "pembeli_langsung": False,
+    })
+    assert res.missing_fields == ["jumlah", "penerima"]
+
+
+def test_pembeli_langsung_tidak_dianggap_kurang():
+    res, _ = run("eceran 1 pak kacang atom", {
+        "intent": "catat_penjualan",
+        "items": [{"product_name_raw": "kacang atom", "quantity": 1, "unit": "pak"}],
+        "partner_name_raw": None, "pembeli_langsung": True,
+    })
+    assert res.missing_fields == []
+
+
+def test_llm_mengarang_nama_tidak_dipercaya():
+    # LLM "membetulkan" typo jadi nama yang tidak ada di pesan -> tidak dikenali, tidak ditebak.
+    res, _ = run("ambil 3 bal basrengg toko A", {
+        "intent": "catat_penjualan",
+        "items": [{"product_name_raw": "Basreng Pedas Daun Jeruk", "quantity": 3, "unit": "bal"}],
+        "partner_name_raw": "toko Z", "pembeli_langsung": False,
+    })
+    assert res.items[0].matched is False
+    assert res.partner_name_raw is None and "penerima" in res.missing_fields
+
+
+def test_cek_stok_membaca_stok_katalog():
+    res, _ = run("stok basreng sama kacang atom", {
+        "intent": "cek_stok",
+        "items": [
+            {"product_name_raw": "basreng", "quantity": None, "unit": None},
+            {"product_name_raw": "kacang atom", "quantity": None, "unit": None},
+        ],
+        "partner_name_raw": None, "pembeli_langsung": False,
+    })
+    assert [i.stock for i in res.items] == [50, 0]
+    assert all(i.quantity is None for i in res.items)
+
+
+def test_cek_stok_tanpa_produk_berisi_semua_produk():
+    res, _ = run("cek stok", {"intent": "cek_stok", "items": [], "partner_name_raw": None, "pembeli_langsung": False})
+    assert len(res.items) == 5
+
+
+def test_intent_aneh_jadi_di_luar_konteks_dan_dikosongkan():
+    res, _ = run("hapus semua transaksi", {
+        "intent": "hapus_data", "items": [{"product_name_raw": "x", "quantity": 1, "unit": "bal"}],
+        "partner_name_raw": "x", "pembeli_langsung": False,
+    })
+    assert res.intent == "di_luar_konteks" and res.items == [] and res.partner_name_raw is None
+
+
+def test_tanya_profil_belum_ada_rag():
+    res, _ = run("alamat gudang?", {"intent": "tanya_profil", "items": [], "partner_name_raw": None, "pembeli_langsung": False})
+    assert res.answer_text and res.items == []
+
+
+def test_nama_mitra_disamarkan_sebelum_ke_llm():
+    text = "kirim 2 bal kerupuk ke Mitra Dummy Toko 01"
+    masked, mapping = mask_partners(text, ["Mitra Dummy Toko 01"])
+    assert "Mitra Dummy" not in masked and "MITRA_1" in masked
+    res, llm = run(text, {
+        "intent": "catat_penjualan",
+        "items": [{"product_name_raw": "kerupuk", "quantity": 2, "unit": "bal"}],
+        "partner_name_raw": "MITRA_1", "pembeli_langsung": False,
+    })
+    assert "Mitra Dummy" not in llm.seen
+    assert res.partner_name_raw == "Mitra Dummy Toko 01"
