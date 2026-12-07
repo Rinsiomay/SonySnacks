@@ -60,10 +60,11 @@ Semua endpoint di bawah wajib sesi (`401 AUTH_REQUIRED`), dan endpoint yang meng
 | `POST` | `/product-units` | Body `name` (1–10 karakter). Sama seperti kategori. |
 | `PATCH` | `/product-units/{name}` | Sama seperti kategori. |
 | `DELETE` | `/product-units/{name}` | Sama seperti kategori. |
-| `POST` | `/products/{id}/stock-adjustments` | Header `Idempotency-Key` (UUID) wajib. Body `counted_stock`, `reason`, `expected_stock_before`, `note?`. `201` dengan `TransactionDetail` jenis `penyesuaian_stok`; `400 INVALID_REQUEST` tanpa key; `404 NOT_FOUND`; `409 PREVIEW_CHANGED`; `422 NO_CHANGES`; `422 IDEMPOTENCY_KEY_REUSED`. |
+| `POST` | `/products/{id}/stock-adjustments` | Header `Idempotency-Key` (UUID) wajib. Body `counted_stock`, `reason`, `expected_stock_before`, `note?`. `201` dengan `TransactionDetail` jenis `penyesuaian_stok`; `400 INVALID_REQUEST` tanpa key; `404 NOT_FOUND` bila produk tidak ada atau nonaktif; `409 PREVIEW_CHANGED`; `422 NO_CHANGES`; `422 IDEMPOTENCY_KEY_REUSED`. |
 
 - `{name}` di path adalah nama tersimpan persis (di-encode URL, misalnya `Biskuit%20Kering`). `product_count` menghitung semua produk, aktif maupun arsip, yang memakai nama itu setelah trim tanpa beda kapital. Selama `product_count > 0`, pilihan tidak bisa diubah namanya atau dihapus.
 - `reason` bernilai `selisih_hitung_fisik`, `pecah_kemasan`, `rusak`, atau `kedaluwarsa`. Server menyimpan satu transaksi bernomor `PS-###` berurutan, satu item sebesar selisih mutlak, dan satu mutasi (`in` bila stok naik, `out` bila turun). Stok produk menjadi `counted_stock`. Transaksi lama tidak diubah.
+- Produk nonaktif (`active = false`) diperlakukan sama seperti produk tidak ada: ditolak `404 NOT_FOUND` tanpa menulis apa pun.
 - Bila stok tercatat sudah berbeda dari `expected_stock_before`, simpan ditolak `409 PREVIEW_CHANGED` tanpa menulis apa pun. Stok terbaru ada di `errors[0].current_stock`. Pengelola memeriksa ulang lalu menyimpan dengan key baru.
 - Key dan isian yang sama dalam 24 jam mengulang respons sukses yang tersimpan, tanpa membuat transaksi kedua. Key yang sama dengan isian lain mendapat `422 IDEMPOTENCY_KEY_REUSED`.
 

@@ -65,6 +65,7 @@ async function expectProblem(res, status, code) {
 async function counts() {
     const { rows } = await client.query(
         `SELECT (SELECT count(*) FROM transactions)::int AS transactions,
+                (SELECT count(*) FROM transaction_items)::int AS items,
                 (SELECT count(*) FROM stock_movements)::int AS movements,
                 (SELECT count(*) FROM idempotency_requests)::int AS idempotency`);
     return rows[0];
@@ -104,6 +105,18 @@ test('isian tidak valid 422 VALIDATION_ERROR; produk tidak ada 404', async () =>
         assert.ok(problem.errors.some((e) => e.path === path), `errors harus memuat ${path}`);
     }
     await expectProblem(await adjust(randomUUID(), VALID), 404, 'NOT_FOUND');
+});
+
+test('produk nonaktif diperlakukan seperti tidak ada: 404 NOT_FOUND tanpa menulis apa pun', async () => {
+    await client.query('UPDATE products SET active = false WHERE id = $1', [basreng.id]);
+    try {
+        const before = await counts();
+        await expectProblem(await adjust(basreng.id, VALID), 404, 'NOT_FOUND');
+        assert.deepEqual(await counts(), before);
+        assert.equal(await stockOf(basreng.id), 50);
+    } finally {
+        await client.query('UPDATE products SET active = true WHERE id = $1', [basreng.id]);
+    }
 });
 
 test('stok berubah sejak Periksa: 409 PREVIEW_CHANGED dengan stok terbaru, tanpa menulis apa pun', async () => {

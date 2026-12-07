@@ -26,9 +26,10 @@ export function createStockAdjustmentController({ prisma }) {
                     // Kunci produk dulu: permintaan identik yang bersamaan menunggu di sini,
                     // lalu mendapat respons tersimpan.
                     const products = await tx.$queryRaw`
-                        SELECT id, sku, name, unit, stock, purchase_price FROM products
+                        SELECT id, sku, name, unit, stock, purchase_price, active FROM products
                         WHERE id = ${productId}::uuid FOR UPDATE`;
-                    if (products.length === 0) {
+                    // Produk nonaktif diperlakukan sama seperti produk tidak ada (keputusan pemilik kontrak).
+                    if (products.length === 0 || !products[0].active) {
                         throw new HttpException({
                             status: 404, title: 'Not Found', code: 'NOT_FOUND', detail: 'Produk tidak ditemukan.',
                         });
