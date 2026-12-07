@@ -97,6 +97,7 @@ export function AdminMobileNavigation({
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const hasMenu = menuLinks.length > 0 || Boolean(menuAction);
   const menuVisible = open && hasMenu;
+  const menuIsCurrent = menuLinks.some(({ href }) => href !== undefined && href === currentHref);
 
   useEffect(() => {
     if (menuVisible) closeButtonRef.current?.focus();
@@ -155,7 +156,7 @@ export function AdminMobileNavigation({
                 aria-expanded={menuVisible}
                 aria-controls={panelId}
                 onClick={() => setOpen(!menuVisible)}
-                className={`${navigationItem} w-full font-semibold text-asah-ink hover:bg-asah-surface aria-expanded:bg-asah-cream aria-expanded:font-bold aria-expanded:text-asah-action-strong ${focus}`}
+                className={`${navigationItem} w-full font-semibold hover:bg-asah-surface aria-expanded:bg-asah-cream aria-expanded:font-bold aria-expanded:text-asah-action-strong ${menuIsCurrent ? "bg-asah-cream text-asah-action-strong" : "text-asah-ink"} ${focus}`}
               >
                 <Menu aria-hidden="true" size={22} className="shrink-0" />
                 Menu

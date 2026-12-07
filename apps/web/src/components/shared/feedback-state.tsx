@@ -9,7 +9,7 @@ const views = {
   success: { icon: CircleCheck, color: "bg-asah-success-bg text-asah-success", actionIcon: ArrowRight },
 };
 
-type FeedbackAction = { label: string; icon?: LucideIcon; appearance?: "outlined" } & (
+type FeedbackAction = { label: string; icon?: LucideIcon; appearance?: "outlined" | "primary" } & (
   | { href: string; onClick?: never }
   | { href?: never; onClick: MouseEventHandler<HTMLButtonElement> }
 );
@@ -31,7 +31,7 @@ export function FeedbackState({ state, title, description, action, variant = "ca
   const outlined = action?.appearance === "outlined";
   const actionStyle = outlined
     ? { variant: "secondary" as const, size: "sm" as const, className: "border-asah-line!" }
-    : { variant: "subtle" as const, size: "sm" as const };
+    : { variant: action?.appearance === "primary" ? "primary" as const : "subtle" as const, size: "sm" as const };
   const actionContent = action && ActionIcon && (
     <><ActionIcon aria-hidden="true" className={outlined ? "text-asah-action-strong" : undefined} size={16} />{action.label}</>
   );
