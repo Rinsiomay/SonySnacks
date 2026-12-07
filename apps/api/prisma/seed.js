@@ -2,6 +2,7 @@
 // - Tidak memuat identitas toko atau sales: semua mitra bernama "Mitra Dummy ...".
 // - Basreng dan Kerupuk mengikuti fixture TRX-025 (docs/kontrak-api.md §10).
 // - Stok awal dicatat seperti alur Tambah Produk: barang masuk opening_stock + item + mutasi.
+// - Daftar pilihan produk (FS-10): satuan pak/toples/bal dan kategori yang dipakai PRODUCTS.
 // PERHATIAN: seed mengosongkan SEMUA tabel dulu supaya bisa dijalankan ulang tanpa data dobel.
 import bcrypt from 'bcryptjs';
 import { createPrisma } from '../src/db.js';
@@ -30,9 +31,15 @@ const PARTNERS = [
     prices: { Basreng: 13500n, 'Keripik Singkong Balado': 11500n } },
 ];
 
+// Isi awal daftar pilihan produk (FS-10). Kategori diturunkan dari PRODUCTS supaya
+// setiap produk seed memakai kategori yang ada di daftar.
+const PRODUCT_UNITS = ['pak', 'toples', 'bal'];
+const PRODUCT_CATEGORIES = [...new Set(PRODUCTS.map((p) => p.category))];
+
 const TABLES = [
   'stock_movements', 'correction_logs', 'transaction_items', 'transactions', 'partner_prices', 'partners',
   'products', 'idempotency_requests', 'auth_sessions', 'users', 'historical_daily_revenue', 'revenue_forecasts',
+  'product_categories', 'product_units',
 ];
 
 // Tanggal usaha hari ini di zona Asia/Jakarta, sebagai nilai kolom DATE.
@@ -51,6 +58,9 @@ async function main() {
   try {
     await prisma.$transaction(async (tx) => {
       await tx.$executeRawUnsafe(`TRUNCATE TABLE ${TABLES.map((t) => `"${t}"`).join(', ')} RESTART IDENTITY CASCADE`);
+
+      await tx.productUnit.createMany({ data: PRODUCT_UNITS.map((name) => ({ name })) });
+      await tx.productCategory.createMany({ data: PRODUCT_CATEGORIES.map((name) => ({ name })) });
 
       const admin = await tx.user.create({ data: { ...ADMIN, passwordHash } });
 
@@ -109,7 +119,8 @@ async function main() {
         });
       }
     });
-    console.log(`Seed selesai: 1 admin, ${PRODUCTS.length} produk, ${PARTNERS.length} mitra dummy.`);
+    console.log(`Seed selesai: 1 admin, ${PRODUCTS.length} produk, ${PARTNERS.length} mitra dummy, `
+      + `${PRODUCT_CATEGORIES.length} kategori, ${PRODUCT_UNITS.length} satuan.`);
   } finally {
     await prisma.$disconnect();
   }

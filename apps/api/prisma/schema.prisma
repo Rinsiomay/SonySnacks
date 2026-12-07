@@ -47,8 +47,19 @@ enum ForecastStatus {
 enum TransactionType {
   penjualan
   barang_masuk
+  penyesuaian_stok
 
   @@map("transaction_type")
+}
+
+/// Hanya untuk transaksi penyesuaian_stok.
+enum AdjustmentReason {
+  selisih_hitung_fisik
+  pecah_kemasan
+  rusak
+  kedaluwarsa
+
+  @@map("adjustment_reason")
 }
 
 enum StockInSource {
@@ -151,7 +162,7 @@ model Product {
   category        String   @db.VarChar(50)
   description     String?
   photoUrl        String?  @map("photo_url") @db.VarChar(500)
-  /// ERD: varchar, pak/toples/bal. Ditegakkan CHECK products_unit_check.
+  /// Mengikuti daftar product_units, divalidasi API (tanpa FK).
   unit            String   @db.VarChar(10)
   /// Rupiah per satuan.
   purchasePrice   BigInt   @map("purchase_price")
@@ -207,6 +218,26 @@ model PartnerPrice {
   @@map("partner_prices")
 }
 
+// Daftar pilihan produk (FS-10). products.category dan products.unit tetap teks
+// tanpa FK; API memeriksa nilainya. Unik juga menurut lower(btrim(name)):
+// index product_categories_name_normalized_key dan product_units_name_normalized_key.
+
+model ProductCategory {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name      String   @unique @db.VarChar(50)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@map("product_categories")
+}
+
+model ProductUnit {
+  id        String   @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  name      String   @unique @db.VarChar(10)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@map("product_units")
+}
+
 // ---------- Analitik ----------
 
 model HistoricalDailyRevenue {
@@ -245,27 +276,29 @@ model RevenueForecast {
 // ---------- Transaksi, koreksi, dan mutasi stok ----------
 
 model Transaction {
-  id             String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
-  /// TRX-### atau BM-###, dibuat server.
-  number         String             @unique @db.VarChar(20)
-  type           TransactionType
+  id               String             @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  /// TRX-###, BM-###, atau PS-###, dibuat server.
+  number           String             @unique @db.VarChar(20)
+  type             TransactionType
   /// Tanggal usaha (Asia/Jakarta) untuk laporan.
-  date           DateTime           @db.Date
-  stockInSource  StockInSource?     @map("stock_in_source")
-  partnerId      String?            @map("partner_id") @db.Uuid
+  date             DateTime           @db.Date
+  stockInSource    StockInSource?     @map("stock_in_source")
+  /// Wajib untuk penyesuaian_stok, NULL untuk jenis lain.
+  adjustmentReason AdjustmentReason?  @map("adjustment_reason")
+  partnerId        String?            @map("partner_id") @db.Uuid
   /// Snapshot nama mitra saat transaksi.
-  partnerName    String?            @map("partner_name") @db.VarChar(150)
-  buyerName      String?            @map("buyer_name") @db.VarChar(150)
-  note           String?
-  channel        TransactionChannel
-  discountType   DiscountType?      @map("discount_type")
+  partnerName      String?            @map("partner_name") @db.VarChar(150)
+  buyerName        String?            @map("buyer_name") @db.VarChar(150)
+  note             String?
+  channel          TransactionChannel
+  discountType     DiscountType?      @map("discount_type")
   /// Rupiah bulat atau persen sampai 2 desimal.
-  discountValue  Decimal?           @map("discount_value") @db.Decimal(14, 2)
+  discountValue    Decimal?           @map("discount_value") @db.Decimal(14, 2)
   /// Rupiah.
-  discountAmount BigInt             @default(0) @map("discount_amount")
-  revision       Int                @default(1)
-  recordedBy     String             @map("recorded_by") @db.Uuid
-  createdAt      DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  discountAmount   BigInt             @default(0) @map("discount_amount")
+  revision         Int                @default(1)
+  recordedBy       String             @map("recorded_by") @db.Uuid
+  createdAt        DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
 
   partner        Partner?          @relation(fields: [partnerId], references: [id], onDelete: Restrict)
   recorder       User              @relation(fields: [recordedBy], references: [id], onDelete: Restrict)

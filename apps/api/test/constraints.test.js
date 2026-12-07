@@ -20,10 +20,14 @@ describe('master produk dan mitra', () => {
       { code: CHECK, constraint: 'products_stock_check' });
   }));
 
-  test('satuan di luar pak, toples, bal ditolak', () => inRollback(client, async () => {
+  // FS-10: satuan kini daftar tersimpan (product_units) yang dijaga API, bukan CHECK tetap.
+  test('satuan di luar isi awal diterima database (daftar dijaga API)', () => inRollback(client, async () => {
+    const userId = await insertUser(client);
     const productId = await insertProduct(client);
-    await expectDbError(client, `UPDATE products SET unit = 'kg' WHERE id = $1`, [productId],
-      { code: CHECK, constraint: 'products_unit_check' });
+    await client.query(`UPDATE products SET unit = 'dus' WHERE id = $1`, [productId]);
+    const { itemId } = await insertStockIn(client, { userId, productId });
+    const { rows } = await client.query(`UPDATE transaction_items SET unit = 'dus' WHERE id = $1 RETURNING unit`, [itemId]);
+    assert.equal(rows[0].unit, 'dus');
   }));
 
   test('harga beli negatif ditolak', () => inRollback(client, async () => {
@@ -104,6 +108,77 @@ describe('transaksi dan item', () => {
       `INSERT INTO transaction_items (transaction_id, product_id, product_name, quantity, unit, purchase_price)
        VALUES ($1, $2, 'Produk Tes', 1, 'bal', 11000)`,
       [transactionId, productId], { code: UNIQUE, constraint: 'transaction_items_transaction_id_product_id_key' });
+  }));
+});
+
+describe('pilihan produk (FS-10)', () => {
+  test('kategori kembar beda kapital dan spasi ditolak', () => inRollback(client, async () => {
+    await client.query(`INSERT INTO product_categories (name) VALUES ('Biskuit')`);
+    await expectDbError(client, `INSERT INTO product_categories (name) VALUES (' biskuit ')`, [],
+      { code: UNIQUE, constraint: 'product_categories_name_normalized_key' });
+  }));
+
+  test('satuan kembar beda kapital dan spasi ditolak', () => inRollback(client, async () => {
+    await client.query(`INSERT INTO product_units (name) VALUES ('dus')`);
+    await expectDbError(client, `INSERT INTO product_units (name) VALUES (' DUS ')`, [],
+      { code: UNIQUE, constraint: 'product_units_name_normalized_key' });
+  }));
+
+  test('nama pilihan kosong ditolak', () => inRollback(client, async () => {
+    await expectDbError(client, `INSERT INTO product_categories (name) VALUES ('  ')`, [],
+      { code: CHECK, constraint: 'product_categories_name_not_blank_check' });
+    await expectDbError(client, `INSERT INTO product_units (name) VALUES ('  ')`, [],
+      { code: CHECK, constraint: 'product_units_name_not_blank_check' });
+  }));
+});
+
+describe('penyesuaian stok (FS-10)', () => {
+  test('penyesuaian stok bernomor PS dengan alasan diterima', () => inRollback(client, async () => {
+    const userId = await insertUser(client);
+    const { rows } = await client.query(
+      `INSERT INTO transactions (number, type, date, channel, adjustment_reason, recorded_by)
+       VALUES ('PS-901', 'penyesuaian_stok', CURRENT_DATE, 'dashboard', 'rusak', $1) RETURNING id`,
+      [userId]);
+    assert.equal(rows.length, 1);
+  }));
+
+  test('penyesuaian stok tanpa alasan atau dengan asal barang ditolak', () => inRollback(client, async () => {
+    const userId = await insertUser(client);
+    await expectDbError(client,
+      `INSERT INTO transactions (number, type, date, channel, recorded_by) VALUES ('PS-902', 'penyesuaian_stok', CURRENT_DATE, 'dashboard', $1)`,
+      [userId], { code: CHECK, constraint: 'transactions_type_fields_check' });
+    await expectDbError(client,
+      `INSERT INTO transactions (number, type, date, channel, adjustment_reason, stock_in_source, recorded_by)
+       VALUES ('PS-903', 'penyesuaian_stok', CURRENT_DATE, 'dashboard', 'rusak', 'pabrik', $1)`,
+      [userId], { code: CHECK, constraint: 'transactions_type_fields_check' });
+  }));
+
+  test('penjualan atau barang masuk dengan alasan penyesuaian ditolak', () => inRollback(client, async () => {
+    const userId = await insertUser(client);
+    await expectDbError(client,
+      `INSERT INTO transactions (number, type, date, channel, adjustment_reason, recorded_by)
+       VALUES ('TRX-905', 'penjualan', CURRENT_DATE, 'dashboard', 'rusak', $1)`,
+      [userId], { code: CHECK, constraint: 'transactions_type_fields_check' });
+    await expectDbError(client,
+      `INSERT INTO transactions (number, type, date, channel, stock_in_source, adjustment_reason, recorded_by)
+       VALUES ('BM-906', 'barang_masuk', CURRENT_DATE, 'dashboard', 'pabrik', 'rusak', $1)`,
+      [userId], { code: CHECK, constraint: 'transactions_type_fields_check' });
+  }));
+
+  test('penyesuaian stok bernomor selain PS ditolak', () => inRollback(client, async () => {
+    const userId = await insertUser(client);
+    await expectDbError(client,
+      `INSERT INTO transactions (number, type, date, channel, adjustment_reason, recorded_by)
+       VALUES ('BM-907', 'penyesuaian_stok', CURRENT_DATE, 'dashboard', 'rusak', $1)`,
+      [userId], { code: CHECK, constraint: 'transactions_number_check' });
+  }));
+
+  test('alasan penyesuaian di luar enum ditolak', () => inRollback(client, async () => {
+    const userId = await insertUser(client);
+    await expectDbError(client,
+      `INSERT INTO transactions (number, type, date, channel, adjustment_reason, recorded_by)
+       VALUES ('PS-908', 'penyesuaian_stok', CURRENT_DATE, 'dashboard', 'hilang', $1)`,
+      [userId], { code: '22P02' });
   }));
 });
 
