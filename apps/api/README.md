@@ -1,6 +1,6 @@
 # apps/api
 
-Backend Express Sony Snack. Isi saat ini: database (tugas FS-01) berupa skema Prisma dari `docs/erd.md`, migrasi, dan seed sementara; katalog publik (FS-02); login, sesi, dan dashboard privat (FS-03); produk, foto produk, barang masuk, dan mutasi stok (FS-04); pilihan produk dan penyesuaian stok (FS-10); serta skrip impor histori dan perkiraan dari Data Science dan endpoint tren-perkiraan `GET /analytics/trends-forecast` (FS-11). Endpoint berikutnya menyusul di FS-05 dan seterusnya.
+Backend Express Sony Snack. Isi saat ini: database (tugas FS-01) berupa skema Prisma dari `docs/erd.md`, migrasi, dan seed sementara; katalog publik (FS-02); login, sesi, dan dashboard privat (FS-03); produk, foto produk, barang masuk, dan mutasi stok (FS-04); pilihan produk dan penyesuaian stok (FS-10); skrip impor histori dan perkiraan dari Data Science dan endpoint tren-perkiraan `GET /analytics/trends-forecast` (FS-11); serta gerbang webhook bot WhatsApp lewat Kapso (FS-08). Endpoint berikutnya menyusul di FS-05 dan seterusnya.
 
 ## Kebutuhan
 
@@ -16,7 +16,7 @@ cp .env.example .env          # lalu isi DATABASE_URL dan SEED_ADMIN_PASSWORD
 npm run db:deploy             # terapkan migrasi
 npm run db:generate           # buat Prisma Client
 npm run db:seed               # isi data sementara
-npm test                      # cek constraint, seed, katalog publik, login, produk, pilihan produk, penyesuaian stok, impor, tren dan perkiraan
+npm test                      # cek constraint, seed, katalog publik, login, produk, pilihan produk, penyesuaian stok, impor, tren dan perkiraan, webhook WhatsApp
 ```
 
 Setelah menarik perubahan yang membawa migrasi baru (misalnya FS-10), jalankan lagi `npm run db:deploy` lalu `npm run db:generate` sebelum `npm test` atau menjalankan server.
@@ -158,6 +158,66 @@ Konfigurasi di `.env`, dibaca setiap permintaan:
 
 Nilai `OPERATIONAL_START_DATE` atau `ANALYTICS_DATA_MODE` yang tidak sah membuat endpoint menjawab `500 INTERNAL_ERROR` dan penyebabnya dicatat di log server.
 
+## Webhook WhatsApp (FS-08)
+
+`POST /webhooks/whatsapp` menerima webhook dari Kapso (BSP resmi, instant setup dengan nomor uji). Endpoint ini tidak memakai sesi atau pemeriksaan Origin karena kliennya Kapso, bukan browser. Urutan pemeriksaan (kontrak §12):
+
+1. Tanda tangan `X-Webhook-Signature` harus sama dengan HMAC-SHA256 hex atas body mentah memakai `KAPSO_WEBHOOK_SECRET`. Tanda tangan tidak ada, salah, atau secret belum diisi: `403 FORBIDDEN` problem+json, tidak diteruskan ke mana pun.
+2. Event selain `X-Webhook-Event: whatsapp.message.received` dijawab `200` dan diabaikan.
+3. Setiap pesan (payload tunggal atau batch `{ batch: true, data: [...] }`) dicek bentuknya, lalu nomor pengirim (`message.from`, angka saja) dicocokkan dengan `WHATSAPP_OWNER_NUMBERS`. Pengirim di luar whitelist tidak dibalas, tidak diteruskan ke ai-service, dan tidak menyentuh database. Log tidak memuat nomor atau isi pesan.
+4. `message.id` yang sudah pernah diterima dibuang (Kapso mengirim ulang bila tidak dapat `200` dalam 10 detik).
+5. Pesan teks diteruskan ke ai-service `POST /internal/interpret` dengan `{ message_id, text, business_date }`. Jawabannya divalidasi Joi.
+
+Permintaan bertanda tangan sah selalu dijawab `200`, termasuk saat ai-service atau pengiriman balasan gagal, supaya Kapso tidak mengirim ulang atau menjeda webhook.
+
+Perilaku bot:
+
+- `cek_stok`: stok dibaca dari PostgreSQL berdasarkan `product_id` dari ai-service; angka `stock` dari ai-service tidak dipakai. Tanpa produk disebut, semua produk aktif ditampilkan.
+- `catat_penjualan`: produk dicocokkan dengan produk aktif, mitra dicocokkan dengan nama mitra aktif persis (tanpa beda kapital). Produk atau mitra tidak dikenal, data kurang, jumlah bukan bilangan bulat, satuan berbeda dari katalog, atau stok kurang dibalas tanpa menulis apa pun. Bila lolos, bot mengirim ringkasan (produk, jumlah, satuan, stok sekarang, penerima, tanggal) dan meminta YA atau BATAL. Harga dan total belum ditampilkan karena menunggu `POST /sales/calculate-preview` (FS-06).
+- Balasan YA: **belum menyimpan apa pun**. `POST /sales` (FS-06) belum ada, jadi bot menjawab bahwa simpan lewat bot belum aktif dan meminta pemilik mencatat lewat web. Titik sambungnya ada di `src/bot/sale-booker.js`.
+- Balasan BATAL membuang draf. Draf berumur 10 menit; lewat dari itu bot meminta pesan dikirim ulang.
+- `di_luar_konteks` dibalas sopan dengan arahan ke dashboard web. `tanya_profil` meneruskan `answer_text` dari ai-service. `/start` dibalas salam tanpa ke ai-service.
+- Draf yang menunggu konfirmasi dan daftar `message.id` yang sudah diproses disimpan di memori proses Express selama 10 menit. Keduanya **hilang saat server restart** dan hanya benar untuk satu proses API.
+- Tidak ada penulisan database di FS-08.
+
+Variabel lingkungan (contoh di `.env.example`, isi aslinya hanya di `.env`):
+
+| Variabel | Arti |
+|---|---|
+| `KAPSO_WEBHOOK_SECRET` | Secret webhook dari Kapso. Kosong berarti semua permintaan webhook ditolak. |
+| `WHATSAPP_OWNER_NUMBERS` | Nomor WhatsApp pemilik, format internasional tanpa `+`, dipisah koma. Kosong berarti semua pengirim ditolak. |
+| `KAPSO_API_KEY` | API key Kapso untuk mengirim balasan (header `X-API-Key`). |
+| `KAPSO_PHONE_NUMBER_ID` | Phone number id nomor uji Kapso. |
+| `KAPSO_API_BASE_URL` | Default `https://api.kapso.ai/meta/whatsapp/v24.0`. Balasan dikirim ke `{base}/{phone_number_id}/messages`. |
+| `AI_SERVICE_URL` | Alamat ai-service, default `http://127.0.0.1:8001`. |
+| `AI_SERVICE_TIMEOUT_MS` | Batas waktu panggilan ai-service, default 8000. |
+
+### Mencoba webhook di lokal
+
+1. Jalankan ai-service di port 8001 sesuai `apps/ai-service/README.md`. Jalankan dengan `DATABASE_URL` ke database lokal yang sama (pakai user baca saja). Tanpa itu ai-service memakai katalog contoh yang id produknya tidak ada di database, sehingga semua produk dianggap tidak dikenal.
+2. Isi `.env` dengan nilai uji, misalnya `KAPSO_WEBHOOK_SECRET=secret-lokal` dan `WHATSAPP_OWNER_NUMBERS=6280000000001` (nomor palsu), lalu `npm run dev`.
+3. Kirim permintaan bertanda tangan dari folder `apps/api`:
+
+   ```bash
+   node -e "
+   const { createHmac } = require('node:crypto');
+   const body = JSON.stringify({
+     message: { id: 'wamid.lokal-' + Date.now(), type: 'text', from: '6280000000001',
+       text: { body: 'stok basreng' }, kapso: { direction: 'inbound' } },
+     conversation: { phone_number: '6280000000001' }, phone_number_id: 'uji',
+   });
+   const sig = createHmac('sha256', 'secret-lokal').update(body).digest('hex');
+   fetch('http://localhost:3000/api/v1/webhooks/whatsapp', { method: 'POST', body,
+     headers: { 'content-type': 'application/json', 'x-webhook-event': 'whatsapp.message.received', 'x-webhook-signature': sig } })
+     .then((r) => console.log(r.status));
+   "
+   ```
+
+   Jawaban `200` berarti diterima. Balasan bot dikirim ke Kapso, jadi butuh `KAPSO_API_KEY` dan `KAPSO_PHONE_NUMBER_ID` asli. Tanpa itu pengiriman gagal dan hanya tercatat di log server (`[webhook] balasan gagal dikirim`).
+4. Untuk Kapso sungguhan: buka server ke internet dengan ngrok atau cloudflared, lalu daftarkan URL `https://<alamat>/api/v1/webhooks/whatsapp` beserta secret-nya di Kapso untuk event `whatsapp.message.received`. Hanya instant setup dengan nomor uji; mode coexisting dilarang.
+
+Kanal cadangan Telegram belum dibuat, menunggu keputusan kontrak (§12 baru mendefinisikan `POST /webhooks/whatsapp`).
+
 
 ## Skrip
 
@@ -170,7 +230,7 @@ Nilai `OPERATIONAL_START_DATE` atau `ANALYTICS_DATA_MODE` yang tidak sah membuat
 | `db:reset` | Hapus database, terapkan ulang migrasi, lalu seed. |
 | `db:import-history` | Impor histori harian serahan DS ke `historical_daily_revenue` (pola ganti sumber). |
 | `db:import-forecast` | Impor JSON perkiraan serahan DS ke `revenue_forecasts` (`--file` wajib). |
-| `test` | Tes constraint database, seed, katalog publik, login, produk, pilihan produk, penyesuaian stok, impor histori serta perkiraan, dan tren dan perkiraan (`node:test`). |
+| `test` | Tes constraint database, seed, katalog publik, login, produk, pilihan produk, penyesuaian stok, impor histori serta perkiraan, tren dan perkiraan, dan webhook WhatsApp (`node:test`). |
 | `start` | Jalankan server produksi (node src/server.js). |
 | `dev` | Jalankan server mode pengembangan (nodemon, restart otomatis saat file berubah). |
 
