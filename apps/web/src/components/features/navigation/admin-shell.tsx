@@ -7,10 +7,10 @@ import { SonySnackBrand } from "@/components/shared/sony-snack-brand";
 
 import { AdminDesktopNavigation } from "./admin-desktop-navigation";
 import { AdminMobileNavigation } from "./admin-mobile-navigation";
-import { inventoryHref, type AdminNavigationItem } from "./navigation-link";
+import { inventoryHref, partnersHref, type AdminNavigationItem } from "./navigation-link";
 
 const dashboard = { icon: "dashboard", label: "Dashboard", href: "/dashboard" } satisfies AdminNavigationItem;
-const partners = { icon: "partners", label: "Mitra" } satisfies AdminNavigationItem;
+const partners = { icon: "partners", label: "Mitra", href: partnersHref } satisfies AdminNavigationItem;
 const reports = { icon: "reports", label: "Rekap Penjualan" } satisfies AdminNavigationItem;
 const analytics = { icon: "analytics", label: "Analitik" } satisfies AdminNavigationItem;
 
@@ -44,11 +44,13 @@ export function AdminShell({
   name,
   currentHref,
   mainClassName = "gap-asah-20 py-asah-24",
+  hideMobileNavigation = false,
   children,
 }: {
   name: string;
   currentHref: string;
   mainClassName?: string;
+  hideMobileNavigation?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -69,14 +71,16 @@ export function AdminShell({
       <main className={`grid min-w-0 content-start px-asah-20 min-[810px]:p-asah-32 ${mainClassName}`}>
         {children}
       </main>
-      <div className="sticky bottom-0 mt-auto max-h-dvh shrink-0 overflow-y-auto bg-asah-surface px-asah-16 pt-asah-12 pb-[max(var(--spacing-asah-14),env(safe-area-inset-bottom))] min-[810px]:hidden">
-        <AdminMobileNavigation
-          currentHref={currentHref}
-          links={mobileLinks}
-          menuLinks={[partners, reports, analytics]}
-          menuAction={<LogoutForm />}
-        />
-      </div>
+      {!hideMobileNavigation && (
+        <div className="sticky bottom-0 mt-auto max-h-dvh shrink-0 overflow-y-auto bg-asah-surface px-asah-16 pt-asah-12 pb-[max(var(--spacing-asah-14),env(safe-area-inset-bottom))] min-[810px]:hidden">
+          <AdminMobileNavigation
+            currentHref={currentHref}
+            links={mobileLinks}
+            menuLinks={[partners, reports, analytics]}
+            menuAction={<LogoutForm />}
+          />
+        </div>
+      )}
     </div>
   );
 }

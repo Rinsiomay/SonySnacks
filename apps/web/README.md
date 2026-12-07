@@ -132,3 +132,29 @@ Uji modul mock di Node.js 24 dengan `node --disable-warning=MODULE_TYPELESS_PACK
 | Stok berubah | [1280 px](docs/fs-10/stok-berubah-1280.png) | [390 px](docs/fs-10/stok-berubah-390.png) |
 | Penyesuaian berhasil | [1280 px](docs/fs-10/berhasil-1280.png) | [390 px](docs/fs-10/berhasil-390.png) |
 | Detail dengan riwayat penyesuaian | [1280 px](docs/fs-10/detail-riwayat-1280.png) | [390 px](docs/fs-10/detail-riwayat-390.png) |
+
+## Demo FS-05
+
+1. Masuk dengan akun demo. Buka **Mitra** dari sidebar desktop atau **Menu** di HP. Daftar berisi toko dan sales fiktif, termasuk satu mitra tanpa kontak.
+2. Cari nama mitra dan ganti filter **Semua**, **Toko**, atau **Sales**. Untuk hasil tanpa kecocokan, cari `tidak ditemukan 99`, lalu pilih **Hapus kriteria**. Buka `/dashboard/mitra?page_size=2` untuk mencoba paginasi. Pencarian atau filter baru kembali ke halaman pertama.
+3. Buka `/dashboard/mitra?demo=empty` untuk mulai dari daftar kosong. Pilih **Tambah mitra**, isi nama dan jenis, lalu simpan. Detail menampilkan kode yang dibuat otomatis. Edit profil, kosongkan kontak, dan muat ulang untuk memeriksa hasilnya. Nama yang sama setelah trim dan pencocokan tanpa beda kapital ditolak.
+4. Buka **Toko A**, pilih **Kelola harga acuan**, lalu ubah harga **Keripik Pisang** dan tambahkan **Kacang Bawang**. Produk pada baris lama terkunci dan satuan produk baru muncul otomatis. Kosongkan harga di baris baru lalu simpan untuk melihat pesan pada baris terkait. Jika dibatalkan, detail tetap menampilkan harga awal. Ulangi dengan harga yang valid, termasuk `0`, dan periksa kedua perubahan tersimpan sekaligus. **Toko B** menunjukkan detail tanpa harga acuan.
+
+Layar memakai mock `src/lib/partners.ts` untuk profil dan harga acuan. Editor membaca produk dan satuan dari `src/lib/products.ts`. Dataset kosong terpisah dari data contoh utama. Perubahan bertahan selama proses web berjalan dan kembali ke data awal setelah proses dimulai ulang.
+
+Jalankan `node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/*.test.mjs` dari `apps/web` untuk memeriksa bentuk respons, validasi profil, dan penyimpanan batch bersama uji inventaris.
+
+| Keadaan build produksi | Desktop | HP |
+| --- | --- | --- |
+| Daftar terisi | [1280 px](docs/fs-05/daftar-terisi-1280.png) | [390 px](docs/fs-05/daftar-terisi-390.png) |
+| Daftar kosong | [1280 px](docs/fs-05/daftar-kosong-1280.png) | [390 px](docs/fs-05/daftar-kosong-390.png) |
+| Hasil filter tanpa kecocokan | [1280 px](docs/fs-05/hasil-filter-kosong-1280.png) | [390 px](docs/fs-05/hasil-filter-kosong-390.png) |
+| Paginasi | [1280 px](docs/fs-05/paginasi-1280.png) | [390 px](docs/fs-05/paginasi-390.png) |
+| Detail mitra | [1280 px](docs/fs-05/detail-mitra-1280.png) | [390 px](docs/fs-05/detail-mitra-390.png) |
+| Detail tanpa harga acuan | [1280 px](docs/fs-05/harga-acuan-kosong-1280.png) | [390 px](docs/fs-05/harga-acuan-kosong-390.png) |
+| Form Tambah Mitra | [1280 px](docs/fs-05/tambah-mitra-1280.png) | [390 px](docs/fs-05/tambah-mitra-390.png) |
+| Form Edit Mitra | [1280 px](docs/fs-05/edit-mitra-1280.png) | [390 px](docs/fs-05/edit-mitra-390.png) |
+| Validasi profil | [1280 px](docs/fs-05/profil-error-1280.png) | [390 px](docs/fs-05/profil-error-390.png) |
+| Editor tanpa harga acuan | [1280 px](docs/fs-05/editor-kosong-1280.png) | [390 px](docs/fs-05/editor-kosong-390.png) |
+| Editor batch | [1280 px](docs/fs-05/editor-batch-1280.png) | [390 px](docs/fs-05/editor-batch-390.png) |
+| Editor dengan kesalahan baris | [1280 px](docs/fs-05/editor-error-1280.png) | [390 px](docs/fs-05/editor-error-390.png) |
