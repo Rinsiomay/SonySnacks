@@ -1,31 +1,14 @@
-import { formatRevenue, formatRevenuePeriod } from "@/components/shared/revenue-format";
+import { revenueBarHeight, revenueChartScale } from "@/components/shared/revenue-chart-scale";
+import { formatRevenue, formatRevenueAxisPeriod, formatRevenuePeriod } from "@/components/shared/revenue-format";
 import type { AnalyticsGroup, RevenuePoint } from "@/lib/analytics";
 
-const shortDate = new Intl.DateTimeFormat("id-ID", { timeZone: "Asia/Jakarta", day: "numeric", month: "short" });
-const shortMonth = new Intl.DateTimeFormat("id-ID", { timeZone: "Asia/Jakarta", month: "short", year: "2-digit" });
 const axisNumber = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2 });
 const groupUnits: Record<AnalyticsGroup, string> = { day: "hari", week: "minggu", month: "bulan" };
 const zero = BigInt(0);
 const million = 1_000_000;
 
-function axisLabel({ from, to }: RevenuePoint, group: AnalyticsGroup) {
-  const start = new Date(from);
-  if (group === "month") return shortMonth.format(start);
-  return shortDate.formatRange(start, new Date(to));
-}
-
 export function RevenueChart({ series, groupBy, revenue }: { series: RevenuePoint[]; groupBy: AnalyticsGroup; revenue: string | null }) {
-  let max = zero;
-  let lastKnown = -1;
-  for (const [index, point] of series.entries()) {
-    if (point.revenue === null) continue;
-    lastKnown = index;
-    const value = BigInt(point.revenue);
-    if (value > max) max = value;
-  }
-
-  const step = max > zero ? BigInt(10) ** BigInt(max.toString().length - 1) : BigInt(million);
-  const ceiling = max > zero ? (max / step + BigInt(1)) * step : BigInt(5) * step;
+  const { ceiling, lastKnown } = revenueChartScale(series, true);
   const unit = ceiling >= BigInt(million) ? million : 1;
   const ticks = [ceiling, ceiling / BigInt(2), zero];
   const hasGap = revenue === null;
@@ -64,11 +47,11 @@ export function RevenueChart({ series, groupBy, revenue }: { series: RevenuePoin
                   {point.revenue !== null && point.revenue !== "0" && (
                     <div
                       className={`w-[48%] min-w-1 max-w-12 rounded-t-sm ${index === lastKnown ? "bg-asah-action-strong" : "bg-asah-action-strong/45"}`}
-                      style={{ height: `${Math.max(0.1, Number(BigInt(point.revenue) * BigInt(1000) / ceiling) / 10)}%` }}
+                      style={{ height: `${revenueBarHeight(BigInt(point.revenue), ceiling)}%` }}
                     />
                   )}
                 </div>
-                <p className="px-asah-4 pt-asah-6 pb-asah-4 text-center">{axisLabel(point, groupBy)}</p>
+                <p className="px-asah-4 pt-asah-6 pb-asah-4 text-center">{formatRevenueAxisPeriod(point, groupBy)}</p>
               </div>
             ))}
           </div>

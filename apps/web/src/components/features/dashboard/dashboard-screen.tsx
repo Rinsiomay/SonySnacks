@@ -5,11 +5,12 @@ import type { AnalyticsResult } from "@/lib/analytics";
 import type { DashboardOverview } from "@/lib/dashboard";
 
 import { DashboardActivity, DashboardShortcuts, DashboardSummary } from "./dashboard-overview";
+import { DashboardSalesTrend } from "./dashboard-sales-trend";
 
-export function DashboardScreen({ name, overview, forecast }: {
+export function DashboardScreen({ name, overview, analytics }: {
   name: string;
   overview: DashboardOverview;
-  forecast: Pick<AnalyticsResult, "forecasts" | "data_mode">;
+  analytics: AnalyticsResult;
 }) {
   return (
     <AdminShell name={name} currentHref="/dashboard">
@@ -21,7 +22,8 @@ export function DashboardScreen({ name, overview, forecast }: {
       />
       <DashboardShortcuts />
       <DashboardSummary overview={overview} />
-      <RevenueForecastPanel forecasts={forecast.forecasts} dummy={forecast.data_mode === "dummy"} wide />
+      <DashboardSalesTrend analytics={analytics} />
+      <RevenueForecastPanel forecasts={analytics.forecasts} simulated={analytics.data_mode === "dummy"} wide />
       <DashboardActivity transactions={overview.recent_transactions} />
     </AdminShell>
   );

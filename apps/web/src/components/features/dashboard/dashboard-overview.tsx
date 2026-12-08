@@ -2,7 +2,7 @@ import { ArrowRight, CalendarDays, PackagePlus, Plus, Receipt } from "lucide-rea
 import Link from "next/link";
 
 import { stockReceiptUrl } from "@/components/features/inventory/product-url";
-import { analyticsHref, historyHref } from "@/components/features/navigation/navigation-link";
+import { historyHref } from "@/components/features/navigation/navigation-link";
 import { Button, buttonClassName } from "@/components/shared/button";
 import { FeedbackState } from "@/components/shared/feedback-state";
 import type { DashboardOverview, TransactionRow } from "@/lib/dashboard";
@@ -81,9 +81,6 @@ export function DashboardSummary({ overview }: { overview: DashboardOverview }) 
           </div>
         ))}
       </dl>
-      <Link href={analyticsHref} className={buttonClassName({ variant: "ghost", className: "px-0! text-asah-action-strong!" })}>
-        Lihat Analitik <ArrowRight aria-hidden="true" size={16} />
-      </Link>
     </section>
   );
 }

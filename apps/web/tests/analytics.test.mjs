@@ -27,6 +27,25 @@ test("histori memakai kelompok Senin dan memotong kedua batas rentang", async ()
   ]);
 });
 
+test("tren Dashboard memakai bulan berjalan WIB dan seri mingguan yang sama dengan Analitik", async () => {
+  const { getAnalytics, getAnalyticsContext, getDashboardAnalytics } = await loadAnalytics();
+  const now = new Date("2026-12-07T17:00:00Z");
+  const actual = getDashboardAnalytics(getAnalyticsContext(now, ""));
+  assert.deepEqual(actual.period, { from: "2026-12-01", to: "2026-12-08" });
+  assert.equal(actual.group_by, "week");
+  assert.equal(actual.data_mode, "actual");
+  assert.deepEqual(actual.series.map(({ from, to, revenue }) => [from, to, revenue]), [
+    ["2026-12-01", "2026-12-06", null],
+    ["2026-12-07", "2026-12-08", null],
+  ]);
+
+  const demo = getAnalyticsContext(now, "gap");
+  const dashboard = getDashboardAnalytics(demo);
+  assert.deepEqual(dashboard.period, { from: "2026-06-01", to: "2026-06-28" });
+  assert.deepEqual(dashboard.series.map(({ revenue }) => revenue), ["2400000", null, "0", "4000000"]);
+  assert.deepEqual(dashboard, getAnalytics({ period: dashboard.period, groupBy: dashboard.group_by }, demo));
+});
+
 test("cutover memilih satu sumber dan menjumlah net_sales terbaru dari catatan Riwayat", async () => {
   const { getAnalytics, getAnalyticsContext } = await loadAnalytics();
   const period = { from: "2026-06-29", to: "2026-07-01" };

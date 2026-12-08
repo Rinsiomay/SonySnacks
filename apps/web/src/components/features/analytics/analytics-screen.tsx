@@ -1,7 +1,8 @@
 import { AdminShell } from "@/components/features/navigation/admin-shell";
 import { analyticsHref } from "@/components/features/navigation/navigation-link";
 import { PageHeader } from "@/components/shared/page-header";
-import { DummyRevenueLabel, RevenueForecastPanel } from "@/components/shared/revenue-forecast";
+import { RevenueForecastPanel } from "@/components/shared/revenue-forecast";
+import { RevenueSimulationLabel } from "@/components/shared/revenue-simulation-label";
 import type { AnalyticsGroup, AnalyticsResult } from "@/lib/analytics";
 import type { ReportPeriod } from "@/lib/report-period";
 
@@ -25,7 +26,7 @@ export function AnalyticsScreen({ name, dates, groupBy, result, validDates, erro
           description="Pantau tren pendapatan penjualan dan perkiraan periode berikutnya."
           variant="plain"
         />
-        {result.data_mode === "dummy" && <DummyRevenueLabel />}
+        {result.data_mode === "dummy" && <RevenueSimulationLabel />}
       </div>
       <div className="grid min-w-0 items-start gap-asah-16 min-[1100px]:grid-cols-[minmax(0,1fr)_290px]">
         <section aria-labelledby="revenue-trend" className="min-w-0 space-y-asah-12 rounded-2xl bg-asah-white p-asah-16 inset-ring inset-ring-asah-line min-[810px]:p-asah-20">

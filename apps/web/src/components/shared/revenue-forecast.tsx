@@ -1,15 +1,7 @@
 import { BASELINE_FORECAST_METHOD, HYBRID_FORECAST_METHOD, type RevenueForecast } from "@/lib/analytics";
 
 import { formatRevenue, formatRevenuePeriod, formatRevenueUpdate } from "./revenue-format";
-
-export function DummyRevenueLabel() {
-  return (
-    <p className="flex flex-wrap items-center gap-x-asah-8 gap-y-asah-4 text-xs/4 text-asah-text-secondary">
-      <strong className="rounded-md bg-asah-cream px-asah-8 py-asah-4 text-[11px] leading-3 text-asah-action-strong">DUMMY</strong>
-      Angka simulasi untuk demonstrasi.
-    </p>
-  );
-}
+import { RevenueSimulationLabel } from "./revenue-simulation-label";
 
 function ForecastCard({ forecast }: { forecast: RevenueForecast }) {
   const { horizon, status, revenue, method, updated_at: updatedAt, reason } = forecast;
@@ -38,18 +30,22 @@ function ForecastCard({ forecast }: { forecast: RevenueForecast }) {
   );
 }
 
-export function RevenueForecastPanel({ forecasts, dummy = false, wide = false }: {
+export function RevenueForecastPanel({ forecasts, simulated = false, wide = false }: {
   forecasts: readonly RevenueForecast[];
-  dummy?: boolean;
+  simulated?: boolean;
   wide?: boolean;
 }) {
+  const hasEstimate = forecasts.some(forecast => forecast.status === "available" && forecast.revenue !== null);
+
   return (
     <section aria-labelledby="revenue-forecast" className="min-w-0 space-y-asah-12 rounded-2xl bg-asah-white p-asah-16 inset-ring inset-ring-asah-line min-[810px]:p-asah-20">
       <div className="space-y-asah-6">
         <h2 id="revenue-forecast" className="text-xl/6 font-bold">Perkiraan pendapatan</h2>
-        <p className="text-xs/4 text-asah-text-secondary">Total pendapatan yang diproyeksikan untuk setiap periode.</p>
+        {hasEstimate && (
+          <p className="text-xs/4 text-asah-text-secondary">Angka ini adalah estimasi. Pendapatan aktual bisa berbeda.</p>
+        )}
       </div>
-      {dummy && <DummyRevenueLabel />}
+      {simulated && <RevenueSimulationLabel />}
       <div className={`grid gap-asah-10 ${wide ? "min-[810px]:grid-cols-2" : "min-[640px]:grid-cols-2 min-[1100px]:grid-cols-1"}`}>
         {forecasts.map(forecast => <ForecastCard key={forecast.horizon} forecast={forecast} />)}
       </div>

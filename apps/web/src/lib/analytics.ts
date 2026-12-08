@@ -175,7 +175,6 @@ export function getAnalytics(
   return { period, as_of: asOf, group_by: groupBy, revenue: complete ? String(total) : null, data_mode: demo ? "dummy" : "actual", series, forecasts: getForecasts(asOf, demo) };
 }
 
-export function getDashboardForecasts() {
-  const context = getAnalyticsContext();
-  return { forecasts: getForecasts(context.asOf, context.demo), data_mode: context.demo ? "dummy" as const : "actual" as const };
+export function getDashboardAnalytics(context = getAnalyticsContext()) {
+  return getAnalytics({ period: context.defaultPeriod, groupBy: "week" }, context);
 }
