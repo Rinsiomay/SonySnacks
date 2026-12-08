@@ -227,6 +227,8 @@ Gunakan contoh `TRX-025` yang konsisten di semua layar. Basreng `5 bal × Rp14.0
 
 Bagian ini mengatur jalur bot pemilik sesuai PRD FR-16 dan keputusan mentoring 27 November 2026. Kliennya bukan browser: pengirimnya adalah BSP WhatsApp (pengujian memakai Kapso) dan layanan AI internal (`apps/ai-service`, FastAPI). Endpoint di bagian ini tidak dapat diakses publik tanpa pemeriksaan yang tertulis di sini.
 
+Urutan prioritas kanal (keputusan ketua tim 9 Desember 2026): WhatsApp adalah kanal utama. Jalur pertama adalah Kapso sebagai BSP. Bila Kapso tidak dapat dipakai, gerbang yang sama dijalankan lewat WAHA. Pemakaian WAHA adalah pengecualian yang disadari dari rekomendasi mentoring 27 November 2026, diambil karena prioritas kanal WhatsApp, dengan risiko pemblokiran nomor sebagai konsekuensinya. Telegram adalah fallback terakhir bila jalur WhatsApp tidak dapat dipakai sama sekali, dan mengikuti pola webhook serta gerbang yang sama.
+
 ### Gerbang masuk: webhook di Express
 
 | Method dan route | Pemeriksaan wajib | Hasil |
