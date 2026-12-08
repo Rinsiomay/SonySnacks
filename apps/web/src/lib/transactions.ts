@@ -179,6 +179,21 @@ function allTransactions(): TransactionDetail[] {
   return [...sales, ...getInventoryTransactions()].map(transaction => latest.get(transaction.id) ?? transaction);
 }
 
+function isInPeriod(date: string, { from, to }: Pick<TransactionQuery, "from" | "to">) {
+  return !from || !to || (date >= from && date <= to);
+}
+
+function newestFirst(a: TransactionDetail | TransactionRow, b: TransactionDetail | TransactionRow) {
+  return b.transaction_date.localeCompare(a.transaction_date)
+    || Date.parse(b.created_at) - Date.parse(a.created_at) || a.id.localeCompare(b.id);
+}
+
+export function getSalesForPeriod(period: { from: string; to: string }) {
+  return allTransactions()
+    .filter((transaction): transaction is SaleDetail => transaction.type === "penjualan" && isInPeriod(transaction.transaction_date, period))
+    .sort(newestFirst);
+}
+
 function matchedQuantity(transaction: TransactionDetail, item: TransactionDetail["items"][number]) {
   if (transaction.type === "penjualan") return -item.quantity;
   if (transaction.type === "penyesuaian_stok") return item.stock_change.after - item.stock_change.before;
@@ -195,7 +210,7 @@ export function getTransactions(query: TransactionQuery = {}) {
   const partnerName = query.partner_name?.trim().toLocaleLowerCase("id-ID");
   const rows: TransactionRow[] = allTransactions().flatMap(transaction => {
     const { id, number, type, transaction_date, created_at, buyer, source, items, totals } = transaction;
-    if (query.from && query.to && (transaction_date < query.from || transaction_date > query.to)) return [];
+    if (!isInPeriod(transaction_date, query)) return [];
     if (query.type && type !== query.type) return [];
     if (partnerName && (buyer?.type !== "partner" || !buyer.name.toLocaleLowerCase("id-ID").includes(partnerName))) return [];
     const match = query.product_id ? items.find(item => item.product_id === query.product_id) : null;
@@ -209,8 +224,7 @@ export function getTransactions(query: TransactionQuery = {}) {
       matched_quantity: match ? matchedQuantity(transaction, match) : null,
     }];
   });
-  rows.sort((a, b) => b.transaction_date.localeCompare(a.transaction_date)
-    || Date.parse(b.created_at) - Date.parse(a.created_at) || a.id.localeCompare(b.id));
+  rows.sort(newestFirst);
   const offset = (page - 1) * page_size;
   return { data: rows.slice(offset, offset + page_size), page, page_size, total: rows.length };
 }
