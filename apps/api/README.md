@@ -1,6 +1,6 @@
 # apps/api
 
-Backend Express Sony Snack. Isi saat ini: database (tugas FS-01) berupa skema Prisma dari `docs/erd.md`, migrasi, dan seed sementara; katalog publik (FS-02); login, sesi, dan dashboard privat (FS-03); pilihan produk dan penyesuaian stok (FS-10); serta skrip impor histori dan perkiraan dari Data Science (bagian impor FS-11). Endpoint berikutnya menyusul di FS-04 dan seterusnya.
+Backend Express Sony Snack. Isi saat ini: database (tugas FS-01) berupa skema Prisma dari `docs/erd.md`, migrasi, dan seed sementara; katalog publik (FS-02); login, sesi, dan dashboard privat (FS-03); pilihan produk dan penyesuaian stok (FS-10); serta skrip impor histori dan perkiraan dari Data Science dan endpoint tren-perkiraan `GET /analytics/trends-forecast` (FS-11). Endpoint berikutnya menyusul di FS-04 dan seterusnya.
 
 ## Kebutuhan
 
@@ -16,7 +16,7 @@ cp .env.example .env          # lalu isi DATABASE_URL dan SEED_ADMIN_PASSWORD
 npm run db:deploy             # terapkan migrasi
 npm run db:generate           # buat Prisma Client
 npm run db:seed               # isi data sementara
-npm test                      # cek constraint, seed, katalog publik, login, pilihan produk, penyesuaian stok
+npm test                      # cek constraint, seed, katalog publik, login, pilihan produk, penyesuaian stok, impor, tren dan perkiraan
 ```
 
 Setelah menarik perubahan yang membawa migrasi baru (misalnya FS-10), jalankan lagi `npm run db:deploy` lalu `npm run db:generate` sebelum `npm test` atau menjalankan server.
@@ -111,6 +111,32 @@ Semua endpoint di bawah wajib sesi (`401 AUTH_REQUIRED`), dan endpoint yang meng
 - Bila stok tercatat sudah berbeda dari `expected_stock_before`, simpan ditolak `409 PREVIEW_CHANGED` tanpa menulis apa pun. Stok terbaru ada di `errors[0].current_stock`. Pengelola memeriksa ulang lalu menyimpan dengan key baru.
 - Key dan isian yang sama dalam 24 jam mengulang respons sukses yang tersimpan, tanpa membuat transaksi kedua. Key yang sama dengan isian lain mendapat `422 IDEMPOTENCY_KEY_REUSED`.
 
+## Endpoint FS-11
+
+| Method | Route | Keterangan |
+|---|---|---|
+| `GET` | `/analytics/trends-forecast` | Privat (`401 AUTH_REQUIRED`, `Cache-Control: no-store`). Query wajib `from`, `to` (YYYY-MM-DD, inklusif) dan `group_by` = `day`/`week`/`month`. Respons `{ period, as_of, group_by, revenue, data_mode, series[], forecasts[] }` sesuai kontrak §9. |
+
+- Validasi: parameter hilang, tanggal yang tidak ada, `group_by` lain, `from` sesudah `to` (path `/from`), atau lebih dari 366 kelompok (path `/to`) mendapat `422 VALIDATION_ERROR`. `to` boleh sesudah hari ini; hari yang belum terjadi tampil sebagai jeda.
+- `as_of` adalah tanggal usaha hari ini (Asia/Jakarta). Kelompok `week` mulai Senin, `month` mulai tanggal 1, dan kelompok pertama/terakhir dipotong ke rentang.
+- Satu sumber per hari:
+  - hari sesudah `as_of`: tanpa cakupan;
+  - mulai `OPERATIONAL_START_DATE`: penjualan bersih sesudah diskon item dan transaksi, sebelum modal, dari transaksi `penjualan` revisi berlaku; hari tanpa penjualan bernilai 0;
+  - sebelumnya: baris `historical_daily_revenue` dengan `source = HISTORICAL_ACTIVE_SOURCE`, `is_dummy = false`, dan `revenue_definition = setelah_diskon`. Tanggal tanpa baris tidak punya cakupan.
+- `series[].source` bernilai `historical`, `operational`, `combined` (kelompok berisi keduanya), `dummy`, atau `missing`. Satu hari tanpa cakupan membuat `revenue` kelompoknya `null` dengan `source = missing`, dan `revenue` rentang juga `null`.
+- `forecasts[]` selalu berisi `week` lalu `month` untuk minggu dan bulan kalender sesudah `as_of`. Nilainya dibaca dari `revenue_forecasts` (hasil `db:import-forecast`), tidak pernah dihitung saat diminta. Tanpa baris untuk periode itu, status `not_configured` dengan `revenue`, `method`, `updated_at` `null` dan `reason` terisi. Baris `available` dan `insufficient_data` dikembalikan apa adanya.
+- Rupiah berupa string angka desimal atau `null`. `updated_at` RFC 3339 UTC (`2026-12-13T16:30:00.000Z`), dibaca lewat SQL yang memformat dalam UTC, jadi tidak bergeser walau zona sesi PostgreSQL lokal bukan UTC.
+
+Konfigurasi di `.env`, dibaca setiap permintaan:
+
+| Variabel | Isi |
+|---|---|
+| `OPERATIONAL_START_DATE` | Tanggal go-live pencatatan web, `YYYY-MM-DD` (WIB, inklusif). Kosong = belum go-live: semua tanggal memakai histori dan tanggal sesudah histori tampil sebagai jeda (Q-04). |
+| `ANALYTICS_DATA_MODE` | `actual` (default) atau `dummy`. `dummy` hanya untuk lingkungan demo: seri memakai baris histori `is_dummy = true` dari sumber aktif, transaksi operasional diabaikan, dan semua kelompok berlabel `dummy`. |
+| `HISTORICAL_ACTIVE_SOURCE` | Label sumber histori yang sama dengan `db:import-history`, default `sony_buku_v1`. |
+
+Nilai `OPERATIONAL_START_DATE` atau `ANALYTICS_DATA_MODE` yang tidak sah membuat endpoint menjawab `500 INTERNAL_ERROR` dan penyebabnya dicatat di log server.
+
 
 ## Skrip
 
@@ -123,7 +149,7 @@ Semua endpoint di bawah wajib sesi (`401 AUTH_REQUIRED`), dan endpoint yang meng
 | `db:reset` | Hapus database, terapkan ulang migrasi, lalu seed. |
 | `db:import-history` | Impor histori harian serahan DS ke `historical_daily_revenue` (pola ganti sumber). |
 | `db:import-forecast` | Impor JSON perkiraan serahan DS ke `revenue_forecasts` (`--file` wajib). |
-| `test` | Tes constraint database, seed, katalog publik, login, pilihan produk, penyesuaian stok, dan impor histori serta perkiraan (`node:test`). |
+| `test` | Tes constraint database, seed, katalog publik, login, pilihan produk, penyesuaian stok, impor histori serta perkiraan, dan tren dan perkiraan (`node:test`). |
 | `start` | Jalankan server produksi (node src/server.js). |
 | `dev` | Jalankan server mode pengembangan (nodemon, restart otomatis saat file berubah). |
 
