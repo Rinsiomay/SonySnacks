@@ -11,8 +11,8 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { createPrisma } from '../src/db.js';
-import { businessDateToday } from '../src/utils/business-date.js';
-import { ImportError, assertLocalDatabase, parseArgs, parseYmd, runIfMain, toYmd } from './import-shared.js';
+import { businessDateToday, nextPeriods, parseYmd, toYmd } from '../src/utils/business-date.js';
+import { ImportError, assertLocalDatabase, parseArgs, runIfMain } from './import-shared.js';
 
 const HORIZONS = new Set(['week', 'month']);
 const STORED_STATUSES = new Set(['available', 'insufficient_data']);
@@ -20,19 +20,8 @@ const MAX_AS_OF_AGE_DAYS = 7; // satu siklus pembaruan mingguan Q-05
 const ISO_TIMESTAMP = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$/;
 const DAY_MS = 86_400_000;
 
-// Minggu dan bulan kalender berikutnya dari as_of, sama dengan predict_forecast.py:
-// minggu = Senin sesudah as_of (as_of Senin → Senin depan), bulan = bulan sesudah bulan as_of.
-export function nextPeriods(asOfYmd) {
-  const asOf = parseYmd(asOfYmd);
-  const weekday = (asOf.getUTCDay() + 6) % 7; // Senin = 0
-  const weekFrom = new Date(asOf.getTime() + (7 - weekday) * DAY_MS);
-  const year = asOf.getUTCFullYear();
-  const month = asOf.getUTCMonth();
-  return {
-    week: { from: toYmd(weekFrom), to: toYmd(new Date(weekFrom.getTime() + 6 * DAY_MS)) },
-    month: { from: toYmd(new Date(Date.UTC(year, month + 1, 1))), to: toYmd(new Date(Date.UTC(year, month + 2, 0))) },
-  };
-}
+// Periode minggu/bulan berikutnya (sama dengan predict_forecast.py) dipakai juga oleh endpoint analitik.
+export { nextPeriods };
 
 const emptyToNull = (value) => (typeof value === 'string' && value.trim() === '' ? null : value);
 

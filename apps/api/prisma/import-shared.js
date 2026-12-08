@@ -51,19 +51,8 @@ export function assertLocalDatabase(allowRemote) {
   return { host, local };
 }
 
-const YMD = /^\d{4}-\d{2}-\d{2}$/;
-
-// Tanggal kalender YYYY-MM-DD yang benar-benar ada, sebagai Date UTC tengah malam (nilai kolom DATE).
-export function parseYmd(value) {
-  if (typeof value !== 'string' || !YMD.test(value)) return null;
-  const date = new Date(`${value}T00:00:00Z`);
-  if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== value) return null;
-  return date;
-}
-
-export function toYmd(date) {
-  return date.toISOString().slice(0, 10);
-}
+// Tanggal YYYY-MM-DD dipakai bersama endpoint analitik, jadi tempatnya di src/utils/business-date.js.
+export { parseYmd, toYmd } from '../src/utils/business-date.js';
 
 // Jalankan main() hanya bila berkas dijalankan langsung (`node prisma/...`), bukan saat diimpor tes.
 export function runIfMain(metaUrl, main) {
