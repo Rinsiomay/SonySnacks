@@ -1,6 +1,8 @@
 import "server-only";
 
-import { getActiveProducts, getRecentStockReceipts } from "./products";
+import { getActiveProducts } from "./products";
+import { getRecentDashboardTransactions } from "./transactions";
+import { getSalesSummary } from "./reports";
 import type { TransactionRow } from "./transactions";
 
 export type { TransactionRow } from "./transactions";
@@ -23,13 +25,13 @@ const businessDate = new Intl.DateTimeFormat("en-CA", {
 
 export async function getDashboardOverview(): Promise<DashboardOverview> {
   const to = businessDate.format(new Date());
+  const period = { from: `${to.slice(0, 7)}-01`, to };
+  const { net_sales, cost_of_goods, profit } = getSalesSummary(period);
 
   return {
-    period: { from: `${to.slice(0, 7)}-01`, to },
+    period,
     active_product_count: getActiveProducts().length,
-    net_sales: "0",
-    cost_of_goods: "0",
-    profit: "0",
-    recent_transactions: getRecentStockReceipts(),
+    net_sales, cost_of_goods, profit,
+    recent_transactions: getRecentDashboardTransactions(),
   };
 }

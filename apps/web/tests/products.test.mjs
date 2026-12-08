@@ -6,7 +6,7 @@ import { test } from "node:test";
 registerHooks({
   resolve(specifier, context, nextResolve) {
     if (specifier === "server-only") return { url: "data:text/javascript,export {}", shortCircuit: true };
-    if (context.parentURL?.includes("/src/lib/") && ["./products", "./product-price", "./stock-receipt-input", "./transactions"].includes(specifier)) {
+    if (context.parentURL?.includes("/src/lib/") && /^\.\/[a-z-]+$/.test(specifier)) {
       return nextResolve(specifier + ".ts", context);
     }
     return nextResolve(specifier, context);
@@ -121,7 +121,7 @@ test("penerimaan mencatat saldo aktual, berbagi nomor dengan stok awal, dan aman
     ...productInput, name: "Uji penerimaan", category: "Keripik", unit: "pak", opening_stock: 48,
   }, randomUUID(), randomUUID(), admin);
   const previewed = { product_id: product.id, quantity: 20, transaction_date: "2025-06-30", note: "Kemasan utuh" };
-  assert.equal((await getDashboardOverview()).recent_transactions.length, 0);
+  assert.equal((await getDashboardOverview()).recent_transactions.some(row => row.source === "pabrik" && row.product_summary[0].product_id === product.id), false);
   const key = randomUUID();
 
   const competing = inventory.saveStockReceipt({ ...previewed, quantity: 5, transaction_date: "2025-07-01" }, randomUUID(), admin);
@@ -154,7 +154,7 @@ test("penerimaan mencatat saldo aktual, berbagi nomor dengan stok awal, dan aman
   assert.equal(moves[0].quantity, 20);
 
   const recent = (await getDashboardOverview()).recent_transactions;
-  assert.deepEqual(recent.map(row => row.id), [saved.id, competing.id]);
+  assert.deepEqual(recent.slice(0, 2).map(row => row.id), [saved.id, competing.id]);
   assert.equal(recent[0].matched_quantity, null);
   assert.equal(recent[0].product_summary[0].quantity, 20);
 });
