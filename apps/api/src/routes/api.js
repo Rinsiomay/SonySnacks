@@ -6,8 +6,10 @@ import { createAuthController } from '../controllers/auth.js';
 import { createDashboardController } from '../controllers/dashboard.js';
 import { CATEGORY, UNIT, createProductOptionController } from '../controllers/product-options.js';
 import { createStockAdjustmentController } from '../controllers/stock-adjustments.js';
+import { createAnalyticsController } from '../controllers/analytics.js';
 import { checkOrigin, noStore, requireAuth } from '../middlewares/auth.js';
 import { requireIdempotencyKey } from '../middlewares/idempotency.js';
+import { parseYmd } from '../utils/business-date.js';
 
 // Peta seluruh endpoint API — kontrak: docs/kontrak-api.md, base /api/v1.
 // Satu tempat untuk melihat seluruh permukaan API; logika ada di controllers/.
@@ -57,6 +59,15 @@ const stockAdjustmentBodySchema = Joi.object({
     note: Joi.string().trim().allow('', null),
 });
 
+// Tren dan perkiraan (FS-11): from, to, group_by wajib; tanggal usaha YYYY-MM-DD yang benar-benar ada.
+const ymdDate = Joi.string().pattern(/^\d{4}-\d{2}-\d{2}$/)
+    .custom((value, helpers) => (parseYmd(value) ? value : helpers.error('any.invalid')));
+const trendsForecastQuerySchema = Joi.object({
+    from: ymdDate.required(),
+    to: ymdDate.required(),
+    group_by: Joi.string().valid('day', 'week', 'month').required(),
+});
+
 // ---------- Deklarasi endpoint ----------
 
 export function createApiRouter({ prisma }) {
@@ -67,6 +78,7 @@ export function createApiRouter({ prisma }) {
     const categoryController = createProductOptionController({ prisma, kind: CATEGORY });
     const unitController = createProductOptionController({ prisma, kind: UNIT });
     const stockAdjustmentController = createStockAdjustmentController({ prisma });
+    const analyticsController = createAnalyticsController({ prisma });
 
     // Katalog publik (FS-02)
     router.get('/public/products', validateQuery(listQuerySchema), publicController.listProducts);
@@ -99,6 +111,10 @@ export function createApiRouter({ prisma }) {
     router.post('/products/:id/stock-adjustments', checkOrigin, noStore, requireAuth({ prisma }),
         validateParams(idParamSchema), requireIdempotencyKey, validateBody(stockAdjustmentBodySchema),
         stockAdjustmentController.create);
+
+    // Tren dan perkiraan pendapatan (FS-11).
+    router.get('/analytics/trends-forecast', noStore, requireAuth({ prisma }),
+        validateQuery(trendsForecastQuerySchema), analyticsController.trendsForecast);
 
     // Produk/stok/barang masuk (FS-04) menyusul di sini
     // dst. — satu blok per tugas, sesuai kontrak

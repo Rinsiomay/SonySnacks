@@ -9,11 +9,12 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createPrisma } from '../src/db.js';
+import { DEFAULT_HISTORY_SOURCE } from '../src/utils/analytics.js';
 import { ImportError, assertLocalDatabase, parseArgs, parseYmd, runIfMain } from './import-shared.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const DEFAULT_FILE = path.resolve(HERE, '../../../data-science/hasil/handoff/historical_daily_revenue.csv');
-export const DEFAULT_SOURCE = 'sony_buku_v1';
+export const DEFAULT_SOURCE = DEFAULT_HISTORY_SOURCE;
 
 const HEADER = 'date,revenue,source,revenue_definition,is_dummy';
 const COLUMN_COUNT = HEADER.split(',').length;
