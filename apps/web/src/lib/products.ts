@@ -4,8 +4,9 @@ import type { CorrectionRecord } from "./transaction-corrections";
 
 import { createHash, randomUUID } from "node:crypto";
 
-import type { TransactionRow } from "./transactions";
+import type { SaleDetail, TransactionRow } from "./transactions";
 import { parseProductPrice } from "./product-price";
+import { isSaleQa, saleQaBasrengId, saleQaKerupukId } from "./sales-qa";
 import { isReceiptDate, isReceiptQuantity, maxStock } from "./stock-receipt-input";
 
 export interface Product {
@@ -162,6 +163,14 @@ interface StockWrite<Detail extends StockTransactionDetail> {
   savedAt: number;
 }
 
+interface SaleWrite {
+  detail: SaleDetail;
+  key: string;
+  fingerprint: string;
+  savedAt: number;
+  ledger: { productId: string; movement: StockMovement }[];
+}
+
 interface DemoInventory {
   products: Map<string, Product>;
   options: Record<ProductOptionKind, Set<string>>;
@@ -169,6 +178,7 @@ interface DemoInventory {
   adjustments: StockWrite<StockAdjustmentDetail>[];
   receipts?: StockWrite<StockReceiptDetail>[];
   corrections?: CorrectionRecord[];
+  sales?: SaleWrite[];
   nextMovementSequence: number;
 }
 
@@ -233,13 +243,13 @@ const products: Product[] = [
   {
     id: "de305d54-75b4-431b-adb2-eb6b9e546014",
     sku: "SON-047", name: "Basreng", category: "Keripik", description: null, photo_url: null,
-    unit: "bal", stock: 51, purchase_price: "11000", normal_sale_price: "14000",
+    unit: "bal", stock: isSaleQa ? 12 : 51, purchase_price: "11000", normal_sale_price: isSaleQa ? "15000" : "14000",
     active: true, updated_at: "2026-06-30T14:15:00+07:00",
   },
   {
     id: "2cf4f7e4-ff2e-4d6f-83bc-55a10144c1b1",
     sku: "SON-052", name: "Kerupuk", category: "Keripik", description: null, photo_url: null,
-    unit: "bal", stock: 27, purchase_price: "7000", normal_sale_price: "10000",
+    unit: "bal", stock: isSaleQa ? 8 : 27, purchase_price: "7000", normal_sale_price: "10000",
     active: true, updated_at: "2026-06-30T14:15:00+07:00",
   },
   {
@@ -268,6 +278,29 @@ const inventory: DemoInventory = (processStore.sonySnackFs10Inventory ??= {
 });
 const receipts = (inventory.receipts ??= []);
 const corrections = (inventory.corrections ??= []);
+const sales = (inventory.sales ??= []);
+
+export function getSaleWrites(): readonly SaleWrite[] {
+  return sales;
+}
+
+export function recordSale(write: Omit<SaleWrite, "ledger">) {
+  const { detail } = write;
+  const entries = detail.items.map((item, index) => {
+    const product = inventory.products.get(item.product_id)!;
+    const movement: StockMovement = {
+      movement_id: randomUUID(), sequence: String(inventory.nextMovementSequence + index),
+      transaction_id: detail.id, transaction_number: detail.number, correction_id: null,
+      direction: "out", quantity: item.quantity, stock_before: item.stock_change.before,
+      stock_after: item.stock_change.after, created_at: detail.created_at,
+    };
+    return { product: { ...product, stock: movement.stock_after, updated_at: detail.created_at }, movement };
+  });
+  const ledger = entries.map(({ product, movement }) => ({ productId: product.id, movement }));
+  for (const { product } of entries) inventory.products.set(product.id, product);
+  inventory.nextMovementSequence += ledger.length;
+  sales.push({ ...write, ledger });
+}
 
 export function getCorrectionRecords(): readonly CorrectionRecord[] {
   return corrections;
@@ -355,7 +388,11 @@ const movementsByProduct: Record<string, StockMovement[]> = {
 };
 
 export function getFixtureStockMovements(productId: string): readonly StockMovement[] {
-  return Object.hasOwn(movementsByProduct, productId) ? movementsByProduct[productId] : [];
+  const rows = Object.hasOwn(movementsByProduct, productId) ? movementsByProduct[productId] : [];
+  if (!isSaleQa || (productId !== saleQaBasrengId && productId !== saleQaKerupukId)) return rows;
+  const after = productId === saleQaBasrengId ? 12 : 8;
+  return rows.filter(row => row.transaction_number !== "TRX-025")
+    .map(row => ({ ...row, stock_before: after + row.quantity, stock_after: after }));
 }
 
 function inboundDetail(
@@ -475,23 +512,6 @@ function openingForProduct(id: string) {
   return inventory.productWrites.find(({ result }) => result.product.id === id)?.opening;
 }
 
-function stockTransactionRow(detail: StockAdjustmentDetail | StockReceiptDetail, matched_quantity: number | null): TransactionRow {
-  const { id, number, type, transaction_date, created_at, buyer, source } = detail;
-  const { product_id, name, sku, quantity, unit } = detail.items[0];
-  return {
-    id, number, type, transaction_date, created_at, buyer, source,
-    item_count: 1, product_summary: [{ product_id, name, sku, quantity, unit }],
-    net_sales: null, matched_quantity,
-  };
-}
-
-export function getRecentStockReceipts(): TransactionRow[] {
-  return receipts.toReversed()
-    .sort((a, b) => b.savedAt - a.savedAt)
-    .slice(0, 5)
-    .map(({ detail }) => stockTransactionRow(latestReceipt(detail), null));
-}
-
 export function getInventoryTransactions(): InventoryTransactionDetail[] {
   return [
     ...inboundFixtures,
@@ -509,7 +529,8 @@ export function getProductStockMovements(id: string, pagination: Pagination = {}
   const recent = [...inventory.adjustments, ...receipts]
     .flatMap(({ detail, movement }) => detail.items[0].product_id === id ? [movement] : []);
   const corrected = corrections.flatMap(({ ledger }) => ledger.flatMap(entry => entry.productId === id ? [entry.movement] : []));
-  const rows = [...(opening ? [opening.movement] : fixture), ...recent, ...corrected];
+  const sold = sales.flatMap(({ ledger }) => ledger.flatMap(entry => entry.productId === id ? [entry.movement] : []));
+  const rows = [...(opening ? [opening.movement] : fixture), ...recent, ...sold, ...corrected];
   const sorted = rows.toSorted((a, b) => {
     const aSequence = BigInt(a.sequence);
     const bSequence = BigInt(b.sequence);

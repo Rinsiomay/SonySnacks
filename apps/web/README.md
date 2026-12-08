@@ -23,9 +23,32 @@ npm run build
 
 Sesi demo dipusatkan di `src/lib/session.ts`. Identitas admin memakai `id` (UUID), `username`, `name`, dan `role` (`admin`) sesuai kontrak auth v1. Form masuk dan keluar berjalan lewat aksi server Next.js di frontend. Pengujian integrasi dari layar sampai API menunggu endpoint auth FS-03 bagian API.
 
-Dashboard membaca ringkasan dan aktivitas dari `getDashboardOverview()` di `src/lib/dashboard.ts`. Data mock mengikuti kontrak `GET /dashboard/overview`. Periode mengikuti default kontrak, dari awal bulan sampai hari ini di zona `Asia/Jakarta`. Jumlah jenis produk memakai inventori demo yang sama dengan Produk & Stok. Pintasan **Barang masuk** membuka wizard. **Aktivitas terbaru** memuat paling banyak lima penerimaan dari wizard, diurutkan berdasarkan waktu pencatatan. **Lihat riwayat transaksi** membuka layar FS-07. Kartu **Tren Penjualan** memakai sumber Analitik H-02. Tautan **Lihat Analitik** di kartu tersebut membawa tanggal dan pengelompokan mingguan yang sama.
+Dashboard membaca ringkasan dan aktivitas dari `getDashboardOverview()` di `src/lib/dashboard.ts`. Data mock mengikuti kontrak `GET /dashboard/overview`. Periode mengikuti default kontrak, dari awal bulan sampai hari ini di zona `Asia/Jakarta`. Jumlah jenis produk memakai inventori demo yang sama dengan Produk & Stok. Pintasan **Catat penjualan** dan **Barang masuk** membuka wizard masing-masing. **Aktivitas terbaru** memuat paling banyak lima penjualan atau penerimaan, diurutkan berdasarkan waktu pencatatan. **Lihat riwayat transaksi** membuka layar FS-07. Kartu **Tren Penjualan** memakai sumber Analitik H-02. Tautan **Lihat Analitik** di kartu tersebut membawa tanggal dan pengelompokan mingguan yang sama.
 
 Screenshot build produksi: login [1280 px](docs/fs-03/login-1280.png) dan [390 px](docs/fs-03/login-390.png), dashboard [1280 px](docs/fs-03/dashboard-1280.png) dan [390 px](docs/fs-03/dashboard-390.png).
+
+## Demo FS-06 · Catat Penjualan
+
+Masuk dengan sesi demo dan pilih **Catat penjualan** di Dashboard. **Kembali** pada langkah awal membatalkan wizard. Tautan **Dashboard** juga tersedia di konfirmasi, dan **Lihat transaksi** membuka detail penjualan yang baru disimpan.
+
+Untuk mengulang contoh TRX-025 dari kontrak §6, gunakan proses demo bersih. Jalankan dari `apps/web` di PowerShell.
+
+```powershell
+npm run build
+$env:SONY_SNACK_SALES_QA = 'trx025'
+npm run start
+```
+
+1. Pilih **Toko A** dan tanggal **30 Juni 2026**. Masukkan **Basreng** 5 bal dalam mode otomatis dengan diskon item **Rp5.000**, lalu **Kerupuk** 3 bal dengan opsi **Pakai harga normal**.
+2. Di **Periksa & simpan**, pilih persen. Coba **110%** untuk melihat kesalahan di editor, lalu ganti dengan **10%**. Cocokkan penjualan bersih **Rp85.500**, modal **Rp76.000**, dan laba **Rp9.500**.
+3. Simpan. Konfirmasi menampilkan **TRX-025**, stok Basreng **12 → 7** dan Kerupuk **8 → 5**. Buka **Lihat transaksi**. Cocokkan nomor tersebut di Riwayat, Rekap untuk 30 Juni 2026, dan Riwayat transaksi kedua produk. Aktivitas Dashboard mengurutkan berdasarkan waktu pencatatan.
+4. Untuk mencoba pembeli langsung, pilih **Tanpa mitra**, kosongkan nama, lalu gunakan harga manual Rp0 pada produk yang masih tersedia. Langkah Periksa menampilkan peringatan jual rugi dan penjualan nol. Untuk menguji stok, di dua jendela privat tinjau penjualan semua stok produk yang sama. Simpan dari satu jendela, lalu simpan dari jendela kedua dan periksa batas stok pada item.
+
+Mode fixture mengganti saldo dan harga contoh Basreng serta Kerupuk, lalu menyediakan nomor TRX-025 untuk penjualan pertama. Penjualan, stok, mutasi, dan hasil percobaan ulang tersimpan selama satu proses demo berjalan. Hentikan server dan jalankan `Remove-Item Env:SONY_SNACK_SALES_QA` untuk kembali ke data demo biasa. Analitik membaca penjualan dari catatan yang sama pada hari operasional dengan cakupan terverifikasi sesuai H-02.
+
+Uji modul dengan `node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/*.test.mjs`. Uji FS-06 mencakup laba **20 bal × Rp15.000**, pembagian diskon, dua sesi yang berebut stok, dan pengiriman ulang setelah respons hilang serta token awal kedaluwarsa.
+
+Screenshot Chrome build produksi di [folder bukti FS-06](docs/fs-06-catat-penjualan/). Alur utama tersedia di [1280 px](docs/fs-06-catat-penjualan/periksa-1280.png) dan [390 px](docs/fs-06-catat-penjualan/periksa-390.png).
 
 ## Demo FS-04
 
@@ -118,7 +141,7 @@ Penerimaan, stok, dan mutasi dicatat bersama di inventori akun demo dalam `src/l
 3. Masukkan `tOkO a` di **Cari nama mitra** untuk memeriksa kecocokan snapshot. Masukkan `Pembeli langsung` untuk melihat **0 hasil**, lalu pilih **Reset filter**. Untuk menguji paginasi, buka `/dashboard/riwayat?page_size=2`, pindah halaman, buka detail, dan gunakan tautan kembali. Halaman dan filter dipulihkan.
 4. Dari Detail Produk **Basreng**, catat **Barang masuk** sebanyak **20 bal** dengan tanggal **30 Juni 2026**. Pada inventori awal, stok berubah dari **51 ke 71 bal**. Dari Detail Produk **Keripik Pisang**, catat penyesuaian dari **48 ke 45 pak** dengan alasan **Selisih hitung fisik**. Cocokkan nomor, jumlah, dan saldo di hasil wizard, Detail Produk, dan Riwayat. Buka lagi setelah masuk dari sesi lain pada proses demo yang sama.
 
-`src/lib/transactions.ts` menyediakan daftar dan detail sesuai kontrak §7. Produk memakai pembaca yang sama dengan filter `product_id`. Data penjualan berasal dari fixture, sementara barang masuk, stok awal, dan penyesuaian memakai catatan inventori demo. **Koreksi transaksi** membuka wizard pada penjualan dan barang masuk. Pemilih foto opsional di Detail Barang Masuk hanya menyimpan pilihan file di kontrol browser selama detail terbuka.
+`src/lib/transactions.ts` menyediakan daftar dan detail sesuai kontrak §7. Produk memakai pembaca yang sama dengan filter `product_id`. Penjualan wizard masuk ke catatan inventori demo bersama fixture, barang masuk, stok awal, dan penyesuaian. **Koreksi transaksi** membuka wizard pada penjualan dan barang masuk. Pemilih foto opsional di Detail Barang Masuk hanya menyimpan pilihan file di kontrol browser selama detail terbuka.
 
 Verifikasi dari `apps/web` dengan `npm run lint`, `npm run build`, dan `node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/*.test.mjs`. Jalankan `npm run start` untuk mencoba alur di build produksi.
 

@@ -2,6 +2,7 @@ import "server-only";
 
 import { randomUUID } from "node:crypto";
 import { getCorrectionRecords, getProduct, recordTransactionCorrection, type StockMovement } from "./products";
+import { calculateSaleAmounts, calculateSaleLine, discountAmount, summarizeSale } from "./sale-calculation";
 import { maxStock } from "./stock-receipt-input";
 import { getTransaction, type SaleDetail, type SaleItem, type TransactionDetail } from "./transactions";
 
@@ -62,8 +63,6 @@ export interface CorrectionError {
 
 const previewLifetime = 10 * 60 * 1000;
 const replayLifetime = 24 * 60 * 60 * 1000;
-const zero = BigInt(0);
-const percentScale = BigInt(10000);
 type StoredPreview = { admin: string; transaction: string; draft: string; impact: string; expires: number };
 const processStore = globalThis as typeof globalThis & { sonySnackCorrectionPreviews?: Map<string, StoredPreview> };
 const previews = (processStore.sonySnackCorrectionPreviews ??= new Map());
@@ -84,14 +83,6 @@ function normalizeDraft(draft: CorrectionDraft) {
       .toSorted((a, b) => String(a[0]).localeCompare(String(b[0])))]);
 }
 
-function discountAmount(discount: Discount, base: bigint) {
-  if (!discount) return zero;
-  if (discount.type === "rp") return BigInt(discount.value);
-  const [whole, fraction = ""] = discount.value.split(".");
-  const basisPoints = BigInt(whole) * BigInt(100) + BigInt(fraction.padEnd(2, "0"));
-  return (base * basisPoints + BigInt(5000)) / percentScale;
-}
-
 function resolveDiscount(original: Discount, update: NominalDiscount | undefined, base: bigint, path: string)
   : { discount: Discount; amount: bigint } | CorrectionError {
   const originalAmount = discountAmount(original, base);
@@ -106,32 +97,16 @@ function resolveDiscount(original: Discount, update: NominalDiscount | undefined
   return { discount, amount };
 }
 
-function allocateDiscount(total: bigint, bases: bigint[], items: SaleItem[]) {
-  const base = bases.reduce((sum, amount) => sum + amount, zero);
-  if (base === zero || total === zero) return bases.map(() => zero);
-  const amounts = bases.map(amount => total * amount / base);
-  const remainderOrder = bases.map((amount, index) => ({ index, remainder: total * amount % base }))
-    .sort((a, b) => a.remainder === b.remainder
-      ? items[a.index].product_id.localeCompare(items[b.index].product_id) : a.remainder > b.remainder ? -1 : 1);
-  const remaining = Number(total - amounts.reduce((sum, amount) => sum + amount, zero));
-  for (const { index } of remainderOrder.slice(0, remaining)) amounts[index] += BigInt(1);
-  return amounts;
-}
-
 function correctedSale(sale: SaleDetail, draft: CorrectionDraft, changes: CorrectionChange[]): SaleDetail | CorrectionError {
   const items: SaleItem[] = [];
-  const bases: bigint[] = [];
+  const lines: (ReturnType<typeof calculateSaleLine> & { product_id: string })[] = [];
   const errors: NonNullable<CorrectionError["errors"]> = [];
-  let gross = zero;
-  let itemDiscount = zero;
-  let cost = zero;
   for (const item of sale.items) {
     const index = draft.items.findIndex(entry => entry.item_id === item.id);
     const update = draft.items[index];
     const quantity = update?.quantity ?? item.quantity;
-    const itemGross = BigInt(quantity) * BigInt(item.sale_price);
-    const itemCost = BigInt(quantity) * BigInt(item.purchase_price);
-    const resolved = resolveDiscount(item.discount, update?.discount, itemGross, `/items/${index}/discount`);
+    const line = calculateSaleLine(quantity, item.sale_price, item.purchase_price, item.discount);
+    const resolved = resolveDiscount(item.discount, update?.discount, line.gross, `/items/${index}/discount`);
     if ("code" in resolved) {
       if (resolved.code !== "DISCOUNT_EXCEEDS_BASE") return resolved;
       errors.push(...(resolved.errors ?? []));
@@ -139,33 +114,20 @@ function correctedSale(sale: SaleDetail, draft: CorrectionDraft, changes: Correc
     }
     const change = changes.find(entry => entry.item_id === item.id);
     items.push({
-      ...item, quantity, gross_sales: itemGross.toString(), cost_of_goods: itemCost.toString(),
-      discount: resolved.discount, item_discount: resolved.amount.toString(),
+      ...item, quantity, discount: resolved.discount,
       stock_change: change?.stock_delta ? { before: change.stock_before, after: change.stock_after } : item.stock_change,
     });
-    gross += itemGross;
-    itemDiscount += resolved.amount;
-    cost += itemCost;
-    bases.push(itemGross - resolved.amount);
+    lines.push({ ...line, itemDiscount: resolved.amount, base: line.gross - resolved.amount, product_id: item.product_id });
   }
   if (errors.length) return { code: "DISCOUNT_EXCEEDS_BASE", errors };
-  const base = gross - itemDiscount;
-  const resolved = resolveDiscount(sale.discount, draft.discount, base, "/discount");
+  const total = summarizeSale(lines);
+  const resolved = resolveDiscount(sale.discount, draft.discount, total.base, "/discount");
   if ("code" in resolved) return resolved;
-  const allocated = allocateDiscount(resolved.amount, bases, items);
-  const net = base - resolved.amount;
+  const amounts = calculateSaleAmounts(lines, resolved.amount, total);
   return {
     ...sale, revision: sale.revision + 1, discount: resolved.discount,
-    items: items.map((item, index) => {
-      const itemNet = bases[index] - allocated[index];
-      return { ...item, net_sales: itemNet.toString(), profit: (itemNet - BigInt(item.cost_of_goods)).toString(),
-        allocated_transaction_discount: allocated[index].toString() };
-    }),
-    totals: {
-      gross_sales: gross.toString(), item_discount: itemDiscount.toString(), after_item_discounts: base.toString(),
-      transaction_discount: resolved.amount.toString(), net_sales: net.toString(),
-      cost_of_goods: cost.toString(), profit: (net - cost).toString(),
-    },
+    items: items.map((item, index) => ({ ...item, ...amounts.items[index] })),
+    totals: amounts.totals,
   };
 }
 

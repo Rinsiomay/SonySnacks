@@ -1,6 +1,7 @@
 import "server-only";
 
-import { getCorrectionRecords, getFixtureStockMovements, getInventoryTransactions, type InventoryTransactionDetail } from "./products";
+import { getCorrectionRecords, getFixtureStockMovements, getInventoryTransactions, getSaleWrites, type InventoryTransactionDetail } from "./products";
+import { isSaleQa } from "./sales-qa";
 
 interface ProductSnapshot {
   product_id: string;
@@ -112,14 +113,14 @@ const discountedSale: SaleDetail = {
     {
       id: "049f65af-9315-4f32-a964-af6e887d0251", product_id: basrengId, name: "Basreng", sku: "SON-047", unit: "bal",
       quantity: 5, sale_price: "14000", price_source: "normal", purchase_price: "11000",
-      ...fixtureStock(basrengId, trx025Id),
+      ...fixtureStock(basrengId, isSaleQa ? trx026Id : trx025Id),
       discount: { type: "rp", value: "5000" }, gross_sales: "70000", item_discount: "5000",
       allocated_transaction_discount: "6500", net_sales: "58500", cost_of_goods: "55000", profit: "3500",
     },
     {
       id: "049f65af-9315-4f32-a964-af6e887d0252", product_id: kerupukId, name: "Kerupuk", sku: "SON-052", unit: "bal",
       quantity: 3, sale_price: "10000", price_source: "normal", purchase_price: "7000",
-      ...fixtureStock(kerupukId, trx025Id),
+      ...fixtureStock(kerupukId, isSaleQa ? trx026Id : trx025Id),
       discount: null, gross_sales: "30000", item_discount: "0",
       allocated_transaction_discount: "3000", net_sales: "27000", cost_of_goods: "21000", profit: "6000",
     },
@@ -176,7 +177,16 @@ const sales = [
 
 function allTransactions(): TransactionDetail[] {
   const latest = new Map(getCorrectionRecords().map(record => [record.result.transaction.id, record.result.transaction]));
-  return [...sales, ...getInventoryTransactions()].map(transaction => latest.get(transaction.id) ?? transaction);
+  const fixtures = isSaleQa ? sales.filter(sale => sale.number !== "TRX-025") : sales;
+  return [...fixtures, ...getSaleWrites().map(({ detail }) => detail), ...getInventoryTransactions()]
+    .map(transaction => latest.get(transaction.id) ?? transaction);
+}
+
+export function getNextSaleNumber() {
+  const used = new Set(allTransactions().filter(transaction => transaction.type === "penjualan").map(transaction => transaction.number));
+  let sequence = isSaleQa ? 25 : 27;
+  while (used.has(`TRX-${String(sequence).padStart(3, "0")}`)) sequence += 1;
+  return `TRX-${String(sequence).padStart(3, "0")}`;
 }
 
 function isInPeriod(date: string, { from, to }: Pick<TransactionQuery, "from" | "to">) {
@@ -204,25 +214,35 @@ function positiveInteger(value: number | undefined, fallback: number) {
   return value && Number.isSafeInteger(value) && value > 0 ? value : fallback;
 }
 
+function toTransactionRow(transaction: TransactionDetail, match?: TransactionDetail["items"][number]): TransactionRow {
+  const { id, number, type, transaction_date, created_at, buyer, source, items, totals } = transaction;
+  return {
+    id, number, type, transaction_date, created_at, buyer, source, item_count: items.length,
+    product_summary: items.map(({ product_id, name, sku, quantity, unit }) => ({ product_id, name, sku, quantity, unit })),
+    net_sales: totals?.net_sales ?? null, matched_quantity: match ? matchedQuantity(transaction, match) : null,
+  };
+}
+
+export function getRecentDashboardTransactions() {
+  return allTransactions().toReversed()
+    .filter(transaction => transaction.type === "penjualan" || transaction.type === "barang_masuk")
+    .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))
+    .slice(0, 5).map(transaction => toTransactionRow(transaction));
+}
+
 export function getTransactions(query: TransactionQuery = {}) {
   const page = positiveInteger(query.page, 1);
   const page_size = Math.min(100, positiveInteger(query.page_size, 20));
   const partnerName = query.partner_name?.trim().toLocaleLowerCase("id-ID");
   const rows: TransactionRow[] = allTransactions().flatMap(transaction => {
-    const { id, number, type, transaction_date, created_at, buyer, source, items, totals } = transaction;
+    const { type, transaction_date, buyer, items } = transaction;
     if (!isInPeriod(transaction_date, query)) return [];
     if (query.type && type !== query.type) return [];
     if (partnerName && (buyer?.type !== "partner" || !buyer.name.toLocaleLowerCase("id-ID").includes(partnerName))) return [];
     const match = query.product_id ? items.find(item => item.product_id === query.product_id) : null;
     if (query.product_id && !match) return [];
 
-    return [{
-      id, number, type, transaction_date, created_at, buyer, source,
-      item_count: items.length,
-      product_summary: items.map(({ product_id, name, sku, quantity, unit }) => ({ product_id, name, sku, quantity, unit })),
-      net_sales: totals?.net_sales ?? null,
-      matched_quantity: match ? matchedQuantity(transaction, match) : null,
-    }];
+    return [toTransactionRow(transaction, match ?? undefined)];
   });
   rows.sort(newestFirst);
   const offset = (page - 1) * page_size;

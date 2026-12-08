@@ -1,5 +1,7 @@
 import "server-only";
 
+import { isSaleQa, saleQaBasrengId } from "./sales-qa";
+
 import { randomUUID } from "node:crypto";
 import { parseProductPrice } from "./product-price";
 import { getProduct } from "./products";
@@ -81,6 +83,7 @@ const demos: [DemoData, DemoData] = processStore.sonySnackPartnerDemos ??= [
     prices: new Map([[tokoA, new Map([
       [keripik, { sale_price: "14000", updated_at: seedTime }],
       [makaroni, { sale_price: "10000", updated_at: seedTime }],
+      ...(isSaleQa ? [[saleQaBasrengId, { sale_price: "14000", updated_at: seedTime }] as const] : []),
     ])]]),
     nextCode: 26,
   },
@@ -111,10 +114,14 @@ function validation(errors: FieldError[]): PartnerProblem {
 
 export function getPartners({ q, type, ...pagination }: PartnerQuery = {}, demo?: PartnerDemo): PartnerList {
   const search = normalize(q ?? "");
-  const rows = [...dataset(demo).partners.values()]
-    .filter((partner) => partner.active && (!type || partner.type === type) && normalize(partner.name).includes(search))
-    .sort((first, second) => byName.compare(first.name, second.name) || first.id.localeCompare(second.id));
+  const rows = getActivePartners(demo)
+    .filter((partner) => (!type || partner.type === type) && normalize(partner.name).includes(search));
   return paginate(rows, pagination);
+}
+
+export function getActivePartners(demo?: PartnerDemo) {
+  return [...dataset(demo).partners.values()].filter(partner => partner.active)
+    .sort((first, second) => byName.compare(first.name, second.name) || first.id.localeCompare(second.id));
 }
 
 export function getPartner(id: string, demo?: PartnerDemo): Partner | PartnerProblem {

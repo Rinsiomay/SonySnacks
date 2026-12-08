@@ -37,10 +37,10 @@ function formatRupiah(value: string) {
 export function DashboardShortcuts() {
   return (
     <div role="group" aria-label="Aksi cepat" className="grid grid-cols-2 gap-asah-8 min-[810px]:flex min-[810px]:flex-wrap">
-      <Button size="sm" disabled aria-disabled="true" className={`col-span-2 ${quickAction}`}>
+      <Link href="/dashboard/catat-penjualan" className={buttonClassName({ size: "sm", className: `col-span-2 ${quickAction}` })}>
         <Receipt aria-hidden="true" size={20} className="shrink-0" />
         Catat penjualan
-      </Button>
+      </Link>
       <Link href={stockReceiptUrl({ fromDashboard: true })} className={buttonClassName({ size: "sm", variant: "secondary", className: `${quickAction} border-asah-line!` })}>
         <PackagePlus aria-hidden="true" size={20} className="shrink-0" />
         Barang masuk

@@ -5,7 +5,7 @@ import { test } from "node:test";
 registerHooks({
   resolve(specifier, context, nextResolve) {
     if (specifier === "server-only") return { url: "data:text/javascript,export {}", shortCircuit: true };
-    if (context.parentURL?.includes("/src/lib/") && ["./products", "./product-price", "./stock-receipt-input"].includes(specifier)) {
+    if (context.parentURL?.includes("/src/lib/") && /^\.\/[a-z-]+$/.test(specifier)) {
       return nextResolve(`${specifier}.ts`, context);
     }
     return nextResolve(specifier, context);
