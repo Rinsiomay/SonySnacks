@@ -118,7 +118,7 @@ Penerimaan, stok, dan mutasi dicatat bersama di inventori akun demo dalam `src/l
 3. Masukkan `tOkO a` di **Cari nama mitra** untuk memeriksa kecocokan snapshot. Masukkan `Pembeli langsung` untuk melihat **0 hasil**, lalu pilih **Reset filter**. Untuk menguji paginasi, buka `/dashboard/riwayat?page_size=2`, pindah halaman, buka detail, dan gunakan tautan kembali. Halaman dan filter dipulihkan.
 4. Dari Detail Produk **Basreng**, catat **Barang masuk** sebanyak **20 bal** dengan tanggal **30 Juni 2026**. Pada inventori awal, stok berubah dari **51 ke 71 bal**. Dari Detail Produk **Keripik Pisang**, catat penyesuaian dari **48 ke 45 pak** dengan alasan **Selisih hitung fisik**. Cocokkan nomor, jumlah, dan saldo di hasil wizard, Detail Produk, dan Riwayat. Buka lagi setelah masuk dari sesi lain pada proses demo yang sama.
 
-`src/lib/transactions.ts` menyediakan daftar dan detail sesuai kontrak §7. Produk memakai pembaca yang sama dengan filter `product_id`. Data penjualan berasal dari fixture, sementara barang masuk, stok awal, dan penyesuaian memakai catatan inventori demo. **Koreksi transaksi** tampil nonaktif pada penjualan dan barang masuk. Pemilih foto opsional di Detail Barang Masuk hanya menyimpan pilihan file di kontrol browser selama detail terbuka.
+`src/lib/transactions.ts` menyediakan daftar dan detail sesuai kontrak §7. Produk memakai pembaca yang sama dengan filter `product_id`. Data penjualan berasal dari fixture, sementara barang masuk, stok awal, dan penyesuaian memakai catatan inventori demo. **Koreksi transaksi** membuka wizard pada penjualan dan barang masuk. Pemilih foto opsional di Detail Barang Masuk hanya menyimpan pilihan file di kontrol browser selama detail terbuka.
 
 Verifikasi dari `apps/web` dengan `npm run lint`, `npm run build`, dan `node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/*.test.mjs`. Jalankan `npm run start` untuk mencoba alur di build produksi.
 
@@ -129,6 +129,22 @@ Verifikasi dari `apps/web` dengan `npm run lint`, `npm run build`, dan `node --d
 | Penjualan berdiskon | [1280 px](docs/fs-07-riwayat-detail/penjualan-1280.png) | [390 px](docs/fs-07-riwayat-detail/penjualan-390.png) |
 | Barang masuk dari wizard | [1280 px](docs/fs-07-riwayat-detail/barang-masuk-1280.png) | [390 px](docs/fs-07-riwayat-detail/barang-masuk-390.png) |
 | Penyesuaian stok turun dari wizard | [1280 px](docs/fs-07-riwayat-detail/penyesuaian-1280.png) | [390 px](docs/fs-07-riwayat-detail/penyesuaian-390.png) |
+
+## Demo FS-07 · Koreksi Transaksi
+
+1. Dari Riwayat, buka `TRX-025`, tekan **Koreksi transaksi**, lalu ubah Basreng dari **5** menjadi **4 bal**. Pada **Periksa perubahan**, cocokkan penjualan bersih **Rp85.500 → Rp72.900**, modal **Rp76.000 → Rp65.000**, dan laba **Rp9.500 → Rp7.900**. Setelah **Simpan koreksi**, tekan **Lihat transaksi**. Nomor tetap `TRX-025` dan riwayat di Detail Produk Basreng menampilkan **−4 bal**. Pada inventori awal stok Basreng berubah **51 → 52 bal**.
+2. Buka `BM-018` dan ubah penerimaan Keripik Pisang dari **20** menjadi **18 pak**. Jika stok masih **48 pak**, setelah koreksi stok menjadi **46 pak**. Untuk menguji penolakan, biarkan langkah **Periksa dampak** terbuka. Pada tab lain, sesuaikan stok Keripik Pisang menjadi **1 pak** dari Detail Produk, lalu coba simpan koreksi. `BM-018` masih menampilkan penerimaan **20 pak**.
+3. Buka `TRX-026` dari daftar tanpa filter mitra dan ubah Basreng **5 → 4 bal**. Periksa perubahan untuk membuka potongan item. Masukkan **50.000**, lalu periksa lagi untuk membuka potongan transaksi. Masukkan **0** dan periksa kembali. Penjualan bersih menjadi **Rp36.000**.
+4. Coba jumlah **0** dan jumlah tanpa perubahan. Keduanya ditolak. Buka transaksi yang sama di dua tab dan siapkan dua draf, lalu simpan tab kedua. Tab pertama menunjukkan revisi terbaru dan mempertahankan jumlah yang sedang diedit. **Batal** mengembalikan detail beserta filter dan halaman asal.
+
+Pratinjau demo berlaku **10 menit**. `src/lib/transaction-corrections.ts` menerapkan kontrak §8 sebagai mock di server Next.js. Revisi, stok, dan ledger tersedia pada proses demo yang sama. Restart server mengembalikan data contoh. Uji modul memeriksa mutasi awal, mutasi selisih, percobaan ulang simpan, dan data yang tetap saat koreksi ditolak.
+
+| Bukti build produksi | Desktop 1280 px | HP 390 px |
+| --- | --- | --- |
+| Penjualan | [Ubah](docs/fs-07-koreksi-transaksi/penjualan-ubah-1280.png), [Periksa](docs/fs-07-koreksi-transaksi/penjualan-periksa-1280.png), [Selesai](docs/fs-07-koreksi-transaksi/penjualan-selesai-1280.png) | [Ubah](docs/fs-07-koreksi-transaksi/penjualan-ubah-390.png), [Periksa](docs/fs-07-koreksi-transaksi/penjualan-periksa-390.png), [Selesai](docs/fs-07-koreksi-transaksi/penjualan-selesai-390.png) |
+| Barang masuk | [Ubah](docs/fs-07-koreksi-transaksi/barang-masuk-ubah-1280.png), [Periksa](docs/fs-07-koreksi-transaksi/barang-masuk-periksa-1280.png), [Selesai](docs/fs-07-koreksi-transaksi/barang-masuk-selesai-1280.png) | [Ubah](docs/fs-07-koreksi-transaksi/barang-masuk-ubah-390.png), [Periksa](docs/fs-07-koreksi-transaksi/barang-masuk-periksa-390.png), [Selesai](docs/fs-07-koreksi-transaksi/barang-masuk-selesai-390.png) |
+| Potongan nominal | [Item](docs/fs-07-koreksi-transaksi/potongan-item-1280.png), [Transaksi](docs/fs-07-koreksi-transaksi/potongan-transaksi-1280.png) | [Item](docs/fs-07-koreksi-transaksi/potongan-item-390.png), [Transaksi](docs/fs-07-koreksi-transaksi/potongan-transaksi-390.png) |
+| Validasi dan pemulihan | [Jumlah](docs/fs-07-koreksi-transaksi/jumlah-tidak-valid-1280.png), [Stok](docs/fs-07-koreksi-transaksi/stok-tidak-cukup-1280.png), [Periksa ulang](docs/fs-07-koreksi-transaksi/periksa-ulang-1280.png), [Revisi](docs/fs-07-koreksi-transaksi/revisi-berubah-1280.png) | [Jumlah](docs/fs-07-koreksi-transaksi/jumlah-tidak-valid-390.png), [Stok](docs/fs-07-koreksi-transaksi/stok-tidak-cukup-390.png), [Periksa ulang](docs/fs-07-koreksi-transaksi/periksa-ulang-390.png), [Revisi](docs/fs-07-koreksi-transaksi/revisi-berubah-390.png) |
 
 ## Demo FS-10
 

@@ -1,6 +1,6 @@
 import "server-only";
 
-import { getFixtureStockMovements, getInventoryTransactions, type InventoryTransactionDetail } from "./products";
+import { getCorrectionRecords, getFixtureStockMovements, getInventoryTransactions, type InventoryTransactionDetail } from "./products";
 
 interface ProductSnapshot {
   product_id: string;
@@ -97,6 +97,7 @@ function fixtureStock(productId: string, transactionId: string) {
 }
 
 const trx025Id = "8c36ba0d-d5d5-4b55-b80f-ff601bf47025";
+const trx026Id = "8c36ba0d-d5d5-4b55-b80f-ff601bf47026";
 const basrengId = "de305d54-75b4-431b-adb2-eb6b9e546014";
 const kerupukId = "2cf4f7e4-ff2e-4d6f-83bc-55a10144c1b1";
 const keripikId = "a96b2c8e-ac08-4ed2-bd0d-36be2e456014";
@@ -148,14 +149,34 @@ function plainSale(
 
 const sales = [
   discountedSale,
+  {
+    ...discountedSale, id: trx026Id, number: "TRX-026", transaction_date: "2026-06-25",
+    created_at: "2026-06-25T13:00:00+07:00", buyer: directBuyer, discount: { type: "rp", value: "39000" },
+    items: [
+      {
+        ...discountedSale.items[0], id: "049f65af-9315-4f32-a964-af6e887d0261", ...fixtureStock(basrengId, trx026Id),
+        discount: { type: "rp", value: "60000" }, item_discount: "60000",
+        allocated_transaction_discount: "9750", net_sales: "250", profit: "-54750",
+      },
+      {
+        ...discountedSale.items[1], id: "049f65af-9315-4f32-a964-af6e887d0262", ...fixtureStock(kerupukId, trx026Id),
+        allocated_transaction_discount: "29250", net_sales: "750", profit: "-20250",
+      },
+    ],
+    totals: {
+      gross_sales: "100000", item_discount: "60000", after_item_discounts: "40000", transaction_discount: "39000",
+      net_sales: "1000", cost_of_goods: "76000", profit: "-75000",
+    },
+  },
   plainSale("8c36ba0d-d5d5-4b55-b80f-ff601bf47024", "TRX-024", "049f65af-9315-4f32-a964-af6e887d0024",
     "2026-06-28T14:40:00+07:00", 2, 4, "66000", "50000", "16000"),
   plainSale("8c36ba0d-d5d5-4b55-b80f-ff601bf47019", "TRX-019", "049f65af-9315-4f32-a964-af6e887d0019",
     "2026-06-23T10:20:00+07:00", 1, 8, "132000", "100000", "32000"),
-];
+] satisfies SaleDetail[];
 
 function allTransactions(): TransactionDetail[] {
-  return [...sales, ...getInventoryTransactions()];
+  const latest = new Map(getCorrectionRecords().map(record => [record.result.transaction.id, record.result.transaction]));
+  return [...sales, ...getInventoryTransactions()].map(transaction => latest.get(transaction.id) ?? transaction);
 }
 
 function matchedQuantity(transaction: TransactionDetail, item: TransactionDetail["items"][number]) {

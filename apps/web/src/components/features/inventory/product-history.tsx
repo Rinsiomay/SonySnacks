@@ -20,7 +20,7 @@ const transactionTypes = {
   penyesuaian_stok: { label: "Penyesuaian stok", icon: SlidersHorizontal },
 };
 
-export type StockChanges = Record<string, { before: number; after: number }>;
+export type StockChanges = Record<string, { before: number; after: number; corrected?: boolean }>;
 
 function TransactionType({ row, mobile = false }: { row: TransactionRow; mobile?: boolean }) {
   const { label, icon: Icon } = transactionTypes[row.type];
@@ -54,7 +54,7 @@ function StockChange({ row, unit, change }: { row: TransactionRow; unit: string;
       <span className={`font-semibold ${quantity > 0 ? "text-asah-success" : ""}`}>{formatted} {unit}</span>
       {change && (
         <span className="text-xs text-asah-text-secondary">
-          {stockFormat.format(change.before)} → {stockFormat.format(change.after)} {unit}
+          {change.corrected && "Koreksi: "}{stockFormat.format(change.before)} → {stockFormat.format(change.after)} {unit}
         </span>
       )}
     </div>

@@ -2,7 +2,7 @@ import { ArrowLeft, ArrowRight, ImagePlus, Info, Package, Pencil } from "lucide-
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { Button, buttonClassName } from "@/components/shared/button";
+import { buttonClassName } from "@/components/shared/button";
 import { PageHeader } from "@/components/shared/page-header";
 import type { InventoryTransactionDetail, StockAdjustmentReason } from "@/lib/products";
 import type { SaleDetail, SaleItem, TransactionDetail } from "@/lib/transactions";
@@ -128,6 +128,7 @@ function StockSections({ detail }: { detail: InventoryTransactionDetail }) {
   const adjustment = detail.type === "penyesuaian_stok";
   const item = detail.items[0];
   const { before, after } = item.stock_change;
+  const corrected = detail.revision > 1;
 
   return (
     <section aria-labelledby="stock-information" className={card}>
@@ -152,9 +153,9 @@ function StockSections({ detail }: { detail: InventoryTransactionDetail }) {
           </dl>
         )}
         <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-asah-8 rounded-lg bg-asah-surface p-asah-12">
-          <dl><Metadata label="Stok sebelum" valueClassName="text-xl!">{amount.format(before)} {item.unit}</Metadata></dl>
+          <dl><Metadata label={corrected ? "Stok sebelum koreksi" : "Stok sebelum"} valueClassName="text-xl!">{amount.format(before)} {item.unit}</Metadata></dl>
           <ArrowRight aria-hidden="true" size={18} className="text-asah-text-secondary" />
-          <dl><Metadata label="Stok sesudah" valueClassName={adjustment ? "text-xl!" : "text-xl! text-asah-success"}>{amount.format(after)} {item.unit}</Metadata></dl>
+          <dl><Metadata label={corrected ? "Stok sesudah koreksi" : "Stok sesudah"} valueClassName={adjustment ? "text-xl!" : "text-xl! text-asah-success"}>{amount.format(after)} {item.unit}</Metadata></dl>
         </div>
       </div>
       {!adjustment && (
@@ -167,7 +168,9 @@ function StockSections({ detail }: { detail: InventoryTransactionDetail }) {
   );
 }
 
-export function TransactionDetails({ detail, backHref }: { detail: TransactionDetail; backHref: string }) {
+export function TransactionDetails({ detail, backHref, correctionHref }: {
+  detail: TransactionDetail; backHref: string; correctionHref?: string;
+}) {
   return (
     <>
       <div className="grid gap-asah-12">
@@ -178,10 +181,10 @@ export function TransactionDetails({ detail, backHref }: { detail: TransactionDe
           title={detail.number} variant="plain" breadcrumb={<span className="font-bold">DETAIL TRANSAKSI</span>}
           description={transactionLabels[detail.type]}
         />
-        {detail.type !== "penyesuaian_stok" && (
-          <Button variant="secondary" size="sm" disabled className="w-fit border-asah-line! text-asah-text-secondary! disabled:opacity-100!">
+        {correctionHref && (
+          <Link href={correctionHref} className={buttonClassName({ variant: "secondary", size: "sm", className: "w-fit border-asah-line! text-asah-text-secondary!" })}>
             <Pencil aria-hidden="true" size={16} className={detail.type === "barang_masuk" ? "text-asah-action-strong" : undefined} /> Koreksi transaksi
-          </Button>
+          </Link>
         )}
       </div>
       {detail.type === "penjualan" ? <SaleSections detail={detail} /> : <StockSections key={detail.id} detail={detail} />}
