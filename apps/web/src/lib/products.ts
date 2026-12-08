@@ -1,5 +1,7 @@
 import "server-only";
 
+import type { CorrectionRecord } from "./transaction-corrections";
+
 import { createHash, randomUUID } from "node:crypto";
 
 import type { TransactionRow } from "./transactions";
@@ -166,6 +168,7 @@ interface DemoInventory {
   productWrites: ProductWrite[];
   adjustments: StockWrite<StockAdjustmentDetail>[];
   receipts?: StockWrite<StockReceiptDetail>[];
+  corrections?: CorrectionRecord[];
   nextMovementSequence: number;
 }
 
@@ -264,6 +267,29 @@ const inventory: DemoInventory = (processStore.sonySnackFs10Inventory ??= {
   nextMovementSequence: 111,
 });
 const receipts = (inventory.receipts ??= []);
+const corrections = (inventory.corrections ??= []);
+
+export function getCorrectionRecords(): readonly CorrectionRecord[] {
+  return corrections;
+}
+
+export function recordTransactionCorrection(record: Omit<CorrectionRecord, "ledger">) {
+  const { correction_id, transaction, changes } = record.result;
+  const created_at = new Date(record.savedAt).toISOString();
+  const writes = changes.filter(change => change.stock_delta !== 0).map((change, index) => {
+    const product = inventory.products.get(change.product_id)!;
+    const movement: StockMovement = {
+      movement_id: randomUUID(), sequence: String(inventory.nextMovementSequence + index),
+      transaction_id: transaction.id, transaction_number: transaction.number, correction_id,
+      direction: change.stock_delta > 0 ? "in" : "out", quantity: Math.abs(change.stock_delta),
+      stock_before: change.stock_before, stock_after: change.stock_after, created_at,
+    };
+    return { product: { ...product, stock: change.stock_after, updated_at: created_at }, movement };
+  });
+  for (const { product } of writes) inventory.products.set(product.id, product);
+  inventory.nextMovementSequence += writes.length;
+  corrections.push({ ...record, ledger: writes.map(({ product, movement }) => ({ productId: product.id, movement })) });
+}
 
 function productItem({ id, name, sku, unit }: Product, quantity: number): TransactionRow["product_summary"][number] {
   return { product_id: id, name, sku, quantity, unit };
@@ -309,12 +335,22 @@ const movementsByProduct: Record<string, StockMovement[]> = {
     transaction_id: "8c36ba0d-d5d5-4b55-b80f-ff601bf47025", transaction_number: "TRX-025",
     correction_id: null, direction: "out", quantity: 5,
     stock_before: 56, stock_after: 51, created_at: "2026-06-30T14:15:00+07:00",
+  }, {
+    movement_id: "0e62456a-e9ff-4617-8c43-ba851aed0011", sequence: "101",
+    transaction_id: "8c36ba0d-d5d5-4b55-b80f-ff601bf47026", transaction_number: "TRX-026",
+    correction_id: null, direction: "out", quantity: 5,
+    stock_before: 61, stock_after: 56, created_at: "2026-06-25T13:00:00+07:00",
   }],
   "2cf4f7e4-ff2e-4d6f-83bc-55a10144c1b1": [{
     movement_id: "0e62456a-e9ff-4617-8c43-ba851aed0010", sequence: "110",
     transaction_id: "8c36ba0d-d5d5-4b55-b80f-ff601bf47025", transaction_number: "TRX-025",
     correction_id: null, direction: "out", quantity: 3,
     stock_before: 30, stock_after: 27, created_at: "2026-06-30T14:15:00+07:00",
+  }, {
+    movement_id: "0e62456a-e9ff-4617-8c43-ba851aed0012", sequence: "102",
+    transaction_id: "8c36ba0d-d5d5-4b55-b80f-ff601bf47026", transaction_number: "TRX-026",
+    correction_id: null, direction: "out", quantity: 3,
+    stock_before: 33, stock_after: 30, created_at: "2026-06-25T13:00:00+07:00",
   }],
 };
 
@@ -453,7 +489,7 @@ export function getRecentStockReceipts(): TransactionRow[] {
   return receipts.toReversed()
     .sort((a, b) => b.savedAt - a.savedAt)
     .slice(0, 5)
-    .map(({ detail }) => stockTransactionRow(detail, null));
+    .map(({ detail }) => stockTransactionRow(latestReceipt(detail), null));
 }
 
 export function getInventoryTransactions(): InventoryTransactionDetail[] {
@@ -472,7 +508,8 @@ export function getProductStockMovements(id: string, pagination: Pagination = {}
   const fixture = getFixtureStockMovements(id);
   const recent = [...inventory.adjustments, ...receipts]
     .flatMap(({ detail, movement }) => detail.items[0].product_id === id ? [movement] : []);
-  const rows = [...(opening ? [opening.movement] : fixture), ...recent];
+  const corrected = corrections.flatMap(({ ledger }) => ledger.flatMap(entry => entry.productId === id ? [entry.movement] : []));
+  const rows = [...(opening ? [opening.movement] : fixture), ...recent, ...corrected];
   const sorted = rows.toSorted((a, b) => {
     const aSequence = BigInt(a.sequence);
     const bSequence = BigInt(b.sequence);
@@ -487,7 +524,13 @@ export function getStockAdjustment(id: string): StockAdjustmentDetail | null {
 }
 
 export function getStockReceipt(id: string): StockReceiptDetail | null {
-  return receipts.find(({ detail }) => detail.id === id)?.detail ?? null;
+  const detail = receipts.find(write => write.detail.id === id)?.detail;
+  return detail ? latestReceipt(detail) : null;
+}
+
+function latestReceipt(detail: StockReceiptDetail): StockReceiptDetail {
+  const updated = corrections.findLast(record => record.result.transaction.id === detail.id)?.result.transaction;
+  return updated?.type === "barang_masuk" && updated.source === "pabrik" ? updated : detail;
 }
 
 function receiptNumber(sequence: number) {

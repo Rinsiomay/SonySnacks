@@ -39,3 +39,8 @@ export function transactionsUrl({ from, to, type, product_id, partner_name, page
   if (transaction) params.set("transaction", transaction);
   return params.size ? historyHref + "?" + params.toString() : historyHref;
 }
+
+export function transactionCorrectionUrl(id: string, query: TransactionQuery) {
+  const search = transactionsUrl(query).slice(historyHref.length);
+  return `${historyHref}/${encodeURIComponent(id)}/koreksi${search}`;
+}

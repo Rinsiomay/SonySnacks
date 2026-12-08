@@ -5,7 +5,7 @@ import { AdminShell } from "@/components/features/navigation/admin-shell";
 import { historyHref } from "@/components/features/navigation/navigation-link";
 import { TransactionDetails } from "@/components/features/transactions/transaction-detail";
 import { TransactionList } from "@/components/features/transactions/transaction-list";
-import { firstParam, readTransactionQuery, transactionsUrl, type HistorySearchParams } from "@/components/features/transactions/transaction-url";
+import { firstParam, readTransactionQuery, transactionCorrectionUrl, transactionsUrl, type HistorySearchParams } from "@/components/features/transactions/transaction-url";
 import { getActiveProducts } from "@/lib/products";
 import { getCurrentSession } from "@/lib/session";
 import { getTransaction, getTransactions } from "@/lib/transactions";
@@ -32,7 +32,8 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
 
   return (
     <AdminShell name={session.name} currentHref={historyHref} mainClassName="gap-asah-16 py-asah-24">
-      {detail ? <TransactionDetails detail={detail} backHref={transactionsUrl(listQuery)} />
+      {detail ? <TransactionDetails detail={detail} backHref={transactionsUrl(listQuery)}
+        correctionHref={detail.type !== "penyesuaian_stok" ? transactionCorrectionUrl(detail.id, listQuery) : undefined} />
         : <TransactionList result={result} query={listQuery} products={products} />}
     </AdminShell>
   );

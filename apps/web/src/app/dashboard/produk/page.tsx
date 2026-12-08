@@ -54,7 +54,7 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
           stockChanges={Object.fromEntries(transactions.flatMap(row => {
             const detail = row.type === "penjualan" ? null : getTransaction(row.id);
             const change = detail?.items.find(item => item.product_id === product.id)?.stock_change;
-            return change ? [[row.id, change] as const] : [];
+            return change && detail ? [[row.id, { ...change, corrected: detail.revision > 1 }] as const] : [];
           }))}
           backHref={productsUrl(listQuery)}
           editHref={editProductUrl(product.id, listQuery, true)}
