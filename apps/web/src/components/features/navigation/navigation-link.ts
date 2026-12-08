@@ -11,6 +11,7 @@ export const inventoryHref = "/dashboard/produk";
 export const partnersHref = "/dashboard/mitra";
 export const historyHref = "/dashboard/riwayat";
 export const reportsHref = "/dashboard/rekap";
+export const analyticsHref = "/dashboard/analitik";
 
 export interface NavigationLink {
   href: string;

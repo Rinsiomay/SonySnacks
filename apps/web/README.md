@@ -23,7 +23,7 @@ npm run build
 
 Sesi demo dipusatkan di `src/lib/session.ts`. Identitas admin memakai `id` (UUID), `username`, `name`, dan `role` (`admin`) sesuai kontrak auth v1. Form masuk dan keluar berjalan lewat aksi server Next.js di frontend. Pengujian integrasi dari layar sampai API menunggu endpoint auth FS-03 bagian API.
 
-Dashboard membaca ringkasan dan aktivitas dari `getDashboardOverview()` di `src/lib/dashboard.ts`. Data mock mengikuti kontrak `GET /dashboard/overview`. Periode mengikuti default kontrak, dari awal bulan sampai hari ini di zona `Asia/Jakarta`. Jumlah jenis produk memakai inventori demo yang sama dengan Produk & Stok. Pintasan **Barang masuk** membuka wizard. **Aktivitas terbaru** memuat paling banyak lima penerimaan dari wizard, diurutkan berdasarkan waktu pencatatan. **Lihat riwayat transaksi** membuka layar FS-07. Catat penjualan, Tambah produk, dan Analitik menunggu halaman tujuan masing-masing pada Dashboard.
+Dashboard membaca ringkasan dan aktivitas dari `getDashboardOverview()` di `src/lib/dashboard.ts`. Data mock mengikuti kontrak `GET /dashboard/overview`. Periode mengikuti default kontrak, dari awal bulan sampai hari ini di zona `Asia/Jakarta`. Jumlah jenis produk memakai inventori demo yang sama dengan Produk & Stok. Pintasan **Barang masuk** membuka wizard. **Aktivitas terbaru** memuat paling banyak lima penerimaan dari wizard, diurutkan berdasarkan waktu pencatatan. **Lihat riwayat transaksi** membuka layar FS-07. **Lihat Analitik** membuka layar H-02.
 
 Screenshot build produksi: login [1280 px](docs/fs-03/login-1280.png) dan [390 px](docs/fs-03/login-390.png), dashboard [1280 px](docs/fs-03/dashboard-1280.png) dan [390 px](docs/fs-03/dashboard-390.png).
 
@@ -212,3 +212,27 @@ Jalankan `node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/*.tes
 | Editor tanpa harga acuan | [1280 px](docs/fs-05/editor-kosong-1280.png) | [390 px](docs/fs-05/editor-kosong-390.png) |
 | Editor batch | [1280 px](docs/fs-05/editor-batch-1280.png) | [390 px](docs/fs-05/editor-batch-390.png) |
 | Editor dengan kesalahan baris | [1280 px](docs/fs-05/editor-error-1280.png) | [390 px](docs/fs-05/editor-error-390.png) |
+
+## Demo H-02 · Analitik dan perkiraan pendapatan
+
+1. Jalankan `npm run build` dan `npm run start` dari `apps/web`, lalu masuk dengan akun demo. Buka **Analitik** melalui sidebar, **Menu** di HP, atau **Lihat Analitik** di Dashboard.
+2. Pilih 5–7 Agustus 2023 dan **Mingguan**. Kelompok 5–6 Agustus menampilkan Rp25.693.000 dan 7 Agustus Rp1.726.000. Total rentang Rp27.419.000. Ubah ke **Harian** dan **Bulanan** untuk mencocokkan grafik, tabel, dan total. Untuk rentang yang menghasilkan lebih dari 366 kelompok, pilih kelompok yang lebih besar atau pendekkan rentang. Kartu perkiraan mempertahankan periode minggu dan bulan berikutnya di zona WIB.
+3. Pilih 25–26 Oktober 2026 dan **Harian**. Tanggal 26 Oktober ditampilkan sebagai celah dan total rentang menjadi **Belum tersedia**. Pemisah histori dan transaksi dalam mock adalah `2026-12-01`, asumsi hari pertama bulan go-live Q-04. Hari operasional menunggu cakupan terverifikasi. Fixture transaksi yang ada berada sebelum pemisah tersebut.
+4. Untuk demo **DUMMY**, mulai ulang server dengan `SONY_SNACK_ANALYTICS_DEMO` berisi satu nilai di bawah. Pada PowerShell, jalankan `$env:SONY_SNACK_ANALYTICS_DEMO = 'gap'` sebelum `npm run start`. Hapus variabel dengan `Remove-Item Env:SONY_SNACK_ANALYTICS_DEMO` untuk kembali ke mode biasa.
+
+| Skenario demo | Tren bawaan 1–28 Juni 2026 | Perkiraan |
+| --- | --- | --- |
+| `available` | Empat minggu terisi dengan total Rp12.300.000 | Mingguan **Perkiraan Awal** Rp3.600.000 dan bulanan **Model Hybrid** Rp15.200.000 |
+| `gap` | Minggu kedua berjeda, minggu ketiga Rp0, total **Belum tersedia** | Dua kartu tersedia seperti skenario `available` |
+| `missing` | Seluruh kelompok dan total **Belum tersedia** | Mingguan **Data belum cukup** dan bulanan **Belum dikonfigurasi** |
+
+`src/lib/analytics.ts` memasok bentuk `GET /analytics/trends-forecast` ke Analitik dan kartu Dashboard. Histori adalah snapshot 857 hari teramati dari `historical_daily_revenue.csv` pada folder serah terima Data Science, dengan sumber `sony_buku_v1`, definisi setelah diskon, dan total Rp6.774.060.500. Seri operasional membaca `net_sales` dari revisi transaksi Riwayat yang berlaku. Pada mode biasa, periode perkiraan saat ini memakai status **Data belum cukup** dari mock. Perkiraan dummy mengikuti bentuk baris hasil tersimpan Data Science dan memakai tanggal usaha demo 28 Juni 2026.
+
+| Build produksi | Desktop | HP |
+| --- | --- | --- |
+| Analitik terisi | [1280 px](docs/h-02/analitik-terisi-1280.png) | [390 px](docs/h-02/analitik-terisi-390.png) |
+| Analitik berjeda | [1280 px](docs/h-02/analitik-berjeda-1280.png) | [390 px](docs/h-02/analitik-berjeda-390.png) |
+| Analitik belum tersedia | [1280 px](docs/h-02/analitik-belum-tersedia-1280.png) | [390 px](docs/h-02/analitik-belum-tersedia-390.png) |
+| Kartu Dashboard | [1280 px](docs/h-02/dashboard-perkiraan-1280.png) | [390 px](docs/h-02/dashboard-perkiraan-390.png) |
+
+Verifikasi dengan `npm run lint`, `npm run build`, dan `node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/*.test.mjs`.

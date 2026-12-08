@@ -1,9 +1,8 @@
 import { ArrowRight, CalendarDays, PackagePlus, Plus, Receipt } from "lucide-react";
 import Link from "next/link";
-import type { ReactNode } from "react";
 
 import { stockReceiptUrl } from "@/components/features/inventory/product-url";
-import { historyHref } from "@/components/features/navigation/navigation-link";
+import { analyticsHref, historyHref } from "@/components/features/navigation/navigation-link";
 import { Button, buttonClassName } from "@/components/shared/button";
 import { FeedbackState } from "@/components/shared/feedback-state";
 import type { DashboardOverview, TransactionRow } from "@/lib/dashboard";
@@ -54,15 +53,6 @@ export function DashboardShortcuts() {
   );
 }
 
-function UnavailableLink({ children }: { children: ReactNode }) {
-  return (
-    <span role="link" aria-disabled="true" className="inline-flex min-h-asah-44 items-center gap-asah-8 text-asah-dashboard-control font-[650] text-asah-action-strong">
-      {children}
-      <ArrowRight aria-hidden="true" size={16} />
-    </span>
-  );
-}
-
 export function DashboardSummary({ overview }: { overview: DashboardOverview }) {
   const { period, active_product_count, net_sales, profit } = overview;
   const metrics = [
@@ -91,7 +81,9 @@ export function DashboardSummary({ overview }: { overview: DashboardOverview }) 
           </div>
         ))}
       </dl>
-      <UnavailableLink>Lihat Analitik</UnavailableLink>
+      <Link href={analyticsHref} className={buttonClassName({ variant: "ghost", className: "px-0! text-asah-action-strong!" })}>
+        Lihat Analitik <ArrowRight aria-hidden="true" size={16} />
+      </Link>
     </section>
   );
 }
