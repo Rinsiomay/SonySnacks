@@ -146,6 +146,25 @@ Pratinjau demo berlaku **10 menit**. `src/lib/transaction-corrections.ts` menera
 | Potongan nominal | [Item](docs/fs-07-koreksi-transaksi/potongan-item-1280.png), [Transaksi](docs/fs-07-koreksi-transaksi/potongan-transaksi-1280.png) | [Item](docs/fs-07-koreksi-transaksi/potongan-item-390.png), [Transaksi](docs/fs-07-koreksi-transaksi/potongan-transaksi-390.png) |
 | Validasi dan pemulihan | [Jumlah](docs/fs-07-koreksi-transaksi/jumlah-tidak-valid-1280.png), [Stok](docs/fs-07-koreksi-transaksi/stok-tidak-cukup-1280.png), [Periksa ulang](docs/fs-07-koreksi-transaksi/periksa-ulang-1280.png), [Revisi](docs/fs-07-koreksi-transaksi/revisi-berubah-1280.png) | [Jumlah](docs/fs-07-koreksi-transaksi/jumlah-tidak-valid-390.png), [Stok](docs/fs-07-koreksi-transaksi/stok-tidak-cukup-390.png), [Periksa ulang](docs/fs-07-koreksi-transaksi/periksa-ulang-390.png), [Revisi](docs/fs-07-koreksi-transaksi/revisi-berubah-390.png) |
 
+## Demo FS-07 · Rekap & Cetak
+
+1. Jalankan `npm run build` dan `npm run start` dari `apps/web`, lalu masuk dengan sesi demo. Buka **Rekap Penjualan** dari sidebar desktop atau **Menu** di HP. Periode awal berjalan dari tanggal 1 bulan ini hingga hari ini di zona `Asia/Jakarta`.
+2. Pilih **29–30 Juni 2026**. Sebelum koreksi, rekap memuat **1 transaksi**, penjualan **Rp85.500**, modal **Rp76.000**, dan laba **Rp9.500**. Rincian **Basreng** (Rp58.500) dan **Kerupuk** (Rp27.000) berjumlah Rp85.500.
+3. Pilih **26 Juni 2026** pada kedua kolom tanggal. Penerimaan `BM-018` berada di luar perhitungan penjualan. Periksa **0 transaksi**, tiga nilai **Rp0**, dan rincian kosong. **Cetak rekap** tetap tersedia. Kosongkan salah satu tanggal atau isi tanggal akhir sebelum tanggal awal untuk menguji validasi dan status kedua tombol aksi.
+4. Pilih **30 Juni 2026** pada kedua kolom dan tekan **Lihat transaksi**. Riwayat menerima `from=2026-06-30&to=2026-06-30&type=penjualan`. Pada `TRX-025`, ubah Basreng dari **5** menjadi **4 bal**, simpan, lalu buka Detail Transaksi. Buka lagi rekap untuk tanggal yang sama. Hasilnya **1 transaksi**, penjualan **Rp72.900**, modal **Rp65.000**, dan laba **Rp7.900**. Rincian berjumlah **Rp45.900 + Rp27.000 = Rp72.900**.
+5. Buka **Cetak rekap** dan pilih **Cetak** untuk menyimpan sebagai PDF. Periksa nama **Sony Snack**, periode, tanggal cetak WIB, ringkasan, rincian produk, dan nomor halaman. **Kembali** memulihkan periode yang dipilih. Pada laporan panjang, kepala tabel berulang dan toolbar disembunyikan saat cetak.
+
+Mock `src/lib/reports.ts` membentuk jawaban kontrak §9 dari catatan penjualan yang sama dengan Riwayat dan Detail, termasuk revisi terbaru. Pratinjau mempertahankan hasil rekap dan tanggal cetak saat dibuka. Untuk mengulang angka awal setelah menyimpan koreksi, mulai ulang proses server demo.
+
+| Bukti build produksi | Desktop 1280 px | HP 390 px |
+| --- | --- | --- |
+| Rentang terisi | [Rekap](docs/fs-07-rekap-cetak/rekap-terisi-1280.png) | [Rekap](docs/fs-07-rekap-cetak/rekap-terisi-390.png) |
+| Rentang kosong | [Rekap](docs/fs-07-rekap-cetak/rekap-kosong-1280.png) | [Rekap](docs/fs-07-rekap-cetak/rekap-kosong-390.png), [Pratinjau](docs/fs-07-rekap-cetak/pratinjau-kosong-390.png) |
+| Pratinjau A4 | [Terisi](docs/fs-07-rekap-cetak/pratinjau-1280.png), [Banyak halaman](docs/fs-07-rekap-cetak/pratinjau-panjang-1280.png) | [Terisi](docs/fs-07-rekap-cetak/pratinjau-390.png) |
+| Hasil koreksi `TRX-025` | [Rekap](docs/fs-07-rekap-cetak/rekap-setelah-koreksi-1280.png) | |
+
+Contoh laporan panjang memakai 84 baris data uji untuk menghasilkan empat halaman A4. Paginasi menjaga setiap baris tetap utuh sehingga satu baris harus muat dalam area tabel satu halaman. [PDF hasil verifikasi](docs/fs-07-rekap-cetak/rekap-panjang-a4.pdf)
+
 ## Demo FS-10
 
 1. Jalankan `npm run build` dan `npm run start` dari `apps/web`. Masuk ke dashboard, buka **Produk & Stok** lalu **Kelola pilihan produk**.

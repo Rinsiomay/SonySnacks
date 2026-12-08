@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
+import { reportsHref } from "@/components/features/navigation/navigation-link";
 import { getProduct } from "@/lib/products";
 import { getCurrentSession } from "@/lib/session";
 import { commitTransactionCorrection, previewTransactionCorrection, type CorrectionDraft } from "@/lib/transaction-corrections";
@@ -25,6 +26,7 @@ export async function saveCorrection(id: string, input: CorrectionDraft & { prev
     revalidatePath("/dashboard");
     revalidatePath("/dashboard/produk", "layout");
     revalidatePath("/dashboard/riwayat", "layout");
+    revalidatePath(reportsHref);
   } else if (result.code === "STOCK_INSUFFICIENT") {
     const stocks = getTransaction(id)?.items.flatMap(item => {
       const product = getProduct(item.product_id);
