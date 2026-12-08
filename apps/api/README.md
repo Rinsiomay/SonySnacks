@@ -1,6 +1,6 @@
 # apps/api
 
-Backend Express Sony Snack. Isi saat ini: database (tugas FS-01) berupa skema Prisma dari `docs/erd.md`, migrasi, dan seed sementara; katalog publik (FS-02); login, sesi, dan dashboard privat (FS-03); serta pilihan produk dan penyesuaian stok (FS-10). Endpoint berikutnya menyusul di FS-04 dan seterusnya.
+Backend Express Sony Snack. Isi saat ini: database (tugas FS-01) berupa skema Prisma dari `docs/erd.md`, migrasi, dan seed sementara; katalog publik (FS-02); login, sesi, dan dashboard privat (FS-03); pilihan produk dan penyesuaian stok (FS-10); serta skrip impor histori dan perkiraan dari Data Science (bagian impor FS-11). Endpoint berikutnya menyusul di FS-04 dan seterusnya.
 
 ## Kebutuhan
 
@@ -23,7 +23,50 @@ Setelah menarik perubahan yang membawa migrasi baru (misalnya FS-10), jalankan l
 
 Login dashboard memakai username `admin` dan kata sandi dari `SEED_ADMIN_PASSWORD`.
 
-**Perhatian:** `npm run db:seed` dan `npm test` mengosongkan semua tabel di database yang ditunjuk `DATABASE_URL`. Jangan arahkan ke database yang berisi data asli.
+**Perhatian:** `npm run db:seed` dan `npm test` mengosongkan semua tabel di database yang ditunjuk `DATABASE_URL`, termasuk `historical_daily_revenue` dan `revenue_forecasts`. Jangan arahkan ke database yang berisi data asli. Setelah seed atau tes, jalankan lagi impor di bawah bila data histori dan perkiraan dibutuhkan.
+
+## Impor data Data Science (FS-11)
+
+Dua skrip ini terpisah dari seed dan hanya menulis ke tabelnya sendiri. Keduanya memvalidasi seluruh berkas dulu: satu baris salah berarti tidak ada yang ditulis, dan kesalahannya dicetak dengan nomor baris (CSV) atau indeks `forecasts[i]` (JSON). Keduanya menolak `DATABASE_URL` yang bukan `localhost`/`127.0.0.1`/`::1`, kecuali diberi `--allow-remote`. Path `--file` relatif terhadap `apps/api`.
+
+### Histori harian ke `historical_daily_revenue`
+
+```bash
+cd apps/api
+npm run db:import-history                          # default: ../../data-science/hasil/handoff/historical_daily_revenue.csv
+npm run db:import-history -- --file <berkas.csv>   # berkas lain dengan header yang sama
+```
+
+- Header wajib `date,revenue,source,revenue_definition,is_dummy`. `is_dummy` boleh `False`/`false`/`True`/`true` (CSV serahan DS memakai `False`). Sel kosong ditolak, karena semua kolom wajib terisi.
+- Sumber aktif diatur `HISTORICAL_ACTIVE_SOURCE` di `.env`, default `sony_buku_v1`. Semua baris berkas wajib memakai label itu.
+- Pola ganti sumber (Q-04, ditambah 9 Des 2026): dalam satu transaksi, baris label lain dihapus, lalu baris berkas di-upsert pada unik `(date, source)`. Tanggal label aktif yang tidak ada di berkas ikut dihapus. Hasilnya tabel sama persis dengan berkas dan satu sumber per hari. Aman dijalankan ulang.
+- Saat DS menerbitkan versi baru (misalnya `sony_buku_v2`), ubah `HISTORICAL_ACTIVE_SOURCE`, lalu jalankan impor dengan `--file` berkas versi baru.
+- Sebelum commit transaksi, skrip mencocokkan jumlah baris, total pendapatan, dan tanggal awal/akhir di tabel dengan berkas. Untuk serahan `sony_buku_v1` hasilnya 857 baris, total 6774060500, 2023-07-31 s.d. 2026-10-25. Bila tidak cocok, transaksi dibatalkan.
+
+### Perkiraan ke `revenue_forecasts`
+
+```bash
+cd apps/api
+npm run db:import-forecast -- --file <perkiraan.json>
+```
+
+- Berkas adalah keluaran `data-science/scripts/predict_forecast.py --as-of <hari ini> --output perkiraan.json`: `{ as_of_date, forecasts: [ { horizon, period_from, period_to, revenue, status, method, reason, updated_at } ] }`. Jadwal impornya mengikuti Q-05: tiap Minggu 23:30 WIB dan akhir bulan.
+- `period_from`/`period_to` wajib minggu kalender (Senin–Minggu) dan bulan kalender sesudah `as_of_date`. `as_of_date` tidak boleh di masa depan dan paling lama 7 hari sebelum hari ini (Asia/Jakarta). Akibatnya contoh perkiraan di `data-science/hasil/handoff/` selalu tertolak; jangan impor contoh itu ke database bersama.
+- `status` hanya `available` (wajib `revenue` >= 0 dan `method`) atau `insufficient_data` (wajib `revenue` dan `method` `null`, `reason` terisi). `not_configured` tidak disimpan, karena API menjawab `not_configured` bila belum ada baris. `method`/`reason` berupa string kosong disimpan sebagai `null`. `updated_at` diambil dari berkas.
+- Tabel tidak punya unique key. Dalam satu transaksi, baris lama dengan `(horizon, period_from)` yang sama dihapus lalu diganti, jadi impor ulang tidak membuat baris ganda. Perkiraan periode lain tetap tersimpan.
+- `--today YYYY-MM-DD` menggeser "hari ini" untuk tes lokal saja dan tidak bisa digabung dengan `--allow-remote`.
+
+### Ke database bersama (Supabase)
+
+Hanya setelah ketua tim setuju dan migrasi sudah diterapkan di sana (`db:deploy`). Arahkan `DATABASE_URL` ke database bersama untuk satu sesi terminal saja. `dotenv` tidak menimpa variabel yang sudah diset. Jangan simpan URL itu di `.env`, dan jangan pernah menjalankan `db:seed`, `db:reset`, atau `npm test` ke database bersama.
+
+```powershell
+cd apps/api
+$env:DATABASE_URL = "<URL database bersama>"
+npm run db:import-history -- --allow-remote
+npm run db:import-forecast -- --file <perkiraan.json> --allow-remote
+Remove-Item Env:DATABASE_URL
+```
 
 ## Menjalankan server
 
@@ -78,7 +121,9 @@ Semua endpoint di bawah wajib sesi (`401 AUTH_REQUIRED`), dan endpoint yang meng
 | `db:generate` | Buat ulang Prisma Client. |
 | `db:seed` | Kosongkan semua tabel lalu isi data sementara. |
 | `db:reset` | Hapus database, terapkan ulang migrasi, lalu seed. |
-| `test` | Tes constraint database, seed, katalog publik, login, pilihan produk, dan penyesuaian stok (`node:test`). |
+| `db:import-history` | Impor histori harian serahan DS ke `historical_daily_revenue` (pola ganti sumber). |
+| `db:import-forecast` | Impor JSON perkiraan serahan DS ke `revenue_forecasts` (`--file` wajib). |
+| `test` | Tes constraint database, seed, katalog publik, login, pilihan produk, penyesuaian stok, dan impor histori serta perkiraan (`node:test`). |
 | `start` | Jalankan server produksi (node src/server.js). |
 | `dev` | Jalankan server mode pengembangan (nodemon, restart otomatis saat file berubah). |
 
@@ -100,6 +145,7 @@ Semua endpoint di bawah wajib sesi (`401 AUTH_REQUIRED`), dan endpoint yang meng
 
   Saat membuat migrasi baru, Prisma tidak menghapus bagian manual di migrasi awal maupun migrasi FS-10. Jangan hapus juga secara manual.
 - `prisma/seed.js`: satu admin, lima produk contoh (Basreng dan Kerupuk mengikuti fixture TRX-025, satu produk tanpa harga normal, satu produk berstok 0), dua mitra dummy beserta harga acuan, stok awal sebagai transaksi barang masuk `opening_stock` lengkap dengan item dan mutasinya, serta daftar pilihan produk (satuan `pak`/`toples`/`bal` dan kategori yang dipakai produk contoh). Tidak ada data identitas toko atau sales.
+- `prisma/import-history.js`, `prisma/import-forecast.js`, `prisma/import-shared.js`: skrip impor FS-11 (lihat bagian Impor data Data Science).
 - `src/db.js`: `createPrisma()` untuk membuka koneksi Prisma.
 
 ## Yang belum ada di database dan menjadi tugas aplikasi
