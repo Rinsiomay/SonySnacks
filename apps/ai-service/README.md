@@ -9,7 +9,7 @@ Express ──POST /internal/interpret──▶ ai-service
                                        1. samarkan nama mitra terdaftar (MITRA_n)
                                        2. Gemini membaca pesan → JSON (intent, produk, jumlah, satuan, penerima)
                                        3. kode biasa memeriksa hasil LLM:
-                                          - intent di luar 4 label → di_luar_konteks
+                                          - intent di luar 5 label → di_luar_konteks
                                           - nama yang tidak ada di pesan → tidak dikenali
                                           - cocokkan produk lewat kamus nama, tidak pernah ditebak
                                           - hitung missing_fields
