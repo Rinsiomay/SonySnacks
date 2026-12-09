@@ -23,9 +23,32 @@ npm run build
 
 Sesi demo dipusatkan di `src/lib/session.ts`. Identitas admin memakai `id` (UUID), `username`, `name`, dan `role` (`admin`) sesuai kontrak auth v1. Form masuk dan keluar berjalan lewat aksi server Next.js di frontend. Pengujian integrasi dari layar sampai API menunggu endpoint auth FS-03 bagian API.
 
-Dashboard membaca ringkasan dan aktivitas dari `getDashboardOverview()` di `src/lib/dashboard.ts`. Data mock mengikuti kontrak `GET /dashboard/overview`. Periode mengikuti default kontrak, dari awal bulan sampai hari ini di zona `Asia/Jakarta`. Jumlah jenis produk memakai inventori demo yang sama dengan Produk & Stok. Pintasan **Barang masuk** membuka wizard. **Aktivitas terbaru** memuat paling banyak lima penerimaan dari wizard, diurutkan berdasarkan waktu pencatatan. **Lihat riwayat transaksi** membuka layar FS-07. Catat penjualan, Tambah produk, dan Analitik menunggu halaman tujuan masing-masing pada Dashboard.
+Dashboard membaca ringkasan dan aktivitas dari `getDashboardOverview()` di `src/lib/dashboard.ts`. Data mock mengikuti kontrak `GET /dashboard/overview`. Periode mengikuti default kontrak, dari awal bulan sampai hari ini di zona `Asia/Jakarta`. Jumlah jenis produk memakai inventori demo yang sama dengan Produk & Stok. Pintasan **Catat penjualan** dan **Barang masuk** membuka wizard masing-masing. **Aktivitas terbaru** memuat paling banyak lima penjualan atau penerimaan, diurutkan berdasarkan waktu pencatatan. **Lihat riwayat transaksi** membuka layar FS-07. Kartu **Tren Penjualan** memakai sumber Analitik H-02. Tautan **Lihat Analitik** di kartu tersebut membawa tanggal dan pengelompokan mingguan yang sama.
 
 Screenshot build produksi: login [1280 px](docs/fs-03/login-1280.png) dan [390 px](docs/fs-03/login-390.png), dashboard [1280 px](docs/fs-03/dashboard-1280.png) dan [390 px](docs/fs-03/dashboard-390.png).
+
+## Demo FS-06 · Catat Penjualan
+
+Masuk dengan sesi demo dan pilih **Catat penjualan** di Dashboard. **Kembali** pada langkah awal membatalkan wizard. Tautan **Dashboard** juga tersedia di konfirmasi, dan **Lihat transaksi** membuka detail penjualan yang baru disimpan.
+
+Untuk mengulang contoh TRX-025 dari kontrak §6, gunakan proses demo bersih. Jalankan dari `apps/web` di PowerShell.
+
+```powershell
+npm run build
+$env:SONY_SNACK_SALES_QA = 'trx025'
+npm run start
+```
+
+1. Pilih **Toko A** dan tanggal **30 Juni 2026**. Masukkan **Basreng** 5 bal dalam mode otomatis dengan diskon item **Rp5.000**, lalu **Kerupuk** 3 bal dengan opsi **Pakai harga normal**.
+2. Di **Periksa & simpan**, pilih persen. Coba **110%** untuk melihat kesalahan di editor, lalu ganti dengan **10%**. Cocokkan penjualan bersih **Rp85.500**, modal **Rp76.000**, dan laba **Rp9.500**.
+3. Simpan. Konfirmasi menampilkan **TRX-025**, stok Basreng **12 → 7** dan Kerupuk **8 → 5**. Buka **Lihat transaksi**. Cocokkan nomor tersebut di Riwayat, Rekap untuk 30 Juni 2026, dan Riwayat transaksi kedua produk. Aktivitas Dashboard mengurutkan berdasarkan waktu pencatatan.
+4. Untuk mencoba pembeli langsung, pilih **Tanpa mitra**, kosongkan nama, lalu gunakan harga manual Rp0 pada produk yang masih tersedia. Langkah Periksa menampilkan peringatan jual rugi dan penjualan nol. Untuk menguji stok, di dua jendela privat tinjau penjualan semua stok produk yang sama. Simpan dari satu jendela, lalu simpan dari jendela kedua dan periksa batas stok pada item.
+
+Mode fixture mengganti saldo dan harga contoh Basreng serta Kerupuk, lalu menyediakan nomor TRX-025 untuk penjualan pertama. Penjualan, stok, mutasi, dan hasil percobaan ulang tersimpan selama satu proses demo berjalan. Hentikan server dan jalankan `Remove-Item Env:SONY_SNACK_SALES_QA` untuk kembali ke data demo biasa. Analitik membaca penjualan dari catatan yang sama pada hari operasional dengan cakupan terverifikasi sesuai H-02.
+
+Uji modul dengan `node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/*.test.mjs`. Uji FS-06 mencakup laba **20 bal × Rp15.000**, pembagian diskon, dua sesi yang berebut stok, dan pengiriman ulang setelah respons hilang serta token awal kedaluwarsa.
+
+Screenshot Chrome build produksi di [folder bukti FS-06](docs/fs-06-catat-penjualan/). Alur utama tersedia di [1280 px](docs/fs-06-catat-penjualan/periksa-1280.png) dan [390 px](docs/fs-06-catat-penjualan/periksa-390.png).
 
 ## Demo FS-04
 
@@ -118,7 +141,7 @@ Penerimaan, stok, dan mutasi dicatat bersama di inventori akun demo dalam `src/l
 3. Masukkan `tOkO a` di **Cari nama mitra** untuk memeriksa kecocokan snapshot. Masukkan `Pembeli langsung` untuk melihat **0 hasil**, lalu pilih **Reset filter**. Untuk menguji paginasi, buka `/dashboard/riwayat?page_size=2`, pindah halaman, buka detail, dan gunakan tautan kembali. Halaman dan filter dipulihkan.
 4. Dari Detail Produk **Basreng**, catat **Barang masuk** sebanyak **20 bal** dengan tanggal **30 Juni 2026**. Pada inventori awal, stok berubah dari **51 ke 71 bal**. Dari Detail Produk **Keripik Pisang**, catat penyesuaian dari **48 ke 45 pak** dengan alasan **Selisih hitung fisik**. Cocokkan nomor, jumlah, dan saldo di hasil wizard, Detail Produk, dan Riwayat. Buka lagi setelah masuk dari sesi lain pada proses demo yang sama.
 
-`src/lib/transactions.ts` menyediakan daftar dan detail sesuai kontrak §7. Produk memakai pembaca yang sama dengan filter `product_id`. Data penjualan berasal dari fixture, sementara barang masuk, stok awal, dan penyesuaian memakai catatan inventori demo. **Koreksi transaksi** membuka wizard pada penjualan dan barang masuk. Pemilih foto opsional di Detail Barang Masuk hanya menyimpan pilihan file di kontrol browser selama detail terbuka.
+`src/lib/transactions.ts` menyediakan daftar dan detail sesuai kontrak §7. Produk memakai pembaca yang sama dengan filter `product_id`. Penjualan wizard masuk ke catatan inventori demo bersama fixture, barang masuk, stok awal, dan penyesuaian. **Koreksi transaksi** membuka wizard pada penjualan dan barang masuk. Pemilih foto opsional di Detail Barang Masuk hanya menyimpan pilihan file di kontrol browser selama detail terbuka.
 
 Verifikasi dari `apps/web` dengan `npm run lint`, `npm run build`, dan `node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/*.test.mjs`. Jalankan `npm run start` untuk mencoba alur di build produksi.
 
@@ -145,6 +168,25 @@ Pratinjau demo berlaku **10 menit**. `src/lib/transaction-corrections.ts` menera
 | Barang masuk | [Ubah](docs/fs-07-koreksi-transaksi/barang-masuk-ubah-1280.png), [Periksa](docs/fs-07-koreksi-transaksi/barang-masuk-periksa-1280.png), [Selesai](docs/fs-07-koreksi-transaksi/barang-masuk-selesai-1280.png) | [Ubah](docs/fs-07-koreksi-transaksi/barang-masuk-ubah-390.png), [Periksa](docs/fs-07-koreksi-transaksi/barang-masuk-periksa-390.png), [Selesai](docs/fs-07-koreksi-transaksi/barang-masuk-selesai-390.png) |
 | Potongan nominal | [Item](docs/fs-07-koreksi-transaksi/potongan-item-1280.png), [Transaksi](docs/fs-07-koreksi-transaksi/potongan-transaksi-1280.png) | [Item](docs/fs-07-koreksi-transaksi/potongan-item-390.png), [Transaksi](docs/fs-07-koreksi-transaksi/potongan-transaksi-390.png) |
 | Validasi dan pemulihan | [Jumlah](docs/fs-07-koreksi-transaksi/jumlah-tidak-valid-1280.png), [Stok](docs/fs-07-koreksi-transaksi/stok-tidak-cukup-1280.png), [Periksa ulang](docs/fs-07-koreksi-transaksi/periksa-ulang-1280.png), [Revisi](docs/fs-07-koreksi-transaksi/revisi-berubah-1280.png) | [Jumlah](docs/fs-07-koreksi-transaksi/jumlah-tidak-valid-390.png), [Stok](docs/fs-07-koreksi-transaksi/stok-tidak-cukup-390.png), [Periksa ulang](docs/fs-07-koreksi-transaksi/periksa-ulang-390.png), [Revisi](docs/fs-07-koreksi-transaksi/revisi-berubah-390.png) |
+
+## Demo FS-07 · Rekap & Cetak
+
+1. Jalankan `npm run build` dan `npm run start` dari `apps/web`, lalu masuk dengan sesi demo. Buka **Rekap Penjualan** dari sidebar desktop atau **Menu** di HP. Periode awal berjalan dari tanggal 1 bulan ini hingga hari ini di zona `Asia/Jakarta`.
+2. Pilih **29–30 Juni 2026**. Sebelum koreksi, rekap memuat **1 transaksi**, penjualan **Rp85.500**, modal **Rp76.000**, dan laba **Rp9.500**. Rincian **Basreng** (Rp58.500) dan **Kerupuk** (Rp27.000) berjumlah Rp85.500.
+3. Pilih **26 Juni 2026** pada kedua kolom tanggal. Penerimaan `BM-018` berada di luar perhitungan penjualan. Periksa **0 transaksi**, tiga nilai **Rp0**, dan rincian kosong. **Cetak rekap** tetap tersedia. Kosongkan salah satu tanggal atau isi tanggal akhir sebelum tanggal awal untuk menguji validasi dan status kedua tombol aksi.
+4. Pilih **30 Juni 2026** pada kedua kolom dan tekan **Lihat transaksi**. Riwayat menerima `from=2026-06-30&to=2026-06-30&type=penjualan`. Pada `TRX-025`, ubah Basreng dari **5** menjadi **4 bal**, simpan, lalu buka Detail Transaksi. Buka lagi rekap untuk tanggal yang sama. Hasilnya **1 transaksi**, penjualan **Rp72.900**, modal **Rp65.000**, dan laba **Rp7.900**. Rincian berjumlah **Rp45.900 + Rp27.000 = Rp72.900**.
+5. Buka **Cetak rekap** dan pilih **Cetak** untuk menyimpan sebagai PDF. Periksa nama **Sony Snack**, periode, tanggal cetak WIB, ringkasan, rincian produk, dan nomor halaman. **Kembali** memulihkan periode yang dipilih. Pada laporan panjang, kepala tabel berulang dan toolbar disembunyikan saat cetak.
+
+Mock `src/lib/reports.ts` membentuk jawaban kontrak §9 dari catatan penjualan yang sama dengan Riwayat dan Detail, termasuk revisi terbaru. Pratinjau mempertahankan hasil rekap dan tanggal cetak saat dibuka. Untuk mengulang angka awal setelah menyimpan koreksi, mulai ulang proses server demo.
+
+| Bukti build produksi | Desktop 1280 px | HP 390 px |
+| --- | --- | --- |
+| Rentang terisi | [Rekap](docs/fs-07-rekap-cetak/rekap-terisi-1280.png) | [Rekap](docs/fs-07-rekap-cetak/rekap-terisi-390.png) |
+| Rentang kosong | [Rekap](docs/fs-07-rekap-cetak/rekap-kosong-1280.png) | [Rekap](docs/fs-07-rekap-cetak/rekap-kosong-390.png), [Pratinjau](docs/fs-07-rekap-cetak/pratinjau-kosong-390.png) |
+| Pratinjau A4 | [Terisi](docs/fs-07-rekap-cetak/pratinjau-1280.png), [Banyak halaman](docs/fs-07-rekap-cetak/pratinjau-panjang-1280.png) | [Terisi](docs/fs-07-rekap-cetak/pratinjau-390.png) |
+| Hasil koreksi `TRX-025` | [Rekap](docs/fs-07-rekap-cetak/rekap-setelah-koreksi-1280.png) | |
+
+Contoh laporan panjang memakai 84 baris data uji untuk menghasilkan empat halaman A4. Paginasi menjaga setiap baris tetap utuh sehingga satu baris harus muat dalam area tabel satu halaman. [PDF hasil verifikasi](docs/fs-07-rekap-cetak/rekap-panjang-a4.pdf)
 
 ## Demo FS-10
 
@@ -193,3 +235,29 @@ Jalankan `node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/*.tes
 | Editor tanpa harga acuan | [1280 px](docs/fs-05/editor-kosong-1280.png) | [390 px](docs/fs-05/editor-kosong-390.png) |
 | Editor batch | [1280 px](docs/fs-05/editor-batch-1280.png) | [390 px](docs/fs-05/editor-batch-390.png) |
 | Editor dengan kesalahan baris | [1280 px](docs/fs-05/editor-error-1280.png) | [390 px](docs/fs-05/editor-error-390.png) |
+
+## Demo H-02 · Analitik dan perkiraan pendapatan
+
+1. Jalankan `npm run build` dan `npm run start` dari `apps/web`, lalu masuk dengan akun demo. Di **Tren Penjualan**, periksa rentang bulan berjalan dalam WIB. Klik **Lihat Analitik** dan cocokkan periode serta kelompok mingguan. Buka **Analitik** juga melalui sidebar atau **Menu** di HP.
+2. Pilih 5–7 Agustus 2023 dan **Mingguan**. Kelompok 5–6 Agustus menampilkan Rp25.693.000 dan 7 Agustus Rp1.726.000. Total rentang Rp27.419.000. Ubah ke **Harian** dan **Bulanan** untuk mencocokkan grafik, tabel, dan total. Untuk rentang yang menghasilkan lebih dari 366 kelompok, pilih kelompok yang lebih besar atau pendekkan rentang. Kartu perkiraan mempertahankan periode minggu dan bulan berikutnya di zona WIB.
+3. Pilih 25–26 Oktober 2026 dan **Harian**. Tanggal 26 Oktober ditampilkan sebagai celah dan total rentang menjadi **Belum tersedia**. Pemisah histori dan transaksi dalam mock adalah `2026-12-01`, asumsi hari pertama bulan go-live Q-04. Hari operasional menunggu cakupan terverifikasi. Fixture transaksi yang ada berada sebelum pemisah tersebut.
+4. Untuk melihat **Data simulasi**, mulai ulang server dengan `SONY_SNACK_ANALYTICS_DEMO` berisi satu nilai di bawah. Pada PowerShell, jalankan `$env:SONY_SNACK_ANALYTICS_DEMO = 'gap'` sebelum `npm run start`. Periksa perbedaan **Rp0** dan **Belum tersedia** pada grafik Dashboard dan tabel Analitik. Hapus variabel dengan `Remove-Item Env:SONY_SNACK_ANALYTICS_DEMO` untuk kembali ke mode biasa.
+
+| Skenario demo | Tren bawaan 1–28 Juni 2026 | Perkiraan |
+| --- | --- | --- |
+| `available` | Empat minggu terisi dengan total Rp12.300.000 | Mingguan **Perkiraan Awal** Rp3.600.000 dan bulanan **Model Hybrid** Rp15.200.000 |
+| `gap` | Minggu kedua berjeda, minggu ketiga Rp0, total **Belum tersedia** | Dua kartu tersedia seperti skenario `available` |
+| `missing` | Seluruh kelompok dan total **Belum tersedia** | Mingguan **Data belum cukup** dan bulanan **Belum dikonfigurasi** |
+
+`src/lib/analytics.ts` memasok bentuk `GET /analytics/trends-forecast` ke Analitik dan kartu Dashboard. Histori adalah snapshot 857 hari teramati dari `historical_daily_revenue.csv` pada folder serah terima Data Science, dengan sumber `sony_buku_v1`, definisi setelah diskon, dan total Rp6.774.060.500. Seri operasional membaca `net_sales` dari revisi transaksi Riwayat yang berlaku. Pada mode biasa, periode perkiraan saat ini memakai status **Data belum cukup** dari mock. Perkiraan simulasi mengikuti bentuk baris hasil tersimpan Data Science dan memakai tanggal usaha demo 28 Juni 2026. Pengingat estimasi tampil pada kedua layar saat setidaknya satu perkiraan memiliki nominal.
+
+| Build produksi | Desktop | HP |
+| --- | --- | --- |
+| Analitik terisi | [1280 px](docs/h-02/analitik-terisi-1280.png) | [390 px](docs/h-02/analitik-terisi-390.png) |
+| Analitik berjeda | [1280 px](docs/h-02/analitik-berjeda-1280.png) | [390 px](docs/h-02/analitik-berjeda-390.png) |
+| Analitik belum tersedia | [1280 px](docs/h-02/analitik-belum-tersedia-1280.png) | [390 px](docs/h-02/analitik-belum-tersedia-390.png) |
+| Tren dan Perkiraan Dashboard terisi | [1280 px](docs/h-02/dashboard-perkiraan-1280.png) | [390 px](docs/h-02/dashboard-perkiraan-390.png) |
+| Tren Dashboard berjeda | [1280 px](docs/h-02/dashboard-tren-berjeda-1280.png) | [390 px](docs/h-02/dashboard-tren-berjeda-390.png) |
+| Tren Dashboard belum tersedia, mode biasa | [1280 px](docs/h-02/dashboard-tren-belum-tersedia-1280.png) | [390 px](docs/h-02/dashboard-tren-belum-tersedia-390.png) |
+
+Verifikasi dengan `npm run lint`, `npm run build`, dan `node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/*.test.mjs`.

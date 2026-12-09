@@ -4,6 +4,7 @@ import { Package, Trash2 } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { Button } from "@/components/shared/button";
+import { TextField } from "@/components/shared/field";
 import { CurrencyInput, QuantityInput } from "@/components/shared/number-fields";
 
 type SaleItemBase = {
@@ -13,17 +14,20 @@ type SaleItemBase = {
   unitPrice: string | null;
   subtotal: string | null;
   discount?: ReactNode;
+  children?: ReactNode;
 };
 
 type EditableSaleItem = {
   mode: "edit";
-  onQuantityChange: (quantity: number) => void;
   onUnitPriceChange?: (price: string) => void;
   onRemove?: () => void;
   quantityError?: string;
   priceError?: string;
   disabled?: boolean;
-};
+} & (
+  { onQuantityChange: (quantity: number) => void; onQuantityTextChange?: never; quantityText?: never }
+  | { onQuantityTextChange: (quantity: string) => void; quantityText: string; onQuantityChange?: never }
+);
 
 type ReadonlySaleItem = {
   mode: "read";
@@ -47,7 +51,7 @@ function formatRupiah(value: string | null) {
 }
 
 export function SaleItem(props: SaleItemProps) {
-  const { productName, unit, quantity, unitPrice, subtotal, discount } = props;
+  const { productName, unit, quantity, unitPrice, subtotal, discount, children } = props;
 
   return (
     <article
@@ -78,7 +82,12 @@ export function SaleItem(props: SaleItemProps) {
 
       {props.mode === "edit" ? (
         <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,8.5rem),1fr))] items-start gap-asah-10">
-          <QuantityInput
+          {props.onQuantityTextChange ? (
+            <TextField label={<span className={labelClass}>Jumlah</span>} inputMode="numeric" trailing={unit}
+              fieldClassName={inlineFieldClass} value={props.quantityText}
+              onChange={(event) => props.onQuantityTextChange?.(event.target.value)}
+              error={props.quantityError} disabled={props.disabled} />
+          ) : <QuantityInput
             label={<span className={labelClass}>Jumlah</span>}
             unit={unit}
             hint=""
@@ -87,7 +96,7 @@ export function SaleItem(props: SaleItemProps) {
             onValueChange={props.onQuantityChange}
             error={props.quantityError}
             disabled={props.disabled}
-          />
+          />}
           <CurrencyInput
             label={<span className={labelClass}>Harga satuan</span>}
             fieldClassName={inlineFieldClass}
@@ -119,6 +128,7 @@ export function SaleItem(props: SaleItemProps) {
         </dl>
       )}
 
+      {children}
       {discount}
     </article>
   );

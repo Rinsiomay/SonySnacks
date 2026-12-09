@@ -1,6 +1,5 @@
 import { ArrowRight, CalendarDays, PackagePlus, Plus, Receipt } from "lucide-react";
 import Link from "next/link";
-import type { ReactNode } from "react";
 
 import { stockReceiptUrl } from "@/components/features/inventory/product-url";
 import { historyHref } from "@/components/features/navigation/navigation-link";
@@ -38,10 +37,10 @@ function formatRupiah(value: string) {
 export function DashboardShortcuts() {
   return (
     <div role="group" aria-label="Aksi cepat" className="grid grid-cols-2 gap-asah-8 min-[810px]:flex min-[810px]:flex-wrap">
-      <Button size="sm" disabled aria-disabled="true" className={`col-span-2 ${quickAction}`}>
+      <Link href="/dashboard/catat-penjualan" className={buttonClassName({ size: "sm", className: `col-span-2 ${quickAction}` })}>
         <Receipt aria-hidden="true" size={20} className="shrink-0" />
         Catat penjualan
-      </Button>
+      </Link>
       <Link href={stockReceiptUrl({ fromDashboard: true })} className={buttonClassName({ size: "sm", variant: "secondary", className: `${quickAction} border-asah-line!` })}>
         <PackagePlus aria-hidden="true" size={20} className="shrink-0" />
         Barang masuk
@@ -51,15 +50,6 @@ export function DashboardShortcuts() {
         Tambah produk
       </Button>
     </div>
-  );
-}
-
-function UnavailableLink({ children }: { children: ReactNode }) {
-  return (
-    <span role="link" aria-disabled="true" className="inline-flex min-h-asah-44 items-center gap-asah-8 text-asah-dashboard-control font-[650] text-asah-action-strong">
-      {children}
-      <ArrowRight aria-hidden="true" size={16} />
-    </span>
   );
 }
 
@@ -91,7 +81,6 @@ export function DashboardSummary({ overview }: { overview: DashboardOverview }) 
           </div>
         ))}
       </dl>
-      <UnavailableLink>Lihat Analitik</UnavailableLink>
     </section>
   );
 }

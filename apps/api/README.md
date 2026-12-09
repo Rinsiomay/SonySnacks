@@ -1,7 +1,6 @@
 # apps/api
 
-Backend Express Sony Snack. Isi saat ini: database (tugas FS-01) berupa skema Prisma dari `docs/erd.md`, migrasi, dan seed sementara; katalog publik (FS-02); login, sesi, dan dashboard privat (FS-03); produk, foto produk, barang masuk, dan mutasi stok (FS-04); serta pilihan produk dan penyesuaian stok (FS-10). Endpoint berikutnya menyusul di FS-05 dan seterusnya.
-
+Backend Express Sony Snack. Isi saat ini: database (tugas FS-01) berupa skema Prisma dari `docs/erd.md`, migrasi, dan seed sementara; katalog publik (FS-02); login, sesi, dan dashboard privat (FS-03); produk, foto produk, barang masuk, dan mutasi stok (FS-04); pilihan produk dan penyesuaian stok (FS-10); serta skrip impor histori dan perkiraan dari Data Science dan endpoint tren-perkiraan `GET /analytics/trends-forecast` (FS-11). Endpoint berikutnya menyusul di FS-05 dan seterusnya.
 
 ## Kebutuhan
 
@@ -17,14 +16,57 @@ cp .env.example .env          # lalu isi DATABASE_URL dan SEED_ADMIN_PASSWORD
 npm run db:deploy             # terapkan migrasi
 npm run db:generate           # buat Prisma Client
 npm run db:seed               # isi data sementara
-npm test                      # cek constraint, seed, katalog publik, login, produk, pilihan produk, penyesuaian stok
+npm test                      # cek constraint, seed, katalog publik, login, produk, pilihan produk, penyesuaian stok, impor, tren dan perkiraan
 ```
 
 Setelah menarik perubahan yang membawa migrasi baru (misalnya FS-10), jalankan lagi `npm run db:deploy` lalu `npm run db:generate` sebelum `npm test` atau menjalankan server.
 
 Login dashboard memakai username `admin` dan kata sandi dari `SEED_ADMIN_PASSWORD`.
 
-**Perhatian:** `npm run db:seed` dan `npm test` mengosongkan semua tabel di database yang ditunjuk `DATABASE_URL`. Jangan arahkan ke database yang berisi data asli.
+**Perhatian:** `npm run db:seed` dan `npm test` mengosongkan semua tabel di database yang ditunjuk `DATABASE_URL`, termasuk `historical_daily_revenue` dan `revenue_forecasts`. Jangan arahkan ke database yang berisi data asli. Setelah seed atau tes, jalankan lagi impor di bawah bila data histori dan perkiraan dibutuhkan.
+
+## Impor data Data Science (FS-11)
+
+Dua skrip ini terpisah dari seed dan hanya menulis ke tabelnya sendiri. Keduanya memvalidasi seluruh berkas dulu: satu baris salah berarti tidak ada yang ditulis, dan kesalahannya dicetak dengan nomor baris (CSV) atau indeks `forecasts[i]` (JSON). Keduanya menolak `DATABASE_URL` yang bukan `localhost`/`127.0.0.1`/`::1`, kecuali diberi `--allow-remote`. Path `--file` relatif terhadap `apps/api`.
+
+### Histori harian ke `historical_daily_revenue`
+
+```bash
+cd apps/api
+npm run db:import-history                          # default: ../../data-science/hasil/handoff/historical_daily_revenue.csv
+npm run db:import-history -- --file <berkas.csv>   # berkas lain dengan header yang sama
+```
+
+- Header wajib `date,revenue,source,revenue_definition,is_dummy`. `is_dummy` boleh `False`/`false`/`True`/`true` (CSV serahan DS memakai `False`). Sel kosong ditolak, karena semua kolom wajib terisi.
+- Sumber aktif diatur `HISTORICAL_ACTIVE_SOURCE` di `.env`, default `sony_buku_v1`. Semua baris berkas wajib memakai label itu.
+- Pola ganti sumber (Q-04, ditambah 9 Des 2026): dalam satu transaksi, baris label lain dihapus, lalu baris berkas di-upsert pada unik `(date, source)`. Tanggal label aktif yang tidak ada di berkas ikut dihapus. Hasilnya tabel sama persis dengan berkas dan satu sumber per hari. Aman dijalankan ulang.
+- Saat DS menerbitkan versi baru (misalnya `sony_buku_v2`), ubah `HISTORICAL_ACTIVE_SOURCE`, lalu jalankan impor dengan `--file` berkas versi baru.
+- Sebelum commit transaksi, skrip mencocokkan jumlah baris, total pendapatan, dan tanggal awal/akhir di tabel dengan berkas. Untuk serahan `sony_buku_v1` hasilnya 857 baris, total 6774060500, 2023-07-31 s.d. 2026-10-25. Bila tidak cocok, transaksi dibatalkan.
+
+### Perkiraan ke `revenue_forecasts`
+
+```bash
+cd apps/api
+npm run db:import-forecast -- --file <perkiraan.json>
+```
+
+- Berkas adalah keluaran `data-science/scripts/predict_forecast.py --as-of <hari ini> --output perkiraan.json`: `{ as_of_date, forecasts: [ { horizon, period_from, period_to, revenue, status, method, reason, updated_at } ] }`. Jadwal impornya mengikuti Q-05: tiap Minggu 23:30 WIB dan akhir bulan.
+- `period_from`/`period_to` wajib minggu kalender (Senin–Minggu) dan bulan kalender sesudah `as_of_date`. `as_of_date` tidak boleh di masa depan dan paling lama 7 hari sebelum hari ini (Asia/Jakarta). Akibatnya contoh perkiraan di `data-science/hasil/handoff/` selalu tertolak; jangan impor contoh itu ke database bersama.
+- `status` hanya `available` (wajib `revenue` >= 0 dan `method`) atau `insufficient_data` (wajib `revenue` dan `method` `null`, `reason` terisi). `not_configured` tidak disimpan, karena API menjawab `not_configured` bila belum ada baris. `method`/`reason` berupa string kosong disimpan sebagai `null`. `updated_at` diambil dari berkas.
+- Tabel tidak punya unique key. Dalam satu transaksi, baris lama dengan `(horizon, period_from)` yang sama dihapus lalu diganti, jadi impor ulang tidak membuat baris ganda. Perkiraan periode lain tetap tersimpan.
+- `--today YYYY-MM-DD` menggeser "hari ini" untuk tes lokal saja dan tidak bisa digabung dengan `--allow-remote`.
+
+### Ke database bersama (Supabase)
+
+Hanya setelah ketua tim setuju dan migrasi sudah diterapkan di sana (`db:deploy`). Arahkan `DATABASE_URL` ke database bersama untuk satu sesi terminal saja. `dotenv` tidak menimpa variabel yang sudah diset. Jangan simpan URL itu di `.env`, dan jangan pernah menjalankan `db:seed`, `db:reset`, atau `npm test` ke database bersama.
+
+```powershell
+cd apps/api
+$env:DATABASE_URL = "<URL database bersama>"
+npm run db:import-history -- --allow-remote
+npm run db:import-forecast -- --file <perkiraan.json> --allow-remote
+Remove-Item Env:DATABASE_URL
+```
 
 ## Menjalankan server
 
@@ -90,6 +132,32 @@ Semua endpoint di bawah wajib sesi (`401 AUTH_REQUIRED`), dan endpoint yang meng
 - Bila stok tercatat sudah berbeda dari `expected_stock_before`, simpan ditolak `409 PREVIEW_CHANGED` tanpa menulis apa pun. Stok terbaru ada di `errors[0].current_stock`. Pengelola memeriksa ulang lalu menyimpan dengan key baru.
 - Key dan isian yang sama dalam 24 jam mengulang respons sukses yang tersimpan, tanpa membuat transaksi kedua. Key yang sama dengan isian lain mendapat `422 IDEMPOTENCY_KEY_REUSED`.
 
+## Endpoint FS-11
+
+| Method | Route | Keterangan |
+|---|---|---|
+| `GET` | `/analytics/trends-forecast` | Privat (`401 AUTH_REQUIRED`, `Cache-Control: no-store`). Query wajib `from`, `to` (YYYY-MM-DD, inklusif) dan `group_by` = `day`/`week`/`month`. Respons `{ period, as_of, group_by, revenue, data_mode, series[], forecasts[] }` sesuai kontrak §9. |
+
+- Validasi: parameter hilang, tanggal yang tidak ada, `group_by` lain, `from` sesudah `to` (path `/from`), atau lebih dari 366 kelompok (path `/to`) mendapat `422 VALIDATION_ERROR`. `to` boleh sesudah hari ini; hari yang belum terjadi tampil sebagai jeda.
+- `as_of` adalah tanggal usaha hari ini (Asia/Jakarta). Kelompok `week` mulai Senin, `month` mulai tanggal 1, dan kelompok pertama/terakhir dipotong ke rentang.
+- Satu sumber per hari:
+  - hari sesudah `as_of`: tanpa cakupan;
+  - mulai `OPERATIONAL_START_DATE`: penjualan bersih sesudah diskon item dan transaksi, sebelum modal, dari transaksi `penjualan` revisi berlaku; hari tanpa penjualan bernilai 0;
+  - sebelumnya: baris `historical_daily_revenue` dengan `source = HISTORICAL_ACTIVE_SOURCE`, `is_dummy = false`, dan `revenue_definition = setelah_diskon`. Tanggal tanpa baris tidak punya cakupan.
+- `series[].source` bernilai `historical`, `operational`, `combined` (kelompok berisi keduanya), `dummy`, atau `missing`. Satu hari tanpa cakupan membuat `revenue` kelompoknya `null` dengan `source = missing`, dan `revenue` rentang juga `null`.
+- `forecasts[]` selalu berisi `week` lalu `month` untuk minggu dan bulan kalender sesudah `as_of`. Nilainya dibaca dari `revenue_forecasts` (hasil `db:import-forecast`), tidak pernah dihitung saat diminta. Tanpa baris untuk periode itu, status `not_configured` dengan `revenue`, `method`, `updated_at` `null` dan `reason` terisi. Baris `available` dan `insufficient_data` dikembalikan apa adanya.
+- Rupiah berupa string angka desimal atau `null`. `updated_at` RFC 3339 UTC (`2026-12-13T16:30:00.000Z`), dibaca lewat SQL yang memformat dalam UTC, jadi tidak bergeser walau zona sesi PostgreSQL lokal bukan UTC.
+
+Konfigurasi di `.env`, dibaca setiap permintaan:
+
+| Variabel | Isi |
+|---|---|
+| `OPERATIONAL_START_DATE` | Tanggal go-live pencatatan web, `YYYY-MM-DD` (WIB, inklusif). Kosong = belum go-live: semua tanggal memakai histori dan tanggal sesudah histori tampil sebagai jeda (Q-04). |
+| `ANALYTICS_DATA_MODE` | `actual` (default) atau `dummy`. `dummy` hanya untuk lingkungan demo: seri memakai baris histori `is_dummy = true` dari sumber aktif, transaksi operasional diabaikan, dan semua kelompok berlabel `dummy`. |
+| `HISTORICAL_ACTIVE_SOURCE` | Label sumber histori yang sama dengan `db:import-history`, default `sony_buku_v1`. |
+
+Nilai `OPERATIONAL_START_DATE` atau `ANALYTICS_DATA_MODE` yang tidak sah membuat endpoint menjawab `500 INTERNAL_ERROR` dan penyebabnya dicatat di log server.
+
 
 ## Skrip
 
@@ -100,7 +168,9 @@ Semua endpoint di bawah wajib sesi (`401 AUTH_REQUIRED`), dan endpoint yang meng
 | `db:generate` | Buat ulang Prisma Client. |
 | `db:seed` | Kosongkan semua tabel lalu isi data sementara. |
 | `db:reset` | Hapus database, terapkan ulang migrasi, lalu seed. |
-| `test` | Tes constraint database, seed, katalog publik, login, produk, pilihan produk, dan penyesuaian stok (`node:test`). |
+| `db:import-history` | Impor histori harian serahan DS ke `historical_daily_revenue` (pola ganti sumber). |
+| `db:import-forecast` | Impor JSON perkiraan serahan DS ke `revenue_forecasts` (`--file` wajib). |
+| `test` | Tes constraint database, seed, katalog publik, login, produk, pilihan produk, penyesuaian stok, impor histori serta perkiraan, dan tren dan perkiraan (`node:test`). |
 | `start` | Jalankan server produksi (node src/server.js). |
 | `dev` | Jalankan server mode pengembangan (nodemon, restart otomatis saat file berubah). |
 
@@ -122,14 +192,12 @@ Semua endpoint di bawah wajib sesi (`401 AUTH_REQUIRED`), dan endpoint yang meng
 
   Saat membuat migrasi baru, Prisma tidak menghapus bagian manual di migrasi awal maupun migrasi FS-10. Jangan hapus juga secara manual.
 - `prisma/seed.js`: satu admin, lima produk contoh (Basreng dan Kerupuk mengikuti fixture TRX-025, satu produk tanpa harga normal, satu produk berstok 0), dua mitra dummy beserta harga acuan, stok awal sebagai transaksi barang masuk `opening_stock` lengkap dengan item dan mutasinya, serta daftar pilihan produk (satuan `pak`/`toples`/`bal` dan kategori yang dipakai produk contoh). Tidak ada data identitas toko atau sales.
+- `prisma/import-history.js`, `prisma/import-forecast.js`, `prisma/import-shared.js`: skrip impor FS-11 (lihat bagian Impor data Data Science).
 - `src/db.js`: `createPrisma()` untuk membuka koneksi Prisma.
 
 ## Yang belum ada di database dan menjadi tugas aplikasi
 
 - Aturan antara header dan item transaksi, misalnya item barang masuk tidak punya harga jual. Aturan ini divalidasi di kode simpan transaksi, di dalam transaksi database yang sama.
-- Pembuatan SKU, kode mitra, dan nomor transaksi. Seed memakai `SKU-0001`, `MTR-0001`, dan `BM-001` sebagai contoh. Format final ditentukan di FS-04 sampai FS-06. Nomor penyesuaian stok sudah final: `PS-###` berurutan (FS-10).
-- Validasi `category` dan `unit` terhadap daftar pilihan saat `POST/PATCH /products` (FS-04). Kode simpan produk perlu mengunci baris pilihan `FOR SHARE` di transaksi yang sama supaya tidak berbalapan dengan ubah nama atau hapus pilihan.
-- Riwayat penyesuaian per produk (`GET /transactions?product_id`, `GET /products/{id}/stock-movements`) datang bersama FS-04/FS-07. Untuk sekarang penyesuaian sudah tampil di `recent_transactions` pada `GET /dashboard/overview`.
 - Pembuatan kode mitra. Seed memakai `MTR-0001` sebagai contoh. Nomor produk `SKU-####` dan barang masuk `BM-###` sudah final dan dibuat server (FS-04); nomor penyesuaian stok `PS-###` berurutan (FS-10). Nomor transaksi penjualan menyusul di FS-06.
 - Riwayat transaksi per produk (`GET /transactions?product_id`) datang bersama FS-07. Ledger per mutasi sudah tersedia lewat `GET /products/{id}/stock-movements` (FS-04), dan penyesuaian sudah tampil di `recent_transactions` pada `GET /dashboard/overview`.
 

@@ -191,7 +191,7 @@ Penerimaan manual mengikuti wizard satu produk. Pratinjau jumlah pada UI memakai
 - Analitik memakai pendapatan rupiah. Definisi setelah diskon = penjualan bersih sebelum dikurangi modal; histori dengan definisi kotor atau belum diketahui perlu dipetakan sebelum digabung. Tetapkan satu sumber per hari dan tanggal mulai operasional melalui konfigurasi. Sebelum cakupan operasional, gunakan satu sumber historis yang disetujui dan sepadan definisinya. Mulai tanggal cakupan operasional, gunakan transaksi operasional, termasuk hari nol yang cakupannya terverifikasi. Hari tanpa cakupan ditandai sebagai data absen. Koreksi tercermin melalui transaksi terbaru. Rekap dan riwayat transaksi tetap membaca data operasional.
 - `data_mode` bernilai `actual` atau `dummy`. Seri dummy hanya dipakai di lingkungan demo dan dipisahkan dari angka aktual. `source` periode di seri bisa `operational`, `historical`, `combined`, `dummy`, atau `missing`. `revenue` per periode bernilai `null` jika periode belum punya cakupan penuh. Pada kondisi itu, tampilkan jeda pada grafik dan nilai belum tersedia di tabel. Total pendapatan untuk rentang juga `null` jika ada cakupan yang belum lengkap. Agregasi mingguan mulai Senin. Kelompok pertama/terakhir dipotong sesuai rentang tanggal yang dipilih.
 - Proyeksi selalu untuk minggu kalender berikutnya dan bulan kalender berikutnya di zona usaha. Status `available` memuat nilai dan tanggal pembaruan. `insufficient_data` atau `not_configured` memuat `revenue: null` serta `reason`. Tren tetap tersedia saat proyeksi belum bisa dibuat.
-- `method` pada `forecasts[]` adalah label sumber estimasi yang ditampilkan ke pengelola, misalnya nama model terpilih atau `baseline_rata_rata_bergerak` bila nilai berasal dari baseline sesuai FR-15. Hasil perkiraan disimpan di tabel `revenue_forecasts` pada ERD dan diperbarui oleh proses tim data, bukan dihitung ulang saat dashboard meminta.
+- `method` pada `forecasts[]` adalah label sumber estimasi yang ditampilkan ke pengelola, misalnya nama model terpilih atau `baseline_rata_rata_bergerak` bila nilai berasal dari baseline sesuai FR-15. Hasil perkiraan disimpan di tabel `revenue_forecasts` pada ERD dan diperbarui oleh proses tim data, bukan dihitung ulang saat dashboard meminta. Jalur penulisannya mengikuti aturan repo bahwa hanya apps/api yang menulis ke database: tim data menjalankan model dan menyerahkan hasilnya sebagai berkas JSON, lalu script impor di apps/api yang memasukkannya ke `revenue_forecasts`; impor mingguan dijalankan sisi FS mengikuti jadwal Q-05.
 
 ## 10. Aturan skema dan contoh pengujian
 
@@ -221,12 +221,14 @@ Gunakan contoh `TRX-025` yang konsisten di semua layar. Basreng `5 bal × Rp14.0
 | Diskon pembeli langsung, nilai nol, dan laba negatif | Diskon dua tingkat disetujui. Sebagai asumsi sementara, skema menerima diskon pada kedua tipe pembeli, sampai 100%, dengan peringatan untuk nilai jual nol atau laba negatif. Verifikasi tiga pilihan itu sebelum rilis. |
 | Koreksi dengan diskon yang sudah tidak valid | DIPUTUSKAN 5 Des 2026 (Q-03 di PRD): pengelola boleh menyesuaikan potongan nominal dalam alur koreksi yang sama; koreksi hanya tersimpan setelah potongan muat dalam basis baru, dan tetap ditolak bila masih melebihi. |
 | Tutup buku | Tidak ada tutup buku (diputuskan 1 Des 2026 berdasarkan konfirmasi Sony). Tidak ada periode terkunci, endpoint penutupan, atau kode `PERIOD_CLOSED`. Stok bulanan tanggal 1-7 adalah hitung stok fisik di luar sistem. Laporan selalu dapat dibuka dan dicetak. |
-| Analitik | Tentukan identitas dataset, definisi pendapatan yang bisa dipakai, tanggal mulai operasional dan ambang data cukup sebelum proyeksi aktif. Draft sudah menentukan bentuk respons ketika proyeksi belum tersedia. |
+| Analitik | DIPUTUSKAN 5 Des 2026 (Q-04 dan Q-05 di PRD): dataset historis adalah serahan tim data (`historical_daily_revenue`) dan impornya dijalankan sisi FS sebagai seed/upsert Prisma dengan kunci unik (tanggal, sumber); tanggal mulai operasional adalah hari pencatatan web mulai dipakai sungguhan pada Desember 2026 dan disimpan sebagai konfigurasi; ambang perkiraan mengikuti Q-05 (tampil bila minimal 14 dari 28 hari terakhir teramati, model penuh membutuhkan minimal 60 hari historis). Bentuk respons ketika proyeksi belum tersedia tetap mengikuti bagian 9. |
 | Fitur di luar desain saat ini | Arsip/hapus produk atau mitra, penghapusan harga acuan, dan pencatatan lewat bot WhatsApp belum punya aksi dashboard. Tautan kontak WhatsApp publik memakai profil usaha. |
 
 ## 12. Webhook WhatsApp dan kontrak Express ke FastAPI
 
 Bagian ini mengatur jalur bot pemilik sesuai PRD FR-16 dan keputusan mentoring 27 November 2026. Kliennya bukan browser: pengirimnya adalah BSP WhatsApp (pengujian memakai Kapso) dan layanan AI internal (`apps/ai-service`, FastAPI). Endpoint di bagian ini tidak dapat diakses publik tanpa pemeriksaan yang tertulis di sini.
+
+Urutan prioritas kanal (keputusan ketua tim 9 Desember 2026): WhatsApp adalah kanal utama. Jalur pertama adalah Kapso sebagai BSP. Bila Kapso tidak dapat dipakai, gerbang yang sama dijalankan lewat WAHA. Pemakaian WAHA adalah pengecualian yang disadari dari rekomendasi mentoring 27 November 2026, diambil karena prioritas kanal WhatsApp, dengan risiko pemblokiran nomor sebagai konsekuensinya. Telegram adalah fallback terakhir bila jalur WhatsApp tidak dapat dipakai sama sekali, dan mengikuti pola webhook serta gerbang yang sama.
 
 ### Gerbang masuk: webhook di Express
 
@@ -235,6 +237,11 @@ Bagian ini mengatur jalur bot pemilik sesuai PRD FR-16 dan keputusan mentoring 2
 | `POST /webhooks/whatsapp` | Verifikasi tanda tangan webhook dari BSP, lalu cek nomor pengirim ada di whitelist nomor pemilik. | Nomor di luar whitelist: berhenti, tidak diteruskan, tidak ada perubahan data. Nomor berizin: isi pesan diteruskan ke ai-service lewat kontrak di bawah. |
 
 Express adalah satu satunya penerima pesan WhatsApp. Ai-service tidak pernah menerima pesan langsung dari WhatsApp atau BSP.
+
+- Tanda tangan webhook yang tidak sah ditolak dengan status 403 dan pesan dibuang. Nomor di luar whitelist dijawab 200 lalu pesannya dibuang tanpa diteruskan dan tanpa perubahan data, agar pengirim tidak memperoleh petunjuk mengenai daftar nomor yang diizinkan.
+- Penjualan yang dibukukan lewat jalur bot dicatat dengan `recorded_by` akun admin pemilik yang terikat pada nomor whitelist.
+- Panggilan Express ke ai-service membawa kunci rahasia bersama pada header `X-Internal-Key`, dan ai-service menolak panggilan tanpa kunci tersebut.
+- Bila ai-service tidak dapat dihubungi atau tidak menjawab, Express membalas ke pemilik bahwa layanan AI belum tersedia dan tidak ada perubahan data. Keadaan ini dicatat sebagai `503 AI_UNAVAILABLE` pada jalur internal.
 
 ### Express ke ai-service: terjemahkan pesan
 
@@ -252,6 +259,6 @@ Express adalah satu satunya penerima pesan WhatsApp. Ai-service tidak pernah men
 ### Konfirmasi dan penyimpanan
 
 1. Untuk intent `catat_penjualan` dengan data lengkap dan semua produk `matched`, Express menyusun draf penjualan dari hasil terjemahan (penerima, sumber harga, jumlah, stok) memakai aturan yang sama dengan pratinjau penjualan di bagian 6, lalu mengirim ringkasannya ke pemilik lewat WhatsApp sebagai permintaan konfirmasi.
-2. Penjualan hanya dibukukan setelah pemilik membalas menyetujui. Pembukuan memakai jalur simpan penjualan yang sama dengan dashboard, dengan `channel=whatsapp` dan kunci idempotensi yang diturunkan dari `message_id`, sehingga pengiriman ulang pesan yang sama oleh BSP tidak menggandakan transaksi.
+2. Penjualan hanya dibukukan setelah pemilik membalas menyetujui. Pembukuan memakai jalur simpan penjualan yang sama dengan dashboard, dengan `channel=whatsapp` dan kunci idempotensi berupa UUID versi 5 yang diturunkan dari `message_id` (tetap untuk pesan yang sama dan sah sebagai UUID menurut bagian 1), sehingga pengiriman ulang pesan yang sama oleh BSP tidak menggandakan transaksi.
 3. Setelah tersimpan, Express membalas nomor transaksi, sisa stok, dan laba. Bila pemilik tidak menyetujui atau data kurang, tidak ada perubahan data.
 

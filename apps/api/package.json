@@ -14,6 +14,8 @@
     "db:deploy": "prisma migrate deploy",
     "db:reset": "prisma migrate reset --force && npm run db:seed",
     "db:seed": "prisma db seed",
+    "db:import-history": "node prisma/import-history.js",
+    "db:import-forecast": "node prisma/import-forecast.js",
     "test": "node --test --test-concurrency=1 test/*.test.js"
   },
   "dependencies": {
