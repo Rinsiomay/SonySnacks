@@ -1,6 +1,6 @@
 # apps/api
 
-Backend Express Sony Snack. Isi saat ini: database (tugas FS-01) berupa skema Prisma dari `docs/erd.md`, migrasi, dan seed sementara; katalog publik (FS-02); login, sesi, dan dashboard privat (FS-03); pilihan produk dan penyesuaian stok (FS-10); serta skrip impor histori dan perkiraan dari Data Science dan endpoint tren-perkiraan `GET /analytics/trends-forecast` (FS-11). Endpoint berikutnya menyusul di FS-04 dan seterusnya.
+Backend Express Sony Snack. Isi saat ini: database (tugas FS-01) berupa skema Prisma dari `docs/erd.md`, migrasi, dan seed sementara; katalog publik (FS-02); login, sesi, dan dashboard privat (FS-03); produk, foto produk, barang masuk, dan mutasi stok (FS-04); pilihan produk dan penyesuaian stok (FS-10); serta skrip impor histori dan perkiraan dari Data Science dan endpoint tren-perkiraan `GET /analytics/trends-forecast` (FS-11). Endpoint berikutnya menyusul di FS-05 dan seterusnya.
 
 ## Kebutuhan
 
@@ -16,7 +16,7 @@ cp .env.example .env          # lalu isi DATABASE_URL dan SEED_ADMIN_PASSWORD
 npm run db:deploy             # terapkan migrasi
 npm run db:generate           # buat Prisma Client
 npm run db:seed               # isi data sementara
-npm test                      # cek constraint, seed, katalog publik, login, pilihan produk, penyesuaian stok, impor, tren dan perkiraan
+npm test                      # cek constraint, seed, katalog publik, login, produk, pilihan produk, penyesuaian stok, impor, tren dan perkiraan
 ```
 
 Setelah menarik perubahan yang membawa migrasi baru (misalnya FS-10), jalankan lagi `npm run db:deploy` lalu `npm run db:generate` sebelum `npm test` atau menjalankan server.
@@ -89,6 +89,27 @@ Server berjalan di `http://localhost:3000/api/v1` (port bisa diatur lewat `PORT`
 
 Cookie sesi bernama `sonysnacks_session`, `HttpOnly`, `SameSite=Lax`, `Secure` di produksi, berlaku 24 jam. Token acak disimpan sebagai hash SHA-256 di `auth_sessions`; tidak ada JWT dan tidak ada kata sandi di cookie. Semua endpoint privat mengirim `Cache-Control: no-store`.
 
+## Endpoint FS-04
+
+Semua endpoint di bawah wajib sesi (`401 AUTH_REQUIRED`) kecuali `GET /uploads/products/{file}`, yang publik. Endpoint yang mengubah data menolak Origin asing (`403 FORBIDDEN`). Body divalidasi Joi; isian tidak valid mendapat `422 VALIDATION_ERROR`.
+
+| Method | Route | Keterangan |
+|---|---|---|
+| `GET` | `/products` | Daftar produk **aktif** urut nama, plus `options.categories` dan `options.units` untuk filter dan form (tetap dikirim walau hasil kosong). Query: `q?`, `category?`, paginasi `page`/`page_size`. |
+| `POST` | `/products/photo-uploads` | `multipart/form-data`, field `file` (JPEG/PNG/WebP, maksimal 5 MiB). `201 { upload_id, expires_at }`. Unggahan sementara milik sesi pengguna, berlaku 24 jam. |
+| `POST` | `/products` | Header `Idempotency-Key` (UUID) wajib. Body `name`, `category`, `unit`, `opening_stock`, `purchase_price`, `normal_sale_price?`, `description?`, `photo_upload_id?`. `201 { product, opening_transaction_id }`; `opening_transaction_id` bernilai `null` bila `opening_stock` 0. `409 DUPLICATE_NAME`; `422 VALIDATION_ERROR` untuk pilihan di luar daftar/isi salah; `400 INVALID_REQUEST` tanpa key; `422 IDEMPOTENCY_KEY_REUSED`. |
+| `GET` | `/products/{id}` | Detail `Product`. Produk nonaktif tetap terbaca `200` di endpoint privat. |
+| `PATCH` | `/products/{id}` | Sebagian dari `name`, `category`, `description`, `purchase_price`, `normal_sale_price`, `photo_upload_id` (`null` menghapus foto). `200` dengan `Product` terbaru. `unit` dan `stock` ditolak `422`: stok hanya berubah lewat barang masuk, penjualan, atau penyesuaian. `409 DUPLICATE_NAME`. |
+| `GET` | `/products/{id}/stock-movements` | Audit mutasi urut `sequence` terbaru. Tiap baris memuat `movement_id`, `sequence` (string integer), `transaction_id`, `transaction_number`, `correction_id \| null`, `direction`, `quantity`, `stock_before`, `stock_after`, `created_at`. |
+| `POST` | `/stock-in` | Header `Idempotency-Key` (UUID) wajib. Body `product_id`, `quantity`, `transaction_date`, `note?`. `201` dengan `TransactionDetail` jenis `barang_masuk`, `source=pabrik`, memuat stok sebelum/sesudah yang benar-benar dibukukan. `404 NOT_FOUND` bila produk tidak ada atau nonaktif; `422` untuk tanggal di masa depan/format salah; `400 INVALID_REQUEST` tanpa key. |
+| `GET` | `/uploads/products/{file}` | Publik tanpa sesi. Hanya melayani nama berkas `uuid.(jpg\|png\|webp)`; nama lain mendapat `404`. |
+
+- `purchase_price` dan `normal_sale_price` dikirim sebagai string rupiah (`"8000"` atau `"8.000"`); server menyimpan digitnya sebagai integer.
+- `category` dan `unit` harus ada di daftar pilihan tersimpan; nilai di luar daftar mendapat `422 VALIDATION_ERROR` pada `errors[]` field terkait. Kode simpan mengunci baris pilihan `FOR SHARE` di transaksi yang sama supaya tidak berbalapan dengan ubah nama atau hapus pilihan.
+- `opening_stock > 0` membuat transaksi barang masuk `source=opening_stock` pada tanggal pembuatan (zona usaha) dengan satu item dan satu mutasi masuk `0 → opening_stock`, semuanya atomik bersama produk. `opening_stock = 0` tidak membuat transaksi apa pun.
+- Foto disimpan di `uploads/products/` dengan metadata di `uploads/meta/`; keduanya diabaikan git lewat `apps/api/.gitignore`. `photo_url` selalu berbentuk `/api/v1/uploads/products/{file}` dan baru tampil publik setelah dipakai produk aktif.
+
+
 ## Endpoint FS-10
 
 Semua endpoint di bawah wajib sesi (`401 AUTH_REQUIRED`), dan endpoint yang mengubah data menolak Origin asing (`403 FORBIDDEN`). Body divalidasi Joi; isian tidak valid mendapat `422 VALIDATION_ERROR`.
@@ -149,7 +170,7 @@ Nilai `OPERATIONAL_START_DATE` atau `ANALYTICS_DATA_MODE` yang tidak sah membuat
 | `db:reset` | Hapus database, terapkan ulang migrasi, lalu seed. |
 | `db:import-history` | Impor histori harian serahan DS ke `historical_daily_revenue` (pola ganti sumber). |
 | `db:import-forecast` | Impor JSON perkiraan serahan DS ke `revenue_forecasts` (`--file` wajib). |
-| `test` | Tes constraint database, seed, katalog publik, login, pilihan produk, penyesuaian stok, impor histori serta perkiraan, dan tren dan perkiraan (`node:test`). |
+| `test` | Tes constraint database, seed, katalog publik, login, produk, pilihan produk, penyesuaian stok, impor histori serta perkiraan, dan tren dan perkiraan (`node:test`). |
 | `start` | Jalankan server produksi (node src/server.js). |
 | `dev` | Jalankan server mode pengembangan (nodemon, restart otomatis saat file berubah). |
 
@@ -177,6 +198,6 @@ Nilai `OPERATIONAL_START_DATE` atau `ANALYTICS_DATA_MODE` yang tidak sah membuat
 ## Yang belum ada di database dan menjadi tugas aplikasi
 
 - Aturan antara header dan item transaksi, misalnya item barang masuk tidak punya harga jual. Aturan ini divalidasi di kode simpan transaksi, di dalam transaksi database yang sama.
-- Pembuatan SKU, kode mitra, dan nomor transaksi. Seed memakai `SKU-0001`, `MTR-0001`, dan `BM-001` sebagai contoh. Format final ditentukan di FS-04 sampai FS-06. Nomor penyesuaian stok sudah final: `PS-###` berurutan (FS-10).
-- Validasi `category` dan `unit` terhadap daftar pilihan saat `POST/PATCH /products` (FS-04). Kode simpan produk perlu mengunci baris pilihan `FOR SHARE` di transaksi yang sama supaya tidak berbalapan dengan ubah nama atau hapus pilihan.
-- Riwayat penyesuaian per produk (`GET /transactions?product_id`, `GET /products/{id}/stock-movements`) datang bersama FS-04/FS-07. Untuk sekarang penyesuaian sudah tampil di `recent_transactions` pada `GET /dashboard/overview`.
+- Pembuatan kode mitra. Seed memakai `MTR-0001` sebagai contoh. Nomor produk `SKU-####` dan barang masuk `BM-###` sudah final dan dibuat server (FS-04); nomor penyesuaian stok `PS-###` berurutan (FS-10). Nomor transaksi penjualan menyusul di FS-06.
+- Riwayat transaksi per produk (`GET /transactions?product_id`) datang bersama FS-07. Ledger per mutasi sudah tersedia lewat `GET /products/{id}/stock-movements` (FS-04), dan penyesuaian sudah tampil di `recent_transactions` pada `GET /dashboard/overview`.
+

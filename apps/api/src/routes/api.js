@@ -7,6 +7,9 @@ import { createDashboardController } from '../controllers/dashboard.js';
 import { CATEGORY, UNIT, createProductOptionController } from '../controllers/product-options.js';
 import { createStockAdjustmentController } from '../controllers/stock-adjustments.js';
 import { createAnalyticsController } from '../controllers/analytics.js';
+import { createProductController } from '../controllers/products.js';
+import { createStockInController } from '../controllers/stock-in.js';
+import { receivePhoto } from '../middlewares/photo-upload.js';
 import { checkOrigin, noStore, requireAuth } from '../middlewares/auth.js';
 import { requireIdempotencyKey } from '../middlewares/idempotency.js';
 import { parseYmd } from '../utils/business-date.js';
@@ -25,7 +28,6 @@ const listQuerySchema = Joi.object({
 const idParamSchema = Joi.object({
     id: Joi.string().trim().guid().required(),
 });
-
 
 const loginBodySchema = Joi.object({
     username: Joi.string().trim().min(1).max(50).required(),
@@ -59,6 +61,63 @@ const stockAdjustmentBodySchema = Joi.object({
     note: Joi.string().trim().allow('', null),
 });
 
+// Produk dan barang masuk (FS-04). Harga rupiah dikirim sebagai string; Joi
+// mengubahnya jadi digit tanpa titik supaya konsisten dengan format di web.
+const rupiahSchema = Joi.string().trim()
+    .pattern(/^(?:[0-9]+|[0-9]{1,3}(?:\.[0-9]{3})+)$/)
+    .custom((value, helpers) => {
+        const digits = value.replaceAll('.', '').replace(/^0+(?=[0-9])/, '');
+        if (digits.length > 19 || (digits.length === 19 && digits > '9223372036854775807')) {
+            return helpers.error('string.pattern.base');
+        }
+        return digits;
+    });
+
+const productListQuerySchema = Joi.object({
+    q: Joi.string().trim().max(150),
+    category: Joi.string().trim().max(50),
+    page: Joi.number().integer().min(1).default(1),
+    page_size: Joi.number().integer().min(1).max(100).default(20),
+});
+
+const descriptionSchema = Joi.string().trim().allow(null).empty('');
+
+const productBodySchema = {
+    name: Joi.string().trim().min(1).max(150),
+    category: Joi.string().trim().min(1).max(50),
+    description: descriptionSchema,
+    purchase_price: rupiahSchema,
+    normal_sale_price: rupiahSchema.allow(null),
+    photo_upload_id: Joi.string().guid().allow(null),
+};
+
+const createProductBodySchema = Joi.object({
+    name: productBodySchema.name.required(),
+    category: productBodySchema.category.required(),
+    unit: Joi.string().trim().min(1).max(10).required(),
+    opening_stock: Joi.number().integer().min(0).max(2147483647).required(),
+    purchase_price: productBodySchema.purchase_price.required(),
+    normal_sale_price: productBodySchema.normal_sale_price,
+    description: productBodySchema.description,
+    photo_upload_id: Joi.string().guid(),
+});
+
+// Satuan dan stok hanya dibaca saat edit (PRD FR-04).
+const updateProductBodySchema = Joi.object({
+    ...productBodySchema,
+    unit: Joi.any().forbidden(),
+    stock: Joi.any().forbidden(),
+}).min(1);
+
+const stockInBodySchema = Joi.object({
+    product_id: Joi.string().trim().guid().required(),
+    quantity: Joi.number().integer().min(1).max(2147483647).required(),
+    transaction_date: Joi.string().pattern(/^\d{4}-\d{2}-\d{2}$/).required()
+        .custom((value, helpers) => (new Date(`${value}T00:00:00Z`).toISOString().slice(0, 10) === value
+            ? value : helpers.error('string.pattern.base'))),
+    note: Joi.string().trim().allow('', null),
+});
+
 // Tren dan perkiraan (FS-11): from, to, group_by wajib; tanggal usaha YYYY-MM-DD yang benar-benar ada.
 const ymdDate = Joi.string().pattern(/^\d{4}-\d{2}-\d{2}$/)
     .custom((value, helpers) => (parseYmd(value) ? value : helpers.error('any.invalid')));
@@ -78,6 +137,8 @@ export function createApiRouter({ prisma }) {
     const categoryController = createProductOptionController({ prisma, kind: CATEGORY });
     const unitController = createProductOptionController({ prisma, kind: UNIT });
     const stockAdjustmentController = createStockAdjustmentController({ prisma });
+    const productController = createProductController({ prisma });
+    const stockInController = createStockInController({ prisma });
     const analyticsController = createAnalyticsController({ prisma });
 
     // Katalog publik (FS-02)
@@ -112,11 +173,30 @@ export function createApiRouter({ prisma }) {
         validateParams(idParamSchema), requireIdempotencyKey, validateBody(stockAdjustmentBodySchema),
         stockAdjustmentController.create);
 
+    // Produk, foto, mutasi stok, dan barang masuk (FS-04).
+    // photo-uploads didaftarkan sebelum /products/:id supaya tidak dibaca sebagai UUID.
+    router.get('/products', noStore, requireAuth({ prisma }),
+        validateQuery(productListQuerySchema), productController.list);
+    router.post('/products/photo-uploads', checkOrigin, noStore, requireAuth({ prisma }),
+        receivePhoto, productController.photoUpload);
+    router.post('/products', checkOrigin, noStore, requireAuth({ prisma }),
+        requireIdempotencyKey, validateBody(createProductBodySchema), productController.create);
+    router.get('/products/:id', noStore, requireAuth({ prisma }),
+        validateParams(idParamSchema), productController.detail);
+    router.patch('/products/:id', checkOrigin, noStore, requireAuth({ prisma }),
+        validateParams(idParamSchema), validateBody(updateProductBodySchema), productController.update);
+    router.get('/products/:id/stock-movements', noStore, requireAuth({ prisma }),
+        validateParams(idParamSchema), validateQuery(listQuerySchema), productController.stockMovements);
+    router.post('/stock-in', checkOrigin, noStore, requireAuth({ prisma }),
+        requireIdempotencyKey, validateBody(stockInBodySchema), stockInController.create);
+
+    // Foto produk publik; hanya berkas yang dipakai produk aktif yang dilayani (FS-04).
+    router.get('/uploads/products/:file', productController.photo);
+
     // Tren dan perkiraan pendapatan (FS-11).
     router.get('/analytics/trends-forecast', noStore, requireAuth({ prisma }),
         validateQuery(trendsForecastQuerySchema), analyticsController.trendsForecast);
 
-    // Produk/stok/barang masuk (FS-04) menyusul di sini
     // dst. — satu blok per tugas, sesuai kontrak
 
     return router;

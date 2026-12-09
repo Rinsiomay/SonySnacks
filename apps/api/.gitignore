@@ -1,0 +1,7 @@
+# Dibuat otomatis oleh apps/api/src/utils/product-photo.js saat ada upload:
+#   uploads/products/<uuid>.<ext>  -> berkas foto
+#   uploads/meta/<uuid>.json       -> metadata pemilik + kedaluwarsa (sekali pakai)
+uploads/
+
+
+
