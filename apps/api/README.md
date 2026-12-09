@@ -1,6 +1,6 @@
 # apps/api
 
-Backend Express Sony Snack. Isi saat ini: database (tugas FS-01) berupa skema Prisma dari `docs/erd.md`, migrasi, dan seed sementara; katalog publik (FS-02); login, sesi, dan dashboard privat (FS-03); produk, foto produk, barang masuk, dan mutasi stok (FS-04); pilihan produk dan penyesuaian stok (FS-10); skrip impor histori dan perkiraan dari Data Science dan endpoint tren-perkiraan `GET /analytics/trends-forecast` (FS-11); serta gerbang webhook bot WhatsApp lewat Kapso (FS-08). Endpoint berikutnya menyusul di FS-05 dan seterusnya.
+Backend Express Sony Snack. Isi saat ini: database (tugas FS-01) berupa skema Prisma dari `docs/erd.md`, migrasi, dan seed sementara; katalog publik (FS-02); login, sesi, dan dashboard privat (FS-03); produk, foto produk, barang masuk, dan mutasi stok (FS-04); pilihan produk dan penyesuaian stok (FS-10); skrip impor histori dan perkiraan dari Data Science dan endpoint tren-perkiraan `GET /analytics/trends-forecast` (FS-11); serta gerbang webhook bot WhatsApp lewat Kapso dan barang masuk lewat bot (FS-08). Endpoint berikutnya menyusul di FS-05 dan seterusnya.
 
 ## Kebutuhan
 
@@ -166,36 +166,40 @@ Nilai `OPERATIONAL_START_DATE` atau `ANALYTICS_DATA_MODE` yang tidak sah membuat
 2. Event selain `X-Webhook-Event: whatsapp.message.received` dijawab `200` dan diabaikan.
 3. Setiap pesan (payload tunggal atau batch `{ batch: true, data: [...] }`) dicek bentuknya, lalu nomor pengirim (`message.from`, angka saja) dicocokkan dengan `WHATSAPP_OWNER_NUMBERS`. Pengirim di luar whitelist tidak dibalas, tidak diteruskan ke ai-service, dan tidak menyentuh database. Log tidak memuat nomor atau isi pesan.
 4. `message.id` yang sudah pernah diterima dibuang (Kapso mengirim ulang bila tidak dapat `200` dalam 10 detik).
-5. Pesan teks diteruskan ke ai-service `POST /internal/interpret` dengan `{ message_id, text, business_date }`. Jawabannya divalidasi Joi.
+5. Pesan teks diteruskan ke ai-service `POST /internal/interpret` dengan `{ message_id, text, business_date }` dan header `X-Internal-Key` berisi `AI_SERVICE_INTERNAL_KEY`. Kunci kosong berarti pesan tidak diteruskan sama sekali. Jawabannya divalidasi Joi.
 
 Permintaan bertanda tangan sah selalu dijawab `200`, termasuk saat ai-service atau pengiriman balasan gagal, supaya Kapso tidak mengirim ulang atau menjeda webhook.
 
 Perilaku bot:
 
-- `cek_stok`: stok dibaca dari PostgreSQL berdasarkan `product_id` dari ai-service; angka `stock` dari ai-service tidak dipakai. Tanpa produk disebut, semua produk aktif ditampilkan.
-- `catat_penjualan`: produk dicocokkan dengan produk aktif, mitra dicocokkan dengan nama mitra aktif persis (tanpa beda kapital). Produk atau mitra tidak dikenal, data kurang, jumlah bukan bilangan bulat, satuan berbeda dari katalog, atau stok kurang dibalas tanpa menulis apa pun. Bila lolos, bot mengirim ringkasan (produk, jumlah, satuan, stok sekarang, penerima, tanggal) dan meminta YA atau BATAL. Harga dan total belum ditampilkan karena menunggu `POST /sales/calculate-preview` (FS-06).
-- Balasan YA: **belum menyimpan apa pun**. `POST /sales` (FS-06) belum ada, jadi bot menjawab bahwa simpan lewat bot belum aktif dan meminta pemilik mencatat lewat web. Titik sambungnya ada di `src/bot/sale-booker.js`.
+- ai-service tidak dapat dihubungi, timeout, menjawab non-2xx (termasuk 401 karena kunci salah), atau jawabannya di luar kontrak: bot membalas "Layanan AI belum tersedia", tidak ada data berubah, dan log server mencatat `[bot] 503 AI_UNAVAILABLE: <alasan>` (tanpa nomor dan isi pesan).
+- `cek_stok`: angka stok diambil dari `items[].stock` jawaban ai-service (ai-service membaca PostgreSQL, kontrak §12); nama dan satuan dari katalog berdasarkan `product_id`. Item cocok tanpa `stock` bilangan bulat >= 0 dianggap di luar kontrak. Bila `items[]` kosong, Express menampilkan semua produk aktif dari PostgreSQL.
+- `catat_penjualan`: produk dicocokkan dengan produk aktif, mitra dicocokkan dengan mitra aktif memakai `lower(btrim(name))` (sama setelah trim dan tanpa beda kapital, kontrak §4); tidak ada tebakan, pencocokan sebagian, atau tabel alias. Produk atau mitra tidak dikenal, data kurang, jumlah bukan bilangan bulat, satuan berbeda dari katalog, atau stok kurang dibalas tanpa menulis apa pun. Bila lolos, bot mengirim ringkasan (produk, jumlah, satuan, stok sekarang, penerima, tanggal) dan meminta YA atau BATAL. Harga dan total belum ditampilkan karena menunggu `POST /sales/calculate-preview` (FS-06).
+- Balasan YA untuk penjualan: **belum menyimpan apa pun**. `POST /sales` (FS-06) belum ada, jadi bot menjawab bahwa simpan lewat bot belum aktif dan meminta pemilik mencatat lewat web. Titik sambungnya ada di `src/bot/sale-booker.js`; draf sudah membawa `idempotency_key` (UUIDv5 dari `message_id`) dan `recorded_by`.
+- `catat_barang_masuk` (kontrak §12 butir 4–6): satu produk per pesan, tanggal selalu `business_date`. Pesan yang menyebut tanggal lain (misalnya "kemarin" atau "3/12"), data kurang, produk tidak dikenal, lebih dari satu produk, jumlah bukan bilangan bulat, satuan berbeda dari katalog, atau nomor yang belum terikat ke akun admin dibalas tanpa menulis dan diarahkan ke web. Bila lolos, bot mengirim ringkasan (produk, jumlah, stok sebelum → sesudah, sumber pabrik, tanggal) dan meminta YA atau BATAL dengan kata dan masa berlaku yang sama dengan penjualan.
+- Balasan YA untuk barang masuk membukukan lewat fungsi yang sama dengan `POST /stock-in` (`bookStockIn` di `src/controllers/stock-in.js`): `source=pabrik`, `channel=whatsapp`, tanggal `business_date`, harga beli tetap produk, `recorded_by` akun admin dari pemetaan nomor. Kunci idempotensi adalah UUIDv5 dengan namespace `6ba7b811-9dad-11d1-80b4-00c04fd430c8` atas nama `urn:sonysnacks:whatsapp:message:<message_id>`, operation `stock-in:whatsapp` (berbeda dari `stock-in` milik web). Pesan yang sama dikirim ulang BSP, juga setelah restart, hanya memutar ulang hasil lama dan tidak menggandakan stok. Balasan berisi nomor `BM-###` dan stok terbaru. Bila pembukuan ditolak (misalnya produk sudah nonaktif), tidak ada data berubah.
 - Balasan BATAL membuang draf. Draf berumur 10 menit; lewat dari itu bot meminta pesan dikirim ulang.
 - `di_luar_konteks` dibalas sopan dengan arahan ke dashboard web. `tanya_profil` meneruskan `answer_text` dari ai-service. `/start` dibalas salam tanpa ke ai-service.
 - Draf yang menunggu konfirmasi dan daftar `message.id` yang sudah diproses disimpan di memori proses Express selama 10 menit. Keduanya **hilang saat server restart** dan hanya benar untuk satu proses API.
-- Tidak ada penulisan database di FS-08.
+- Satu-satunya penulisan database FS-08 adalah barang masuk setelah pemilik membalas YA.
 
 Variabel lingkungan (contoh di `.env.example`, isi aslinya hanya di `.env`):
 
 | Variabel | Arti |
 |---|---|
 | `KAPSO_WEBHOOK_SECRET` | Secret webhook dari Kapso. Kosong berarti semua permintaan webhook ditolak. |
-| `WHATSAPP_OWNER_NUMBERS` | Nomor WhatsApp pemilik, format internasional tanpa `+`, dipisah koma. Kosong berarti semua pengirim ditolak. |
+| `WHATSAPP_OWNER_NUMBERS` | Nomor WhatsApp pemilik, format internasional tanpa `+`, dipisah koma. Tiap entri boleh diberi `:username` akun admin (contoh `62xxxxxxxxxx:admin`) untuk `recorded_by` pembukuan lewat bot. Nomor tanpa username hanya bisa cek stok, tanya profil, dan ringkasan penjualan; barang masuk ditolak. Kosong berarti semua pengirim ditolak. |
 | `KAPSO_API_KEY` | API key Kapso untuk mengirim balasan (header `X-API-Key`). |
 | `KAPSO_PHONE_NUMBER_ID` | Phone number id nomor uji Kapso. |
 | `KAPSO_API_BASE_URL` | Default `https://api.kapso.ai/meta/whatsapp/v24.0`. Balasan dikirim ke `{base}/{phone_number_id}/messages`. |
 | `AI_SERVICE_URL` | Alamat ai-service, default `http://127.0.0.1:8001`. |
 | `AI_SERVICE_TIMEOUT_MS` | Batas waktu panggilan ai-service, default 8000. |
+| `AI_SERVICE_INTERNAL_KEY` | Kunci rahasia bersama, dikirim di header `X-Internal-Key` ke ai-service. Nilainya harus sama dengan yang diperiksa ai-service. Kosong berarti pesan tidak diteruskan dan bot membalas layanan AI belum tersedia. |
 
 ### Mencoba webhook di lokal
 
-1. Jalankan ai-service di port 8001 sesuai `apps/ai-service/README.md`. Jalankan dengan `DATABASE_URL` ke database lokal yang sama (pakai user baca saja). Tanpa itu ai-service memakai katalog contoh yang id produknya tidak ada di database, sehingga semua produk dianggap tidak dikenal.
-2. Isi `.env` dengan nilai uji, misalnya `KAPSO_WEBHOOK_SECRET=secret-lokal` dan `WHATSAPP_OWNER_NUMBERS=6280000000001` (nomor palsu), lalu `npm run dev`.
+1. Jalankan ai-service di port 8001 sesuai `apps/ai-service/README.md`. Jalankan dengan `DATABASE_URL` ke database lokal yang sama (pakai user baca saja). Tanpa itu ai-service memakai katalog contoh yang id produknya tidak ada di database, sehingga semua produk dianggap tidak dikenal. Pasang kunci yang sama dengan `AI_SERVICE_INTERNAL_KEY` di ai-service begitu ai-service memeriksa header `X-Internal-Key`.
+2. Isi `.env` dengan nilai uji, misalnya `KAPSO_WEBHOOK_SECRET=secret-lokal`, `WHATSAPP_OWNER_NUMBERS=6280000000001:admin` (nomor palsu), dan `AI_SERVICE_INTERNAL_KEY=kunci-lokal`, lalu `npm run dev`.
 3. Kirim permintaan bertanda tangan dari folder `apps/api`:
 
    ```bash
