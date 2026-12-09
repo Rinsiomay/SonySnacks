@@ -1,6 +1,7 @@
 # Definisi intent bot pemilik (AI-02)
 
 **Status** Disetujui ketua tim 5 Des 2026. Enam pertanyaan di §5 sudah diputuskan (lihat §5).
+**Revisi 9 Des 2026** Ketua tim memutuskan menambah intent `catat_barang_masuk` (lihat Q-AI-7 di §5). Keputusan ini merevisi batas jumlah intent pada Q-AI-1; isi Q-AI-1 selebihnya tetap berlaku. Label baru berlaku setelah kontrak API §12 diperbarui.
 **Dasar** PRD FR-16, kontrak API §12 (`POST /internal/interpret`), `apps/ai-service/AGENTS.md`.
 **Dataset contoh** [`../data/intent_dataset_v0.jsonl`](../data/intent_dataset_v0.jsonl). Nama produk di dataset memakai produk dummy dari seed (`apps/api/prisma/seed.js`), dan nama mitra memakai label generik (`toko A`, `toko B`, `sales C`). Tidak ada identitas toko atau sales asli.
 
@@ -11,6 +12,7 @@ Label intent dikunci oleh kontrak API §12. Dokumen ini tidak menambah label bar
 | Intent | Arti | Data yang diambil dari pesan | Sumber jawaban |
 |---|---|---|---|
 | `catat_penjualan` | Pemilik ingin mencatat barang keluar ke pembeli. | `items[]` (produk, jumlah, satuan) dan `partner_name_raw` | Express menyusun draf dan meminta konfirmasi. Tidak ada penyimpanan sebelum pemilik setuju. |
+| `catat_barang_masuk` | Pemilik ingin mencatat barang masuk dari pabrik. | `items[]` (produk, jumlah, satuan) | Express menyusun draf dan meminta konfirmasi. Tidak ada penyimpanan sebelum pemilik setuju. Sumber selalu `pabrik`, tanggal selalu `business_date`. |
 | `cek_stok` | Pemilik menanyakan sisa stok satu atau beberapa produk. | `items[]` (produk saja) | ai-service membaca stok terkini dari PostgreSQL (hanya baca). |
 | `tanya_profil` | Pertanyaan informasi statis: profil usaha, alamat, jam operasional, kontak, SOP. | – | RAG atas dokumen statis, dikembalikan sebagai `answer_text`. |
 | `di_luar_konteks` | Apa pun di luar tiga intent di atas, termasuk fitur yang hanya tersedia di web. | – | Express membalas penolakan sopan, dan bila relevan mengarahkan ke dashboard web. |
@@ -30,6 +32,16 @@ Kata kunci yang biasa muncul: `ambil`, `kirim`, `keluar`, `jual`, `catat`, `laku
   - Penerima tidak disebut sama sekali → `partner_name_raw=null` dan `missing_fields` berisi `penerima`. Bot bertanya: "Ke siapa? Ketik nama toko/sales, atau 'langsung' kalau tanpa mitra."
 - **Data kurang**: `missing_fields` hanya memakai nilai `produk`, `jumlah`, `penerima`.
 - **Beberapa produk** dalam satu pesan masuk sebagai beberapa entri `items[]`. Produk yang sama tidak boleh muncul dua kali, sesuai aturan penjualan web. Bila muncul dua kali, bot bertanya balik.
+
+### `catat_barang_masuk`
+
+Kata kunci yang biasa muncul: `masuk`, `datang`, `kiriman`, `restok`, `dari pabrik` + nama produk dan jumlah.
+
+- **Produk**: sama seperti `catat_penjualan`. Nama dicocokkan ke katalog resmi lewat kamus nama; yang tidak dikenali tidak ditebak (`matched=false`, `product_id=null`).
+- **Jumlah**: angka dari pesan, termasuk angka berbentuk kata. Validasi bilangan bulat `> 0` dilakukan Express.
+- **Tanpa penerima dan tanpa harga**: `partner_name_raw` selalu `null`. Harga beli tidak dibaca dari pesan; pembukuan memakai harga beli tetap produk.
+- **Tanggal**: hanya `business_date` yang dibukukan. Pesan yang menyebut tanggal lain (misalnya "kemarin masuk 20 bal") dikenali sebagai intent ini, tetapi Express tidak membukukannya dan mengarahkan pemilik mencatat lewat web, mengikuti pola Q-AI-3.
+- **Batas dengan penjualan**: pesan barang masuk tidak punya penerima dan tidak mengurangi stok. Bila ada penerima atau kata kerja penjualan, maksudnya `catat_penjualan`.
 
 ### `cek_stok`
 
@@ -51,7 +63,6 @@ Mencakup dua jenis pesan:
 
 1. **Benar-benar di luar topik**: cuaca, berita, pelajaran, obrolan umum, permintaan menulis puisi, dan sejenisnya.
 2. **Topik usaha yang tidak dilayani bot v1**. Bot mengarahkan ke dashboard web:
-   - barang masuk dari pabrik,
    - koreksi atau pembatalan transaksi,
    - tambah atau ubah produk, mitra, dan harga acuan,
    - pertanyaan omzet, laba, rekap, dan perkiraan (lihat Q-AI-1 di §5).
@@ -65,7 +76,9 @@ Mencakup dua jenis pesan:
 | "basreng ada?" | `cek_stok` | Tidak ada jumlah dan penerima. |
 | "ambil 5 bal basreng" | `catat_penjualan` + `missing_fields: [penerima]` | Ada kata kerja penjualan dan jumlah. |
 | "toko B mau 10 bal kerupuk, stoknya cukup?" | `catat_penjualan` | Maksud akhirnya mencatat penjualan. Kecukupan stok dicek Express saat menyusun draf. |
-| "masuk 20 bal basreng dari pabrik" | `di_luar_konteks` | Barang masuk hanya lewat web di v1. |
+| "masuk 20 bal basreng dari pabrik" | `catat_barang_masuk` | Pencatatan barang masuk dari pabrik (revisi 9 Des 2026). |
+| "kemarin masuk 20 bal basreng" | `catat_barang_masuk`, tidak dibukukan | Tanggal selain `business_date` diarahkan ke web (pola Q-AI-3). |
+| "ambil 20 bal basreng buat toko B" | `catat_penjualan` | Ada penerima, jadi barang keluar, bukan barang masuk. |
 | "batalin penjualan tadi" | `di_luar_konteks` | Koreksi hanya lewat web. |
 | "harga basreng berapa?" | `di_luar_konteks` | Lihat Q-AI-4. Harga adalah data dinamis dan tidak boleh dari RAG. |
 | "omzet hari ini berapa?" | `di_luar_konteks` | Lihat Q-AI-1. |
@@ -92,7 +105,7 @@ Satu baris JSON per contoh pesan:
 - `product_name_raw` dan `partner_name_raw` wajib berupa potongan teks yang benar-benar ada di `text` (tidak peka huruf besar/kecil). Skrip [`../scripts/validate_dataset.py`](../scripts/validate_dataset.py) memeriksa aturan ini.
 - Kasus yang sempat menunggu keputusan di §5 ditandai `Q-AI-n` pada `catatan`-nya; keenam keputusan itu sudah diputuskan 5 Des 2026.
 
-## 5. Pertanyaan untuk ketua tim (DIPUTUSKAN 5 Des 2026: seluruh usulan diterima ketua tim)
+## 5. Pertanyaan untuk ketua tim (DIPUTUSKAN 5 Des 2026, ditambah Q-AI-7 pada 9 Des 2026)
 
 | ID | Pertanyaan | Usulan |
 |---|---|---|
@@ -102,3 +115,4 @@ Satu baris JSON per contoh pesan:
 | Q-AI-4 | Harga khusus atau diskon di pesan ("5 bal basreng 13rb", "diskon 10%"). Respons tidak punya field harga atau diskon. | v1 selalu memakai harga acuan/normal (`price_mode: auto`) dan menampilkan harga yang dipakai di ringkasan konfirmasi. Pesan yang menyebut harga atau diskon diminta dicatat lewat web, supaya harga tidak diabaikan diam-diam. Pertanyaan harga ("harga basreng berapa?") masuk `di_luar_konteks` sampai diputuskan. |
 | Q-AI-5 | "Stok semua?" tanpa menyebut produk. | `cek_stok` dengan `items[]` kosong berarti semua produk aktif. Express menyusun daftar ringkas. |
 | Q-AI-6 | Isi dokumen RAG (profil usaha dan SOP) belum ada. | Minta Sony atau ketua tim menyiapkan profil singkat (alamat, jam, kontak, cara pesan) dan SOP yang ingin dijawab bot. Selama belum ada, `tanya_profil` menjawab "informasi belum tersedia". |
+| Q-AI-7 | Apakah bot v1 melayani pencatatan barang masuk? | Diputuskan ketua tim 9 Des 2026: ya. Intent baru `catat_barang_masuk` dengan sumber selalu `pabrik`, konfirmasi mengikuti Q-AI-2, dan tanggal mengikuti pola Q-AI-3 (hanya `business_date`). Merevisi batas jumlah intent pada Q-AI-1. |

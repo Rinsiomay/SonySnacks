@@ -308,7 +308,7 @@ Pengelola melihat perkiraan total pendapatan untuk minggu kalender berikutnya da
 
 ### FR-16 · Bot WhatsApp pemilik (hasil kerja capstone)
 
-Bot menerima pesan teks dari pengelola berizin untuk mengecek stok atau mencatat penjualan. Contoh Project Plan adalah "Ambil 5 bal seblak, toko B". Data modal, laba, dan stok hanya dibalas ke pengelola berizin. Tautan kontak WhatsApp di katalog tetap dipakai untuk pertanyaan calon pembeli dan tidak terhubung ke bot ini.
+Bot menerima pesan teks dari pengelola berizin untuk mengecek stok, mencatat penjualan, atau mencatat barang masuk. Contoh Project Plan adalah "Ambil 5 bal seblak, toko B". Data modal, laba, dan stok hanya dibalas ke pengelola berizin. Tautan kontak WhatsApp di katalog tetap dipakai untuk pertanyaan calon pembeli dan tidak terhubung ke bot ini.
 
 **Arsitektur dan pagar (keputusan mentoring 27 November 2026, tidak dapat ditawar).**
 
@@ -317,12 +317,14 @@ Bot menerima pesan teks dari pengelola berizin untuk mengecek stok atau mencatat
 - Penerjemahan pesan dilakukan layanan AI terpisah (`apps/ai-service`, FastAPI): intent classifier menghasilkan label maksud, lalu percabangan if/elif/else mengarahkan pesan. Pertanyaan statis (profil UMKM, SOP) dijawab dari RAG. Data yang berubah ubah (stok, harga, omzet, laba) selalu diambil dari PostgreSQL, tidak dari RAG.
 - Layanan AI hanya membaca database. Ia tidak pernah menulis, mengubah, atau menghapus data. Semua penyimpanan dilakukan Express lewat Prisma setelah validasi Joi, dengan aturan transaksi yang sama seperti pencatatan lewat web.
 - **Konfirmasi sebelum simpan adalah langkah wajib.** Bot mengirim kembali hasil terjemahan (produk, jumlah, penerima, harga yang dipakai) ke pemilik, dan penjualan hanya dibukukan setelah pemilik menyetujui. Nama produk bahasa sehari hari dicocokkan ke katalog resmi lewat kamus nama; nama yang tidak dikenali tidak ditebak, bot bertanya balik.
+- Pencatatan barang masuk lewat bot mengikuti pagar yang sama: sumber selalu `pabrik`, hanya untuk tanggal hari berjalan, dan hanya dibukukan setelah pemilik mengonfirmasi ringkasan terjemahannya. Pesan barang masuk dengan tanggal lain, atau data yang kurang, diarahkan ke pencatatan lewat web.
 - Alur percakapan digambar sebagai flowchart sebelum pengkodean. Evaluasi bot didokumentasikan di README repo, termasuk pengujian pertanyaan di luar konteks (minimal 10 pertanyaan) dan ukuran kesesuaian jawaban.
 
 **Kriteria penerimaan**
 
 - [ ] Pesan dari nomor di luar whitelist ditolak tanpa diteruskan dan tanpa perubahan data. Pesan cek stok dari nomor berizin menampilkan saldo produk tanpa membuat penjualan atau mutasi.
 - [ ] Pesan penjualan dengan data lengkap dan stok cukup menghasilkan ringkasan terjemahan yang dikirim balik untuk konfirmasi. Penjualan hanya tercatat setelah pemilik menyetujui, memakai kanal `whatsapp`, dan balasan bot memuat nomor transaksi, sisa stok, dan laba.
+- [ ] Pesan barang masuk dengan data lengkap menghasilkan ringkasan terjemahan yang dikirim balik untuk konfirmasi. Barang masuk hanya tercatat setelah pemilik menyetujui, memakai kanal `whatsapp` dan sumber `pabrik`, dan balasan bot memuat nomor transaksi serta stok terbaru. Pengiriman ulang pesan yang sama dari gateway tidak menggandakan stok.
 - [ ] Pesan yang ambigu, kurang data, memuat produk tak dikenal, atau stoknya kurang tidak mengubah data apa pun; bot meminta pemilik melengkapi atau memperbaiki.
 - [ ] Penjualan dari bot dapat dibuka di Riwayat dan tercermin di stok serta rekap setelah data dimuat ulang. Pengiriman ulang pesan yang sama dari gateway tidak menggandakan transaksi atau mengurangi stok dua kali.
 - [ ] Pengelola tetap dapat memakai Catat Penjualan di web ketika kanal WhatsApp bermasalah, dan perilaku cadangan Telegram (bila diaktifkan) mengikuti pagar yang sama.
@@ -521,7 +523,7 @@ Papan tugas resmi tim tinggal di bagian ini: kode tugas, pemilik, yang ditunggu,
 | AI-01 | Uji Kapso instant setup dengan nomor digital pengujian; siapkan cadangan bot Telegram | Faried | - | Pesan uji masuk ke webhook percobaan, hasil dan kendalanya tertulis |
 | AI-02 | Flowchart alur percakapan bot dan definisi intent | Faried | - | Flowchart disetujui ketua tim sebelum pengkodean |
 | AI-03 | Intent classifier dan penerjemah pesan di FastAPI (hanya baca) | Faried | AI-02, H-01 | Contoh pesan Project Plan diterjemahkan ke data terstruktur, nama tak dikenal dikembalikan sebagai tak dikenali |
-| FS-08 | Gerbang webhook WhatsApp di Express: validasi, whitelist nomor pemilik, teruskan ke ai-service, konfirmasi, simpan | Ridho | AI-03, AI-01 | Pesan luar whitelist ditolak, penjualan tersimpan hanya setelah konfirmasi pemilik |
+| FS-08 | Gerbang webhook WhatsApp di Express: validasi, whitelist nomor pemilik, teruskan ke ai-service, konfirmasi, simpan | Ridho | AI-03, AI-01 | Pesan luar whitelist ditolak, penjualan dan barang masuk tersimpan hanya setelah konfirmasi pemilik |
 | DS-01 | Audit dan bersihkan dataset: bedakan 0 dan NaN, perbaiki 28 hari Blok 3, hapus kolom identitas | Ananta, Rizki | - | Dataset final dan kamus data selesai paling lambat 3 Desember 2026 |
 | DS-02 | Eksplorasi data dan seri pendapatan untuk analitik | Ananta, Rizki | DS-01 | Seri harian tersedia dengan status cakupan per tanggal |
 | DS-03 | Dua eksperimen perkiraan (sadar data hilang dan imputasi berpola) + laporan evaluasi | Ananta, Rizki | DS-02 | MAE dan MAPE kedua pendekatan tercatat pada potongan waktu yang sama, pemenang dan alasannya tertulis |

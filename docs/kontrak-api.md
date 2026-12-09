@@ -114,7 +114,7 @@ Pengelola memasukkan `counted_stock`, yaitu jumlah hasil hitung fisik, dan `reas
 |---|---|---|
 | `POST /stock-in` | `product_id`, `quantity`, `transaction_date`, `note?` | `201` dengan `TransactionDetail` jenis `barang_masuk`. Memuat `source=pabrik` dan stok sebelum/sesudah yang benar-benar dibukukan. |
 
-Penerimaan manual mengikuti wizard satu produk. Pratinjau jumlah pada UI memakai stok terakhir yang dibaca. Saat simpan, server menggunakan stok aktual dan harga beli tetap. Sumber `opening_stock` hanya dibuat otomatis dari tambah produk. Histori penerimaan bisa dibuka lewat `GET /transactions?type=barang_masuk`.
+Penerimaan manual mengikuti wizard satu produk. Pratinjau jumlah pada UI memakai stok terakhir yang dibaca. Saat simpan, server menggunakan stok aktual dan harga beli tetap. Sumber `opening_stock` hanya dibuat otomatis dari tambah produk. Histori penerimaan bisa dibuka lewat `GET /transactions?type=barang_masuk`. Barang masuk juga dapat tiba lewat jalur bot WhatsApp (bagian 12); pembukuannya memakai logika simpan yang sama dengan endpoint ini, dengan `source=pabrik` dan `channel=whatsapp`.
 
 ## 6. Catat penjualan
 
@@ -238,7 +238,7 @@ Urutan prioritas kanal (keputusan ketua tim 9 Desember 2026): WhatsApp adalah ka
 Express adalah satu satunya penerima pesan WhatsApp. Ai-service tidak pernah menerima pesan langsung dari WhatsApp atau BSP.
 
 - Tanda tangan webhook yang tidak sah ditolak dengan status 403 dan pesan dibuang. Nomor di luar whitelist dijawab 200 lalu pesannya dibuang tanpa diteruskan dan tanpa perubahan data, agar pengirim tidak memperoleh petunjuk mengenai daftar nomor yang diizinkan.
-- Penjualan yang dibukukan lewat jalur bot dicatat dengan `recorded_by` akun admin pemilik yang terikat pada nomor whitelist.
+- Penjualan yang dibukukan lewat jalur bot dicatat dengan `recorded_by` akun admin pemilik yang terikat pada nomor whitelist. Aturan yang sama berlaku untuk barang masuk yang dibukukan lewat jalur bot.
 - Panggilan Express ke ai-service membawa kunci rahasia bersama pada header `X-Internal-Key`, dan ai-service menolak panggilan tanpa kunci tersebut.
 - Bila ai-service tidak dapat dihubungi atau tidak menjawab, Express membalas ke pemilik bahwa layanan AI belum tersedia dan tidak ada perubahan data. Keadaan ini dicatat sebagai `503 AI_UNAVAILABLE` pada jalur internal.
 
@@ -248,9 +248,10 @@ Express adalah satu satunya penerima pesan WhatsApp. Ai-service tidak pernah men
 |---|---|---|
 | `POST /internal/interpret` | `message_id` (id pesan dari BSP, untuk mencegah pemrosesan ganda), `text` (isi pesan persis seperti dikirim pemilik), `business_date` | `intent`, `items[]`, `partner_name_raw \| null`, `missing_fields[]`, dan `answer_text \| null` (hanya untuk intent `tanya_profil`). |
 
-- `intent` adalah label singkat dari intent classifier: `catat_penjualan`, `cek_stok`, `tanya_profil`, atau `di_luar_konteks`.
+- `intent` adalah label singkat dari intent classifier: `catat_penjualan`, `catat_barang_masuk`, `cek_stok`, `tanya_profil`, atau `di_luar_konteks`.
 - `items[]` memuat `product_name_raw` (nama persis dari pesan), `product_id` (terisi bila nama cocok ke katalog resmi, `null` bila tidak dikenali), `matched` (boolean), `quantity`, dan `unit`. Nama yang tidak dikenali tidak pernah ditebak: `matched=false` dan Express meminta pemilik memperjelas sebelum lanjut.
 - Untuk `cek_stok`, ai-service membaca stok dari PostgreSQL (akses baca saja) dan mengembalikan `items[]` berisi `product_id` dan `stock` terkini. Express yang menyusun kalimat balasan ke pemilik.
+- Untuk `catat_barang_masuk`, ai-service mengembalikan `items[]` berisi produk, `quantity`, dan `unit` seperti pada penjualan, tanpa penerima: `partner_name_raw` selalu `null`. Harga tidak dibaca dari pesan; pembukuan memakai harga beli tetap produk seperti penerimaan manual di bagian 5.
 - Untuk `tanya_profil`, `answer_text` berasal dari RAG atas informasi statis (profil UMKM, SOP). RAG tidak dipakai untuk stok, harga, omzet, atau laba.
 - Untuk `di_luar_konteks`, `items[]` kosong dan Express membalas penolakan sopan.
 - Ai-service tidak menulis apa pun ke database pada jalur mana pun.
@@ -260,4 +261,7 @@ Express adalah satu satunya penerima pesan WhatsApp. Ai-service tidak pernah men
 1. Untuk intent `catat_penjualan` dengan data lengkap dan semua produk `matched`, Express menyusun draf penjualan dari hasil terjemahan (penerima, sumber harga, jumlah, stok) memakai aturan yang sama dengan pratinjau penjualan di bagian 6, lalu mengirim ringkasannya ke pemilik lewat WhatsApp sebagai permintaan konfirmasi.
 2. Penjualan hanya dibukukan setelah pemilik membalas menyetujui. Pembukuan memakai jalur simpan penjualan yang sama dengan dashboard, dengan `channel=whatsapp` dan kunci idempotensi berupa UUID versi 5 yang diturunkan dari `message_id` (tetap untuk pesan yang sama dan sah sebagai UUID menurut bagian 1), sehingga pengiriman ulang pesan yang sama oleh BSP tidak menggandakan transaksi.
 3. Setelah tersimpan, Express membalas nomor transaksi, sisa stok, dan laba. Bila pemilik tidak menyetujui atau data kurang, tidak ada perubahan data.
+4. Untuk intent `catat_barang_masuk` dengan data lengkap dan semua produk `matched`, Express menyusun draf barang masuk dari hasil terjemahan (produk, jumlah, stok sebelum dan sesudah) memakai aturan pembukuan yang sama dengan penerimaan manual di bagian 5, lalu mengirim ringkasannya ke pemilik lewat WhatsApp sebagai permintaan konfirmasi. Balasan persetujuan mengikuti mekanisme yang sama dengan butir 2, termasuk daftar kata tetap dan masa berlaku draf 10 menit.
+5. Barang masuk hanya dibukukan setelah pemilik membalas menyetujui. Pembukuan memakai jalur simpan barang masuk yang sama dengan dashboard, dengan `source=pabrik`, `channel=whatsapp`, tanggal `business_date`, dan kunci idempotensi yang sama seperti butir 2 (UUID versi 5 dari `message_id`), sehingga pengiriman ulang pesan yang sama oleh BSP tidak menggandakan stok.
+6. Setelah tersimpan, Express membalas nomor transaksi dan stok terbaru produknya. Bila pemilik tidak menyetujui, data kurang, produk tidak dikenali, atau pesan menyebut tanggal selain `business_date`, tidak ada perubahan data dan pemilik diarahkan mencatat lewat web.
 
