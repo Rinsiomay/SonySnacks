@@ -2,6 +2,7 @@ import { HttpException } from '../exceptions/http-exception.js';
 import { loadBotConfig } from '../bot/config.js';
 import { createBotMemory } from '../bot/memory.js';
 import { createUnconnectedSaleBooker } from '../bot/sale-booker.js';
+import { createStockInBooker } from '../bot/stock-in-booker.js';
 import { createBotConversation } from '../bot/conversation.js';
 import { createAiServiceClient } from '../clients/ai-service.js';
 import { createKapsoSender, extractInboundMessages, verifyKapsoSignature } from '../clients/kapso.js';
@@ -14,14 +15,21 @@ const MESSAGE_RECEIVED = 'whatsapp.message.received';
 export function createWhatsappWebhookController({ prisma, bot = {} }) {
     const config = bot.config ?? loadBotConfig();
     const memory = bot.memory ?? createBotMemory();
-    const aiClient = bot.aiClient ?? createAiServiceClient({ baseURL: config.aiServiceUrl, timeout: config.aiTimeoutMs });
+    const aiClient = bot.aiClient ?? createAiServiceClient({
+        baseURL: config.aiServiceUrl,
+        timeout: config.aiTimeoutMs,
+        internalKey: config.aiInternalKey,
+    });
     const channel = bot.channel ?? createKapsoSender({
         baseURL: config.kapsoBaseUrl,
         apiKey: config.kapsoApiKey,
         phoneNumberId: config.kapsoPhoneNumberId,
     });
     const saleBooker = bot.saleBooker ?? createUnconnectedSaleBooker();
-    const conversation = bot.conversation ?? createBotConversation({ prisma, aiClient, memory, saleBooker });
+    const stockInBooker = bot.stockInBooker ?? createStockInBooker({ prisma });
+    const conversation = bot.conversation ?? createBotConversation({
+        prisma, aiClient, memory, saleBooker, stockInBooker, ownerUsers: config.ownerUsers ?? new Map(),
+    });
 
     return {
         // POST /webhooks/whatsapp
