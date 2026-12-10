@@ -5,13 +5,17 @@ Semua pagar ada di sini, tidak diserahkan ke LLM:
 - nama produk/penerima yang tidak benar-benar ada di pesan dianggap tidak dikenali;
 - pencocokan ke katalog lewat kamus (catalog.py), tidak pernah ditebak;
 - missing_fields dihitung dari aturan, bukan dari LLM;
-- stok dibaca dari katalog (DB read-only), tidak pernah dari LLM atau RAG.
+- stok dibaca dari katalog (DB read-only), tidak pernah dari LLM atau RAG;
+- mentioned_date dibaca dengan aturan (dates.py), tidak dari LLM.
 """
 
 import re
 from typing import Dict, List, Optional, Protocol, Tuple
 
+from datetime import date
+
 from .catalog import Catalog
+from .dates import find_mentioned_date
 from .schemas import INTENTS, UNITS, InterpretResponse, Item
 
 PROFILE_NOT_READY = (
@@ -56,7 +60,13 @@ def _clean_quantity(q):
     return int(q) if float(q).is_integer() else q
 
 
-def interpret(text: str, catalog: Catalog, extractor: Extractor) -> InterpretResponse:
+def interpret(text: str, catalog: Catalog, extractor: Extractor, business_date: date) -> InterpretResponse:
+    res = _interpret(text, catalog, extractor)
+    res.mentioned_date = find_mentioned_date(text, business_date)
+    return res
+
+
+def _interpret(text: str, catalog: Catalog, extractor: Extractor) -> InterpretResponse:
     masked, mapping = mask_partners(text, catalog.partners)
     raw = extractor.extract(masked)
 

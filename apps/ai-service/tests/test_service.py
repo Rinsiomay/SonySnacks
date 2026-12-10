@@ -1,3 +1,5 @@
+from datetime import date
+
 from app.catalog import fixture_catalog
 from app.service import interpret, mask_partners
 
@@ -14,7 +16,7 @@ class FakeLLM:
 
 def run(text, result):
     llm = FakeLLM(result)
-    return interpret(text, fixture_catalog(), llm), llm
+    return interpret(text, fixture_catalog(), llm, date(2026, 12, 10)), llm
 
 
 def test_penjualan_lengkap_dan_produk_tak_dikenal():
@@ -104,3 +106,21 @@ def test_nama_mitra_disamarkan_sebelum_ke_llm():
     })
     assert "Mitra Dummy" not in llm.seen
     assert res.partner_name_raw == "Mitra Dummy Toko 01"
+
+
+def test_mentioned_date_terisi_dari_teks_bukan_llm():
+    res, _ = run("kemarin ambil 5 bal basreng toko B", {
+        "intent": "catat_penjualan",
+        "items": [{"product_name_raw": "basreng", "quantity": 5, "unit": "bal"}],
+        "partner_name_raw": "toko B", "pembeli_langsung": False,
+    })
+    assert res.mentioned_date == date(2026, 12, 9)
+
+
+def test_tanpa_tanggal_mentioned_date_null():
+    res, _ = run("ambil 5 bal basreng toko B", {
+        "intent": "catat_penjualan",
+        "items": [{"product_name_raw": "basreng", "quantity": 5, "unit": "bal"}],
+        "partner_name_raw": "toko B", "pembeli_langsung": False,
+    })
+    assert res.mentioned_date is None

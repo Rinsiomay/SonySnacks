@@ -21,6 +21,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from app.config import env  # noqa: E402
 
 AI_URL = env("AI_SERVICE_URL", "http://127.0.0.1:8001")
+AI_KEY = env("AI_SERVICE_INTERNAL_KEY")
 WIB = timezone(timedelta(hours=7))
 pending = {}  # chat_id -> ringkasan draf yang menunggu YA/BATAL (demo, di memori)
 
@@ -71,7 +72,8 @@ def handle(chat_id, message_id, text: str) -> str:
     body = {"message_id": f"tg-{chat_id}-{message_id}", "text": text,
             "business_date": datetime.now(WIB).date().isoformat()}
     try:
-        r = httpx.post(f"{AI_URL}/internal/interpret", json=body, timeout=60)
+        r = httpx.post(f"{AI_URL}/internal/interpret", json=body, timeout=60,
+                       headers={"X-Internal-Key": AI_KEY})
     except httpx.HTTPError:
         return "ai-service tidak bisa dihubungi. Sudah dijalankan?"
     if r.status_code != 200:
@@ -83,6 +85,8 @@ def main() -> None:
     allowed = {x.strip() for x in env("TELEGRAM_ALLOWED_IDS").split(",") if x.strip()}
     if not env("TELEGRAM_BOT_TOKEN") or not allowed:
         sys.exit("Isi TELEGRAM_BOT_TOKEN dan TELEGRAM_ALLOWED_IDS di apps/ai-service/.env")
+    if not AI_KEY:
+        sys.exit("Isi AI_SERVICE_INTERNAL_KEY di apps/ai-service/.env (sama dengan yang dipakai ai-service)")
     print(f"Demo jalan, ai-service di {AI_URL}. Ctrl+C untuk berhenti.", flush=True)
     offset = None
     while True:

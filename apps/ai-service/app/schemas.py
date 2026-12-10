@@ -32,3 +32,5 @@ class InterpretResponse(BaseModel):
     partner_name_raw: Optional[str] = None
     missing_fields: List[MissingField] = []
     answer_text: Optional[str] = None
+    mentioned_date: Optional[date] = Field(
+        default=None, description="Tanggal yang disebut pesan (ISO), atau null bila pesan tidak menyebut tanggal.")
