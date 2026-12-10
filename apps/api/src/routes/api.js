@@ -10,6 +10,7 @@ import { createAnalyticsController } from '../controllers/analytics.js';
 import { createProductController } from '../controllers/products.js';
 import { createStockInController } from '../controllers/stock-in.js';
 import { receivePhoto } from '../middlewares/photo-upload.js';
+import { createPartnerController } from '../controllers/partners.js';
 import { checkOrigin, noStore, requireAuth } from '../middlewares/auth.js';
 import { requireIdempotencyKey } from '../middlewares/idempotency.js';
 import { parseYmd } from '../utils/business-date.js';
@@ -127,6 +128,47 @@ const trendsForecastQuerySchema = Joi.object({
     group_by: Joi.string().valid('day', 'week', 'month').required(),
 });
 
+// Mitra dan harga acuan (FS-05, kontrak §4).
+const partnerListQuerySchema = Joi.object({
+    q: Joi.string().trim().max(150).allow(''),
+    type: Joi.string().valid('toko', 'sales'),
+    page: Joi.number().integer().min(1).default(1),
+    page_size: Joi.number().integer().min(1).max(100).default(20),
+});
+
+const partnerContactSchema = Joi.string().trim().max(150).allow('', null)
+    .custom((value) => (value === '' ? null : value));
+const partnerNoteSchema = Joi.string().trim().allow('', null)
+    .custom((value) => (value === '' ? null : value));
+
+const createPartnerBodySchema = Joi.object({
+    name: Joi.string().trim().min(1).max(150).required(),
+    type: Joi.string().valid('toko', 'sales').required(),
+    contact: partnerContactSchema,
+    terms_note: partnerNoteSchema,
+});
+
+const updatePartnerBodySchema = Joi.object({
+    name: Joi.string().trim().min(1).max(150),
+    type: Joi.string().valid('toko', 'sales'),
+    contact: partnerContactSchema,
+    terms_note: partnerNoteSchema,
+}).min(1);
+
+const priceReferenceListQuerySchema = Joi.object({
+    product_id: Joi.string().trim().guid(),
+    page: Joi.number().integer().min(1).default(1),
+    page_size: Joi.number().integer().min(1).max(100).default(20),
+});
+
+const updatePriceReferencesBodySchema = Joi.object({
+    items: Joi.array().items(Joi.object({
+        product_id: Joi.string().trim().guid().required(),
+        sale_price: rupiahSchema.required(),
+    })).min(1).required(),
+});
+
+
 // ---------- Deklarasi endpoint ----------
 
 export function createApiRouter({ prisma }) {
@@ -139,6 +181,7 @@ export function createApiRouter({ prisma }) {
     const stockAdjustmentController = createStockAdjustmentController({ prisma });
     const productController = createProductController({ prisma });
     const stockInController = createStockInController({ prisma });
+    const partnerController = createPartnerController({ prisma });
     const analyticsController = createAnalyticsController({ prisma });
 
     // Katalog publik (FS-02)
@@ -192,6 +235,22 @@ export function createApiRouter({ prisma }) {
 
     // Foto produk publik; hanya berkas yang dipakai produk aktif yang dilayani (FS-04).
     router.get('/uploads/products/:file', productController.photo);
+
+    // Mitra dan harga acuan (FS-05).
+    router.get('/partners', noStore, requireAuth({ prisma }),
+        validateQuery(partnerListQuerySchema), partnerController.list);
+    router.post('/partners', checkOrigin, noStore, requireAuth({ prisma }),
+        validateBody(createPartnerBodySchema), partnerController.create);
+    router.get('/partners/:id', noStore, requireAuth({ prisma }),
+        validateParams(idParamSchema), partnerController.detail);
+    router.patch('/partners/:id', checkOrigin, noStore, requireAuth({ prisma }),
+        validateParams(idParamSchema), validateBody(updatePartnerBodySchema), partnerController.update);
+    router.get('/partners/:id/price-references', noStore, requireAuth({ prisma }),
+        validateParams(idParamSchema), validateQuery(priceReferenceListQuerySchema),
+        partnerController.listPriceReferences);
+    router.patch('/partners/:id/price-references', checkOrigin, noStore, requireAuth({ prisma }),
+        validateParams(idParamSchema), validateBody(updatePriceReferencesBodySchema),
+        partnerController.updatePriceReferences);
 
     // Tren dan perkiraan pendapatan (FS-11).
     router.get('/analytics/trends-forecast', noStore, requireAuth({ prisma }),
