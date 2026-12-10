@@ -31,7 +31,7 @@ def tg(method: str, **params) -> dict:
     return httpx.post(url, data=params, timeout=40).json()
 
 
-def format_reply(chat_id, res: dict) -> str:
+def format_reply(chat_id, res: dict, business_date: str) -> str:
     intent = res["intent"]
     items = res["items"]
     unknown = [i["product_name_raw"] for i in items if not i["matched"]]
@@ -53,8 +53,10 @@ def format_reply(chat_id, res: dict) -> str:
         return "Datanya belum lengkap: " + ", ".join(tanya[m] for m in missing) + "?"
     lines = [f"- {i['product_name_raw']} {i['quantity']} {i['unit'] or ''}".rstrip() for i in items]
     penerima = res["partner_name_raw"] or "Pembeli langsung"
+    disebut = res.get("mentioned_date")
+    tanggal = f"{disebut} (disebut di pesan)" if disebut and disebut != business_date else f"{business_date} (hari ini)"
     pending[chat_id] = True
-    return ("Ringkasan penjualan:\n" + "\n".join(lines) + f"\nPenerima: {penerima}\n\n"
+    return ("Ringkasan penjualan:\n" + "\n".join(lines) + f"\nPenerima: {penerima}\nTanggal: {tanggal}\n\n"
             "Balas YA untuk simpan atau BATAL.")
 
 
@@ -78,7 +80,7 @@ def handle(chat_id, message_id, text: str) -> str:
         return "ai-service tidak bisa dihubungi. Sudah dijalankan?"
     if r.status_code != 200:
         return "Bot sedang gangguan membaca pesan. Coba lagi, atau catat lewat web."
-    return format_reply(chat_id, r.json())
+    return format_reply(chat_id, r.json(), body["business_date"])
 
 
 def main() -> None:
