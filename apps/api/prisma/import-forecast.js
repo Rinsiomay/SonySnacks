@@ -121,9 +121,7 @@ async function writeForecasts(prisma, rows) {
   return prisma.$transaction(async (tx) => {
     // Tanpa unique key, kunci ini mencegah dua impor bersamaan membuat baris ganda.
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('revenue_forecasts_import'))`;
-    // Prisma (adapter-pg) mengirim timestamp tanpa zona; tanpa ini updated_at bergeser sebesar
-    // zona waktu sesi database (mis. +07 di PostgreSQL lokal), bukan waktu dari berkas.
-    await tx.$executeRaw`SET LOCAL TimeZone = 'UTC'`;
+    // updated_at tersimpan persis seperti di berkas karena createPrisma() menyetel zona sesi UTC.
     const results = [];
     for (const row of rows) {
       const { count } = await tx.revenueForecast.deleteMany({ where: { horizon: row.horizon, periodFrom: row.periodFrom } });
