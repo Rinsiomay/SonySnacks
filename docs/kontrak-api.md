@@ -190,7 +190,7 @@ Penerimaan manual mengikuti wizard satu produk. Pratinjau jumlah pada UI memakai
 - **Lihat transaksi** membuka filter `from`, `to` yang sama dengan `type=penjualan`. **Cetak rekap** memakai hasil rekap yang sudah dimuat, profil usaha, dan tata letak A4 di frontend. Cetak mempertahankan periode dan angka yang sedang ditinjau. Tidak ada tutup buku: transaksi dapat ditulis dan dikoreksi kapan saja, laporan memakai rentang tanggal bebas.
 - Analitik memakai pendapatan rupiah. Definisi setelah diskon = penjualan bersih sebelum dikurangi modal; histori dengan definisi kotor atau belum diketahui perlu dipetakan sebelum digabung. Tetapkan satu sumber per hari dan tanggal mulai operasional melalui konfigurasi. Sebelum cakupan operasional, gunakan satu sumber historis yang disetujui dan sepadan definisinya. Mulai tanggal cakupan operasional, gunakan transaksi operasional, termasuk hari nol yang cakupannya terverifikasi. Hari tanpa cakupan ditandai sebagai data absen. Koreksi tercermin melalui transaksi terbaru. Rekap dan riwayat transaksi tetap membaca data operasional.
 - `data_mode` bernilai `actual` atau `dummy`. Seri dummy hanya dipakai di lingkungan demo dan dipisahkan dari angka aktual. `source` periode di seri bisa `operational`, `historical`, `combined`, `dummy`, atau `missing`. `revenue` per periode bernilai `null` jika periode belum punya cakupan penuh. Pada kondisi itu, tampilkan jeda pada grafik dan nilai belum tersedia di tabel. Total pendapatan untuk rentang juga `null` jika ada cakupan yang belum lengkap. Agregasi mingguan mulai Senin. Kelompok pertama/terakhir dipotong sesuai rentang tanggal yang dipilih.
-- Proyeksi selalu untuk minggu kalender berikutnya dan bulan kalender berikutnya di zona usaha. Status `available` memuat nilai dan tanggal pembaruan. `insufficient_data` atau `not_configured` memuat `revenue: null` serta `reason`. Tren tetap tersedia saat proyeksi belum bisa dibuat.
+- Proyeksi yang ditampilkan untuk tiap horizon adalah baris tersimpan yang periodenya belum berakhir (tanggal selesai periode >= hari ini di zona usaha), dipilih yang paling awal; biasanya baris itu adalah perkiraan minggu dan bulan berjalan dari impor terakhir. Bila tidak ada baris yang memenuhi, statusnya mengikuti data tersimpan. Status `available` memuat nilai dan tanggal pembaruan. `insufficient_data` atau `not_configured` memuat `revenue: null` serta `reason`. Tren tetap tersedia saat proyeksi belum bisa dibuat.
 - `method` pada `forecasts[]` adalah label sumber estimasi yang ditampilkan ke pengelola, misalnya nama model terpilih atau `baseline_rata_rata_bergerak` bila nilai berasal dari baseline sesuai FR-15. Hasil perkiraan disimpan di tabel `revenue_forecasts` pada ERD dan diperbarui oleh proses tim data, bukan dihitung ulang saat dashboard meminta. Jalur penulisannya mengikuti aturan repo bahwa hanya apps/api yang menulis ke database: tim data menjalankan model dan menyerahkan hasilnya sebagai berkas JSON, lalu script impor di apps/api yang memasukkannya ke `revenue_forecasts`; impor mingguan dijalankan sisi FS mengikuti jadwal Q-05.
 
 ## 10. Aturan skema dan contoh pengujian
@@ -230,6 +230,8 @@ Bagian ini mengatur jalur bot pemilik sesuai PRD FR-16 dan keputusan mentoring 2
 
 Urutan prioritas kanal (keputusan ketua tim 9 Desember 2026): WhatsApp adalah kanal utama. Jalur pertama adalah Kapso sebagai BSP. Bila Kapso tidak dapat dipakai, gerbang yang sama dijalankan lewat WAHA. Pemakaian WAHA adalah pengecualian yang disadari dari rekomendasi mentoring 27 November 2026, diambil karena prioritas kanal WhatsApp, dengan risiko pemblokiran nomor sebagai konsekuensinya. Telegram adalah fallback terakhir bila jalur WhatsApp tidak dapat dipakai sama sekali, dan mengikuti pola webhook serta gerbang yang sama.
 
+Detail gerbang Telegram (keputusan ketua tim 10 Desember 2026): route-nya `POST /webhooks/telegram`, diperiksa memakai header `X-Telegram-Bot-Api-Secret-Token` dan whitelist chat id pemilik, dengan urutan pemeriksaan yang sama seperti gerbang WhatsApp. Polling tidak dipakai.
+
 ### Gerbang masuk: webhook di Express
 
 | Method dan route | Pemeriksaan wajib | Hasil |
@@ -240,6 +242,7 @@ Express adalah satu satunya penerima pesan WhatsApp. Ai-service tidak pernah men
 
 - Tanda tangan webhook yang tidak sah ditolak dengan status 403 dan pesan dibuang. Nomor di luar whitelist dijawab 200 lalu pesannya dibuang tanpa diteruskan dan tanpa perubahan data, agar pengirim tidak memperoleh petunjuk mengenai daftar nomor yang diizinkan.
 - Penjualan yang dibukukan lewat jalur bot dicatat dengan `recorded_by` akun admin pemilik yang terikat pada nomor whitelist. Aturan yang sama berlaku untuk barang masuk yang dibukukan lewat jalur bot.
+- Nomor whitelist yang tidak terikat ke akun admin hanya dapat memakai intent baca (`cek_stok` dan `tanya_profil`); intent tulis (`catat_penjualan` dan `catat_barang_masuk`) wajib berasal dari nomor yang terikat ke akun admin, karena pembukuannya membutuhkan `recorded_by`.
 - Panggilan Express ke ai-service membawa kunci rahasia bersama pada header `X-Internal-Key`, dan ai-service menolak panggilan tanpa kunci tersebut.
 - Bila ai-service tidak dapat dihubungi atau tidak menjawab, Express membalas ke pemilik bahwa layanan AI belum tersedia dan tidak ada perubahan data. Keadaan ini dicatat sebagai `503 AI_UNAVAILABLE` pada jalur internal.
 
@@ -247,12 +250,14 @@ Express adalah satu satunya penerima pesan WhatsApp. Ai-service tidak pernah men
 
 | Method dan route | Request | Respons |
 |---|---|---|
-| `POST /internal/interpret` | `message_id` (id pesan dari BSP, untuk mencegah pemrosesan ganda), `text` (isi pesan persis seperti dikirim pemilik), `business_date` | `intent`, `items[]`, `partner_name_raw \| null`, `missing_fields[]`, dan `answer_text \| null` (hanya untuk intent `tanya_profil`). |
+| `POST /internal/interpret` | `message_id` (id pesan dari BSP, untuk mencegah pemrosesan ganda), `text` (isi pesan persis seperti dikirim pemilik), `business_date` | `intent`, `items[]`, `partner_name_raw \| null`, `missing_fields[]`, `mentioned_date` (tanggal yang disebut pesan dalam bentuk tanggal ISO, atau `null` bila tidak ada), dan `answer_text \| null` (hanya untuk intent `tanya_profil`). |
 
 - `intent` adalah label singkat dari intent classifier: `catat_penjualan`, `catat_barang_masuk`, `cek_stok`, `tanya_profil`, atau `di_luar_konteks`.
-- `items[]` memuat `product_name_raw` (nama persis dari pesan), `product_id` (terisi bila nama cocok ke katalog resmi, `null` bila tidak dikenali), `matched` (boolean), `quantity`, dan `unit`. Nama yang tidak dikenali tidak pernah ditebak: `matched=false` dan Express meminta pemilik memperjelas sebelum lanjut.
+- `items[]` memuat `product_name_raw` (nama persis dari pesan), `product_id` (terisi bila nama cocok ke katalog resmi, `null` bila tidak dikenali), `matched` (boolean), `quantity`, `unit`, dan `stock`. Nama yang tidak dikenali tidak pernah ditebak: `matched=false` dan Express meminta pemilik memperjelas sebelum lanjut.
 - Untuk `cek_stok`, ai-service membaca stok dari PostgreSQL (akses baca saja) dan mengembalikan `items[]` berisi `product_id` dan `stock` terkini. Express yang menyusun kalimat balasan ke pemilik.
 - Untuk `catat_barang_masuk`, ai-service mengembalikan `items[]` berisi produk, `quantity`, dan `unit` seperti pada penjualan, tanpa penerima: `partner_name_raw` selalu `null`. Harga tidak dibaca dari pesan; pembukuan memakai harga beli tetap produk seperti penerimaan manual di bagian 5.
+- `stock` pada `items[]` wajib terisi bilangan bulat nol atau lebih untuk intent `cek_stok`; untuk intent lain field ini tidak dipakai.
+- `mentioned_date` diisi ai-service dari tanggal yang disebut pesan, termasuk kata relatif seperti "kemarin" yang diubah menjadi tanggal. Express membandingkannya dengan `business_date` untuk aturan tanggal pada butir 6 di bagian Konfirmasi dan penyimpanan. Selama ai-service belum mengisi field ini, Express memakai pemindaian teks pesan sebagai cadangan.
 - Untuk `tanya_profil`, `answer_text` berasal dari RAG atas informasi statis (profil UMKM, SOP). RAG tidak dipakai untuk stok, harga, omzet, atau laba.
 - Untuk `di_luar_konteks`, `items[]` kosong dan Express membalas penolakan sopan.
 - Ai-service tidak menulis apa pun ke database pada jalur mana pun.
@@ -265,4 +270,6 @@ Express adalah satu satunya penerima pesan WhatsApp. Ai-service tidak pernah men
 4. Untuk intent `catat_barang_masuk` dengan data lengkap dan semua produk `matched`, Express menyusun draf barang masuk dari hasil terjemahan (produk, jumlah, stok sebelum dan sesudah) memakai aturan pembukuan yang sama dengan penerimaan manual di bagian 5, lalu mengirim ringkasannya ke pemilik lewat WhatsApp sebagai permintaan konfirmasi. Balasan persetujuan mengikuti mekanisme yang sama dengan butir 2, termasuk daftar kata tetap dan masa berlaku draf 10 menit.
 5. Barang masuk hanya dibukukan setelah pemilik membalas menyetujui. Pembukuan memakai jalur simpan barang masuk yang sama dengan dashboard, dengan `source=pabrik`, `channel=whatsapp`, tanggal `business_date`, dan kunci idempotensi yang sama seperti butir 2 (UUID versi 5 dari `message_id`), sehingga pengiriman ulang pesan yang sama oleh BSP tidak menggandakan stok.
 6. Setelah tersimpan, Express membalas nomor transaksi dan stok terbaru produknya. Bila pemilik tidak menyetujui, data kurang, produk tidak dikenali, atau pesan menyebut tanggal selain `business_date`, tidak ada perubahan data dan pemilik diarahkan mencatat lewat web.
+
+Turunan kunci idempotensi (berlaku untuk butir 2 dan 5): namespace UUID adalah `6ba7b811-9dad-11d1-80b4-00c04fd430c8` (namespace URL menurut RFC 9562) dan namanya adalah `urn:sonysnacks:whatsapp:message:<message_id>`. Label operation pada tabel idempotensi: barang masuk lewat bot memakai `stock-in:whatsapp` (jalur web tetap `stock-in`) dan penjualan lewat bot memakai `sales:whatsapp`.
 
