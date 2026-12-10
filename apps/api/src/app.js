@@ -3,12 +3,13 @@ import { createApiRouter } from './routes/api.js';
 import { sendProblem } from './utils/problem.js';
 import { HttpException } from './exceptions/http-exception.js';
 
-export function createApp({ prisma }) {
+export function createApp({ prisma, bot }) {
     const app = express();
     app.disable('x-powered-by');
-    app.use(express.json());
+    // Body mentah disimpan untuk verifikasi tanda tangan webhook (FS-08).
+    app.use(express.json({ verify: (req, _res, buf) => { req.rawBody = buf; } }));
 
-    app.use('/api/v1', createApiRouter({ prisma }));
+    app.use('/api/v1', createApiRouter({ prisma, bot }));
 
     app.use((req, res) => {
         sendProblem(res, {

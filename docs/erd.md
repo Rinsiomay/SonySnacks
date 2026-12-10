@@ -100,7 +100,7 @@ erDiagram
         enum type "penjualan, barang_masuk, atau penyesuaian_stok"
         enum adjustment_reason "nullable, hanya penyesuaian_stok: selisih_hitung_fisik, pecah_kemasan, rusak, kedaluwarsa"
         date date "tanggal usaha untuk laporan"
-        enum stock_in_source "pabrik atau opening_stock, nullable untuk penjualan"
+        enum stock_in_source "pabrik atau opening_stock, nullable untuk penjualan dan penyesuaian_stok"
         uuid partner_id FK "nullable, penjualan ke mitra saja"
         varchar partner_name "snapshot, nullable, penjualan ke mitra saja"
         varchar buyer_name "nullable, penjualan tanpa mitra saja"

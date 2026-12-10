@@ -293,7 +293,7 @@ Project Plan menyebut data historis Sony periode 2023–2025 berupa catatan buku
 
 ### FR-15 · Perkiraan pendapatan dan evaluasi model (P0)
 
-Pengelola melihat perkiraan total pendapatan untuk minggu kalender berikutnya dan bulan kalender berikutnya menurut zona waktu usaha. Kartu menampilkan periode, nilai rupiah saat tersedia, dan waktu pembaruan. Input model adalah seri pendapatan agregat. Perkiraan ini membantu keputusan pembelian ke pabrik dan tidak menghasilkan rekomendasi kuantitas per produk.
+Pengelola melihat perkiraan total pendapatan untuk minggu dan bulan terdekat yang periodenya belum berakhir, menurut zona waktu usaha. Kartu menampilkan periode, nilai rupiah saat tersedia, dan waktu pembaruan. Input model adalah seri pendapatan agregat. Perkiraan ini membantu keputusan pembelian ke pabrik dan tidak menghasilkan rekomendasi kuantitas per produk.
 
 **Kriteria penerimaan**
 
@@ -563,7 +563,7 @@ Aturan eksekusi layar (ditetapkan ketua tim 6 Des 2026):
 
 Koreksi berikut berlaku sebelum kedua dokumen dibekukan sebagai versi 1:
 
-1. **Kontrak Express ke FastAPI ditambahkan ke kontrak API.** Isinya minimal: bentuk pesan yang dikirim Express ke ai-service (isi pesan, nomor pengirim yang sudah terverifikasi, konteks produk), bentuk hasil terjemahan yang dikembalikan (maksud, produk, jumlah, penerima, status nama produk dikenali atau tidak), dan bentuk jawaban baca untuk cek stok. Tanpa bagian ini divisi AI tidak punya kontrak untuk dikerjakan.
+1. **Kontrak Express ke FastAPI ditambahkan ke kontrak API.** Isinya minimal: bentuk pesan yang dikirim Express ke ai-service (isi pesan, nomor pengirim yang sudah terverifikasi, konteks produk), bentuk hasil terjemahan yang dikembalikan (maksud, produk, jumlah, penerima, status nama produk dikenali atau tidak), dan bentuk jawaban baca untuk cek stok. Tanpa bagian ini divisi AI tidak punya kontrak untuk dikerjakan. Catatan 10 Desember 2026: butir ini sudah terwujud sebagai bagian 12 kontrak API dengan bentuk final yang lebih sempit dan disengaja: nomor pengirim berhenti di Express (Express yang memverifikasi identitas, ai-service tidak membutuhkan nomor pemilik) dan konteks produk diselesaikan dari katalog resmi, jadi request ke ai-service hanya memuat `message_id`, `text`, dan `business_date`. Yang berlaku adalah bagian 12.
 2. **Satu bahasa untuk nama field.** ERD memakai nama Indonesia (`nama`, `satuan`, `harga_beli`, tabel `pihak`) sedangkan kontrak API memakai nama Inggris (`name`, `unit`, `purchase_price`, `partners`). Pilih satu bahasa untuk nama tabel dan kolom sebelum skema Prisma dibuat, dan samakan kedua dokumen. Nama di kontrak API yang menghadap web dan nama di database tidak harus sama huruf per huruf, tetapi pemetaannya harus tertulis, bukan ditebak.
 3. **Tabel hasil perkiraan ditambahkan ke ERD**, misalnya `perkiraan_pendapatan` berisi horizon, periode, nilai, status, alasan, dan waktu pembaruan, supaya respons `forecasts[]` di kontrak API punya sumber data.
 4. **Kolom `pedes` pada tabel products dihapus.** Kolom itu tidak berasal dari Project Plan maupun UI Spec dan tidak dipakai kebutuhan mana pun di PRD ini.
