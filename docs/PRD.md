@@ -293,7 +293,7 @@ Project Plan menyebut data historis Sony periode 2023–2025 berupa catatan buku
 
 ### FR-15 · Perkiraan pendapatan dan evaluasi model (P0)
 
-Pengelola melihat perkiraan total pendapatan untuk minggu kalender berikutnya dan bulan kalender berikutnya menurut zona waktu usaha. Kartu menampilkan periode, nilai rupiah saat tersedia, dan waktu pembaruan. Input model adalah seri pendapatan agregat. Perkiraan ini membantu keputusan pembelian ke pabrik dan tidak menghasilkan rekomendasi kuantitas per produk.
+Pengelola melihat perkiraan total pendapatan untuk minggu dan bulan terdekat yang periodenya belum berakhir, menurut zona waktu usaha. Kartu menampilkan periode, nilai rupiah saat tersedia, dan waktu pembaruan. Input model adalah seri pendapatan agregat. Perkiraan ini membantu keputusan pembelian ke pabrik dan tidak menghasilkan rekomendasi kuantitas per produk.
 
 **Kriteria penerimaan**
 
