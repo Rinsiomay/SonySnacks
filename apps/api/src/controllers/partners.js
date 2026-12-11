@@ -232,6 +232,9 @@ export function createPartnerController({ prisma }) {
                         counts.set(item.product_id, (counts.get(item.product_id) ?? 0) + 1);
                     }
                     const uniqueIds = [...counts.keys()];
+                    // Kunci produk yang sama dengan simpan penjualan (kontrak §6), urutan ID tetap.
+                    await tx.$queryRaw`
+                        SELECT id FROM products WHERE id = ANY(${uniqueIds}::uuid[]) ORDER BY id FOR UPDATE`;
                     const [products, existingPrices] = await Promise.all([
                         tx.product.findMany({
                             where: { id: { in: uniqueIds } },
