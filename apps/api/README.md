@@ -1,6 +1,6 @@
 # apps/api
 
-Backend Express Sony Snack. Isi saat ini: database (tugas FS-01) berupa skema Prisma dari `docs/erd.md`, migrasi, dan seed sementara; katalog publik (FS-02); login, sesi, dan dashboard privat (FS-03); produk, foto produk, barang masuk, dan mutasi stok (FS-04); mitra dan harga acuan (FS-05); pilihan produk dan penyesuaian stok (FS-10); skrip impor histori dan perkiraan dari Data Science dan endpoint tren-perkiraan `GET /analytics/trends-forecast` (FS-11); serta gerbang webhook bot WhatsApp lewat Kapso dan barang masuk lewat bot (FS-08). Endpoint berikutnya menyusul di FS-06 dan seterusnya.
+Backend Express Sony Snack. Isi saat ini: database (tugas FS-01) berupa skema Prisma dari `docs/erd.md`, migrasi, dan seed sementara; katalog publik (FS-02); login, sesi, dan dashboard privat (FS-03); produk, foto produk, barang masuk, dan mutasi stok (FS-04); mitra dan harga acuan (FS-05); pilihan produk dan penyesuaian stok (FS-10); skrip impor histori dan perkiraan dari Data Science dan endpoint tren-perkiraan `GET /analytics/trends-forecast` (FS-11); serta gerbang webhook bot WhatsApp lewat Kapso dan barang masuk lewat bot (FS-08); dan catat penjualan dengan diskon dua tingkat dan laba (FS-06). Endpoint berikutnya menyusul di FS-07 dan seterusnya.
 
 ## Kebutuhan
 
@@ -148,6 +148,24 @@ Semua endpoint di bawah wajib sesi (`401 AUTH_REQUIRED`), dan endpoint yang meng
 | `PATCH` | `/partners/{id}` | Sebagian dari `name`, `type`, `contact`, `terms_note`. `200` dengan `Partner` terbaru; `""` atau `null` pada `contact`/`terms_note` menyimpannya sebagai `null`. `409 DUPLICATE_NAME`. |
 | `GET` | `/partners/{id}/price-references` | Daftar harga acuan mitra urut nama produk (`product_id`, `name`, `unit`, `sale_price`, `updated_at`). Query: `product_id?`, paginasi. |
 | `PATCH` | `/partners/{id}/price-references` | Body `{ items: [{ product_id, sale_price }] }`. Menyimpan batch secara atomik (`upsert`) dan mengembalikan `200 { items: [...] }`; acuan lain yang tidak dikirim tetap berlaku. Duplikat `product_id` dalam batch atau produk tidak tersedia mendapat `422 VALIDATION_ERROR`. |
+
+Simpan harga acuan mengunci baris produk terkait (`FOR UPDATE`, urutan ID tetap) sesudah mitra, sama dengan simpan penjualan FS-06, supaya harga stabil selama penjualan disimpan (kontrak §6).
+
+## Endpoint FS-06
+
+Keduanya wajib sesi dan menolak Origin asing. Body `SaleDraft` (kontrak §6) divalidasi Joi: `transaction_date` sampai hari ini (WIB), `buyer` `{ type: "partner", partner_id }` atau `{ type: "direct", name? }`, `items[]` (`product_id`, `quantity`, `price_mode` `auto`/`normal`/`manual`, `sale_price` hanya untuk `manual`, `discount?`), `discount?`, `note?`. Potongan `{ type: "rp" | "persen", value }`; persen dikanonikkan (`"02.50"` → `"2.5"`).
+
+| Method | Route | Keterangan |
+|---|---|---|
+| `POST` | `/sales/calculate-preview` | `200` dengan `preview_token`, `expires_at`, `buyer`, `transaction_date`, `items[]` (tanpa `id`/`original_stock_change`, `stock_change` proyeksi), `totals`, `warnings[]` (`NEGATIVE_PROFIT`, `ZERO_NET_SALES`). Tidak mengubah atau memesan stok. |
+| `POST` | `/sales` | Field `SaleDraft` + `preview_token`, wajib `Idempotency-Key`. `201` dengan `TransactionDetail` jenis `penjualan` (kontrak §7), nomor `TRX-###`. |
+
+- Urutan hitung (`src/utils/sale-calculation.js`): jumlah × harga jual → diskon item → diskon transaksi dari subtotal sesudah diskon item. Persen dibulatkan ke rupiah terdekat, setengah ke atas. Potongan transaksi dibagi proporsional ke subtotal item: bulat ke bawah, sisa rupiah ke pecahan terbesar, seri diurutkan `product_id`; basis nol berarti alokasi nol. `cost_of_goods` = jumlah × modal snapshot, `profit` = `net_sales − cost_of_goods`.
+- Harga: `auto` memakai acuan mitra lalu harga normal, `normal` harga normal, `manual` memakai `sale_price`. Tanpa harga → `422 PRICE_REQUIRED` di `/items/{i}/sale_price`. Potongan melebihi basis atau persen > 100 → `422 DISCOUNT_EXCEEDS_BASE` di `/items/{i}/discount` atau `/discount` dengan `max_discount`. Produk dobel, produk tidak aktif, atau mitra tidak aktif → `422 VALIDATION_ERROR`. Stok kurang → `409 STOCK_INSUFFICIENT` dengan `available_quantity` (pratinjau dan simpan).
+- Asumsi sementara Q-02 (kontrak §11): diskon diterima untuk pembeli mitra maupun langsung sampai 100%; bersih Rp0 atau laba negatif hanya menjadi peringatan.
+- Token pratinjau berlaku 10 menit dan terikat admin, hash draft ternormalisasi, dan hash angka/proyeksi yang ditampilkan. Token disimpan di memori proses API (`src/utils/sale-preview.js`) karena ERD tidak punya tabel pratinjau. Restart proses atau lebih dari satu instance membuat token tidak dikenal; klien mendapat `409 PREVIEW_EXPIRED` lalu memeriksa ulang. Token dihapus setelah simpan berhasil.
+- Simpan (`bookSale` di `src/controllers/sales.js`) berjalan dalam satu transaksi database: kunci idempotensi, ulang hasil tersimpan bila key + isian sama (walau token sudah kedaluwarsa), cek token (`409 PREVIEW_EXPIRED`), draft harus sama dengan pratinjau, kunci mitra (`FOR SHARE`) lalu produk (`FOR UPDATE`, urutan ID), hitung ulang dan bandingkan dengan pratinjau (`409 PREVIEW_CHANGED` untuk perubahan harga, stok, status aktif, atau draft; stok kurang tetap `409 STOCK_INSUFFICIENT`), nomor `TRX-###` di bawah advisory lock, transaksi + item + satu mutasi `out` per item, stok baru, dan hasil idempotensi.
+- Dipakai ulang: `previewSale`/`bookSale` untuk bot (FS-08, `channel: "whatsapp"`, operasi `sales:whatsapp`, `requestKey` UUIDv5); fungsi murni `calculateSaleLine`, `calculateSale`, `allocateTransactionDiscount`, `discountAmount`, `discountError`, `saleWarnings` untuk koreksi (FS-07). Operasi idempotensi dashboard: `sales`.
 
 
 ## Endpoint FS-10
@@ -307,6 +325,6 @@ Kanal cadangan Telegram belum dibuat, menunggu keputusan kontrak (§12 baru mend
 ## Yang belum ada di database dan menjadi tugas aplikasi
 
 - Aturan antara header dan item transaksi, misalnya item barang masuk tidak punya harga jual. Aturan ini divalidasi di kode simpan transaksi, di dalam transaksi database yang sama.
-- Pembuatan kode mitra. Seed memakai `MTR-0001` sebagai contoh. Nomor produk `SKU-####` dan barang masuk `BM-###` sudah final dan dibuat server (FS-04); nomor penyesuaian stok `PS-###` berurutan (FS-10). Nomor transaksi penjualan menyusul di FS-06.
+- Pembuatan kode mitra. Seed memakai `MTR-0001` sebagai contoh. Nomor produk `SKU-####` dan barang masuk `BM-###` sudah final dan dibuat server (FS-04); nomor penyesuaian stok `PS-###` berurutan (FS-10). Nomor penjualan `TRX-###` berurutan dan dibuat server di bawah advisory lock (FS-06).
 - Riwayat transaksi per produk (`GET /transactions?product_id`) datang bersama FS-07. Ledger per mutasi sudah tersedia lewat `GET /products/{id}/stock-movements` (FS-04), dan penyesuaian sudah tampil di `recent_transactions` pada `GET /dashboard/overview`.
 

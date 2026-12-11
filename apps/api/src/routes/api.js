@@ -12,6 +12,8 @@ import { createStockInController } from '../controllers/stock-in.js';
 import { receivePhoto } from '../middlewares/photo-upload.js';
 import { createPartnerController } from '../controllers/partners.js';
 import { createWhatsappWebhookController } from '../controllers/whatsapp-webhook.js';
+import { createSalesController } from '../controllers/sales.js';
+import { defaultSalePreviewStore } from '../utils/sale-preview.js';
 import { checkOrigin, noStore, requireAuth } from '../middlewares/auth.js';
 import { requireIdempotencyKey } from '../middlewares/idempotency.js';
 import { parseYmd } from '../utils/business-date.js';
@@ -170,9 +172,56 @@ const updatePriceReferencesBodySchema = Joi.object({
 });
 
 
+// Penjualan (FS-06, kontrak §6). Potongan { type, value }: rp rupiah bulat (kolom
+// DECIMAL(14,2)), persen desimal bertitik sampai 2 angka pecahan, dikanonikkan ("02.50" → "2.5").
+const saleDiscountSchema = Joi.object({
+    type: Joi.string().valid('rp', 'persen').required(),
+    value: Joi.when('type', {
+        is: 'rp',
+        then: rupiahSchema.required().custom((value, helpers) => (value.length > 12
+            ? helpers.error('string.pattern.base') : value)),
+        otherwise: Joi.string().trim().pattern(/^\d{1,19}(?:\.\d{1,2})?$/).required()
+            .custom((value) => {
+                const [whole, fraction] = value.split('.');
+                const decimals = fraction?.replace(/0+$/, '');
+                return String(BigInt(whole)) + (decimals ? `.${decimals}` : '');
+            }),
+    }),
+}).allow(null);
+const saleDraftSchema = Joi.object({
+    transaction_date: stockInBodySchema.extract('transaction_date'),
+    buyer: Joi.object({
+        type: Joi.string().valid('partner', 'direct').required(),
+        partner_id: Joi.when('type', {
+            is: 'partner',
+            then: Joi.string().trim().guid().lowercase().required(),
+            otherwise: Joi.any().forbidden(),
+        }),
+        name: Joi.when('type', {
+            is: 'direct',
+            then: Joi.string().trim().max(150).allow('', null),
+            otherwise: Joi.any().forbidden(),
+        }),
+    }).required(),
+    items: Joi.array().items(Joi.object({
+        product_id: Joi.string().trim().guid().lowercase().required(),
+        quantity: Joi.number().integer().min(1).max(2147483647).required(),
+        price_mode: Joi.string().valid('auto', 'normal', 'manual').required(),
+        sale_price: Joi.when('price_mode', {
+            is: 'manual', then: rupiahSchema.required(), otherwise: Joi.any().forbidden(),
+        }),
+        discount: saleDiscountSchema,
+    })).min(1).required(),
+    discount: saleDiscountSchema,
+    note: Joi.string().trim().allow('', null),
+});
+const saleBodySchema = saleDraftSchema.keys({
+    preview_token: Joi.string().trim().guid().lowercase().required(),
+});
+
 // ---------- Deklarasi endpoint ----------
 
-export function createApiRouter({ prisma, bot }) {
+export function createApiRouter({ prisma, bot, salePreviews = defaultSalePreviewStore }) {
     const router = Router();
     const publicController = createPublicController({ prisma });
     const authController = createAuthController({ prisma });
@@ -183,6 +232,7 @@ export function createApiRouter({ prisma, bot }) {
     const productController = createProductController({ prisma });
     const stockInController = createStockInController({ prisma });
     const partnerController = createPartnerController({ prisma });
+    const salesController = createSalesController({ prisma, salePreviews });
     const analyticsController = createAnalyticsController({ prisma });
     const webhookController = createWhatsappWebhookController({ prisma, bot });
 
@@ -254,6 +304,11 @@ export function createApiRouter({ prisma, bot }) {
         validateParams(idParamSchema), validateBody(updatePriceReferencesBodySchema),
         partnerController.updatePriceReferences);
 
+    // Catat penjualan (FS-06).
+    router.post('/sales/calculate-preview', checkOrigin, noStore, requireAuth({ prisma }),
+        validateBody(saleDraftSchema), salesController.preview);
+    router.post('/sales', checkOrigin, noStore, requireAuth({ prisma }),
+        requireIdempotencyKey, validateBody(saleBodySchema), salesController.create);
     // Tren dan perkiraan pendapatan (FS-11).
     router.get('/analytics/trends-forecast', noStore, requireAuth({ prisma }),
         validateQuery(trendsForecastQuerySchema), analyticsController.trendsForecast);
