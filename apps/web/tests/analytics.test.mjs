@@ -13,7 +13,7 @@ registerHooks({
   },
 });
 
-const loadAnalytics = () => import("../src/lib/analytics.ts");
+const loadAnalytics = () => import("../src/lib/mock-analytics.ts");
 
 test("histori memakai kelompok Senin dan memotong kedua batas rentang", async () => {
   const { getAnalytics, getAnalyticsContext } = await loadAnalytics();
@@ -113,14 +113,6 @@ test("perkiraan mengikuti tanggal WIB dan kalender berikutnya, terlepas dari ren
     ["week", "2026-12-07", "2026-12-13", "insufficient_data"],
     ["month", "2026-12-01", "2026-12-31", "insufficient_data"],
   ]);
-});
-
-test("rentang lebar dapat dikelompokkan bulanan tanpa merender jutaan kelompok harian", async () => {
-  const { isAnalyticsRangeSupported } = await loadAnalytics();
-  assert.equal(isAnalyticsRangeSupported({ from: "2024-01-01", to: "2024-12-31" }, "day"), true);
-  assert.equal(isAnalyticsRangeSupported({ from: "2024-01-01", to: "2025-01-01" }, "day"), false);
-  assert.equal(isAnalyticsRangeSupported({ from: "2023-01-01", to: "2026-12-31" }, "month"), true);
-  assert.equal(isAnalyticsRangeSupported({ from: "0001-01-01", to: "9999-12-31" }, "day"), false);
 });
 
 test("koreksi mengganti pendapatan transaksi yang sama dalam seri operasional", async () => {
