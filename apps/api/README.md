@@ -1,6 +1,6 @@
 # apps/api
 
-Backend Express Sony Snack. Isi saat ini: database (tugas FS-01) berupa skema Prisma dari `docs/erd.md`, migrasi, dan seed sementara; katalog publik (FS-02); login, sesi, dan dashboard privat (FS-03); produk, foto produk, barang masuk, dan mutasi stok (FS-04); pilihan produk dan penyesuaian stok (FS-10); skrip impor histori dan perkiraan dari Data Science dan endpoint tren-perkiraan `GET /analytics/trends-forecast` (FS-11); serta gerbang webhook bot WhatsApp lewat Kapso dan barang masuk lewat bot (FS-08). Endpoint berikutnya menyusul di FS-05 dan seterusnya.
+Backend Express Sony Snack. Isi saat ini: database (tugas FS-01) berupa skema Prisma dari `docs/erd.md`, migrasi, dan seed sementara; katalog publik (FS-02); login, sesi, dan dashboard privat (FS-03); produk, foto produk, barang masuk, dan mutasi stok (FS-04); mitra dan harga acuan (FS-05); pilihan produk dan penyesuaian stok (FS-10); skrip impor histori dan perkiraan dari Data Science dan endpoint tren-perkiraan `GET /analytics/trends-forecast` (FS-11); serta gerbang webhook bot WhatsApp lewat Kapso dan barang masuk lewat bot (FS-08). Endpoint berikutnya menyusul di FS-06 dan seterusnya.
 
 ## Kebutuhan
 
@@ -134,6 +134,20 @@ Semua endpoint di bawah wajib sesi (`401 AUTH_REQUIRED`) kecuali `GET /uploads/p
 - `category` dan `unit` harus ada di daftar pilihan tersimpan; nilai di luar daftar mendapat `422 VALIDATION_ERROR` pada `errors[]` field terkait. Kode simpan mengunci baris pilihan `FOR SHARE` di transaksi yang sama supaya tidak berbalapan dengan ubah nama atau hapus pilihan.
 - `opening_stock > 0` membuat transaksi barang masuk `source=opening_stock` pada tanggal pembuatan (zona usaha) dengan satu item dan satu mutasi masuk `0 → opening_stock`, semuanya atomik bersama produk. `opening_stock = 0` tidak membuat transaksi apa pun.
 - Foto disimpan di `uploads/products/` dengan metadata di `uploads/meta/`; keduanya diabaikan git lewat `apps/api/.gitignore`. `photo_url` selalu berbentuk `/api/v1/uploads/products/{file}` dan baru tampil publik setelah dipakai produk aktif.
+
+
+## Endpoint FS-05
+
+Semua endpoint di bawah wajib sesi (`401 AUTH_REQUIRED`), dan endpoint yang mengubah data menolak Origin asing (`403 FORBIDDEN`). Body divalidasi Joi; isian tidak valid mendapat `422 VALIDATION_ERROR`.
+
+| Method | Route | Keterangan |
+|---|---|---|
+| `GET` | `/partners` | Daftar mitra **aktif** urut nama (+ `id` pemecah seri). Query: `q?`, `type?` (`toko`/`sales`), paginasi `page`/`page_size`. |
+| `POST` | `/partners` | Body `name`, `type` (`toko`/`sales`), `contact?`, `terms_note?`. Kode `MTR-####` dibuat server secara berurutan. `201` dengan `Partner`; `409 DUPLICATE_NAME` untuk nama kembar ternormalisasi. |
+| `GET` | `/partners/{id}` | Detail `Partner` aktif; `404 NOT_FOUND` bila tidak ada atau nonaktif. |
+| `PATCH` | `/partners/{id}` | Sebagian dari `name`, `type`, `contact`, `terms_note`. `200` dengan `Partner` terbaru; `""` atau `null` pada `contact`/`terms_note` menyimpannya sebagai `null`. `409 DUPLICATE_NAME`. |
+| `GET` | `/partners/{id}/price-references` | Daftar harga acuan mitra urut nama produk (`product_id`, `name`, `unit`, `sale_price`, `updated_at`). Query: `product_id?`, paginasi. |
+| `PATCH` | `/partners/{id}/price-references` | Body `{ items: [{ product_id, sale_price }] }`. Menyimpan batch secara atomik (`upsert`) dan mengembalikan `200 { items: [...] }`; acuan lain yang tidak dikirim tetap berlaku. Duplikat `product_id` dalam batch atau produk tidak tersedia mendapat `422 VALIDATION_ERROR`. |
 
 
 ## Endpoint FS-10
