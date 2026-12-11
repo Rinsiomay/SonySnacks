@@ -38,7 +38,7 @@ Tim A26-CS134:
 - Rindra Satriatama Putra (Full-Stack, ketua tim)
 - Muhammad Ridho Al Ghifahri (Full-Stack)
 - Muhammad Rizky Fajar (Full-Stack)
-- Ananta Galih Mahardhika (Data Science)
+- Ananta Galih Mahardika (Data Science)
 - Rizki Utama Fauzi (Data Science)
 - Muhammad Faried Risky Feriawan (Next-Gen AI)
 

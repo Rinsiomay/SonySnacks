@@ -2,7 +2,7 @@
 
 **Program**: Asah 2026 oleh Dicoding, didukung GoTo  
 **Mitra UMKM**: Distributor makanan ringan Mas Sony (Cilegon)  
-**Sub-tim Data Science**: Ananta Galih Mahardhika (`DS318B6Y0179`) dan Rizki Utama Fauzi (`DS200B6Y1972`)  
+**Sub-tim Data Science**: Ananta Galih Mahardika (`DS318B6Y0179`) dan Rizki Utama Fauzi (`DS200B6Y1972`)  
 **Advisor**: Ricky Indra Gunawan  
 **Terakhir diperbarui**: 6 Desember 2026
 

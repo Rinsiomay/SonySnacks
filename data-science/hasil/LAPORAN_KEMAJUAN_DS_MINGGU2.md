@@ -2,7 +2,7 @@
 
 **Periode laporan**: 27 November – 4 Desember 2026 (untuk Laporan Kemajuan program, 4–6 Desember 2026)  
 **Diperbarui**: 6 Desember 2026  
-**PIC Data Science**: Ananta Galih Mahardhika (`DS318B6Y0179`) dan Rizki Utama Fauzi (`DS200B6Y1972`)  
+**PIC Data Science**: Ananta Galih Mahardika (`DS318B6Y0179`) dan Rizki Utama Fauzi (`DS200B6Y1972`)  
 **Mitra UMKM**: Distributor makanan ringan Mas Sony (Cilegon)
 
 Dokumen ini ringkasan status. Rincian metode dan angka ada di [`../README.md`](../README.md); asal data
