@@ -1,42 +1,36 @@
 import "server-only";
 
-import { randomUUID } from "node:crypto";
-import { cookies } from "next/headers";
+import { createHash } from "node:crypto";
+import { redirect } from "next/navigation";
 
-const sessionCookie = "sony-snack-fs03-demo";
-const sessionIdFormat = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-const mockUser = {
-  id: "00000000-0000-4000-8000-000000000003",
-  username: "admin.gudang",
-  name: "Admin gudang",
-  role: "admin",
-} as const;
+import { isAuthRequired } from "./api-problem";
+import { fetchPrivateApi, getSessionToken } from "./private-api";
 
-export async function getCurrentSession() {
-  const cookieStore = await cookies();
-  const token = cookieStore.get(sessionCookie)?.value;
-  return token && (token === "1" || sessionIdFormat.test(token)) ? mockUser : null;
+interface AdminSession {
+  id: string;
+  username: string;
+  name: string;
+  role: "admin";
+}
+
+export async function getCurrentSession(): Promise<AdminSession | null> {
+  const token = await getSessionToken();
+  if (!token) return null;
+
+  const response = await fetchPrivateApi("/auth/me", token);
+  if (await isAuthRequired(response)) return null;
+  if (!response.ok) throw new Error(`Session verification failed (${response.status}).`);
+  return response.json();
 }
 
 export async function getMockSessionId() {
-  const cookieStore = await cookies();
-  const token = cookieStore.get(sessionCookie)?.value;
-  return token && sessionIdFormat.test(token) ? token : undefined;
+  const token = await getSessionToken();
+  // Sementara hingga irisan produk, unggahan mock terikat ke satu sesi login.
+  return token ? createHash("sha256").update("mock-product-uploads:").update(token).digest("hex") : undefined;
 }
 
 export async function startMockSession() {
-  const cookieStore = await cookies();
-  const token = randomUUID();
-  cookieStore.set(sessionCookie, token, {
-    httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
-    path: "/",
-  });
-  return token;
-}
-
-export async function endMockSession() {
-  const cookieStore = await cookies();
-  cookieStore.delete(sessionCookie);
+  const id = await getMockSessionId();
+  if (!id) redirect("/login");
+  return id;
 }

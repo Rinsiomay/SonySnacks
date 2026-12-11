@@ -5,7 +5,7 @@ import { stockReceiptUrl } from "@/components/features/inventory/product-url";
 import { historyHref } from "@/components/features/navigation/navigation-link";
 import { Button, buttonClassName } from "@/components/shared/button";
 import { FeedbackState } from "@/components/shared/feedback-state";
-import type { DashboardOverview, TransactionRow } from "@/lib/dashboard";
+import type { DashboardOverview, DashboardTransactionRow } from "@/lib/dashboard";
 
 const numberFormat = new Intl.NumberFormat("id-ID");
 const periodFormat = new Intl.DateTimeFormat("id-ID", {
@@ -85,17 +85,24 @@ export function DashboardSummary({ overview }: { overview: DashboardOverview }) 
   );
 }
 
-function ActivityRow({ transaction }: { transaction: TransactionRow }) {
+const activityLabels = {
+  penjualan: "Penjualan",
+  barang_masuk: "Barang masuk",
+  penyesuaian_stok: "Penyesuaian Stok",
+};
+
+function ActivityRow({ transaction }: { transaction: DashboardTransactionRow }) {
   const { type, number, created_at, buyer, net_sales, product_summary } = transaction;
   const sale = type === "penjualan";
-  const label = sale ? "Penjualan" : "Barang masuk";
+  const label = activityLabels[type];
   const Icon = sale ? Receipt : PackagePlus;
   const date = new Date(created_at);
   const product = product_summary[0];
   const context = sale ? buyer?.name || "Pembeli langsung" : product?.name;
-  const value = sale && net_sales !== null
-    ? formatRupiah(net_sales)
-    : !sale && product ? `+${numberFormat.format(product.quantity)} ${product.unit}` : null;
+  const quantityPrefix = type === "barang_masuk" ? "+" : "";
+  const value = sale
+    ? net_sales !== null && formatRupiah(net_sales)
+    : product && `${quantityPrefix}${numberFormat.format(product.quantity)} ${product.unit}`;
 
   return (
     <li className="flex min-w-0 items-center gap-asah-10 border-b border-asah-line py-asah-8">
@@ -114,7 +121,7 @@ function ActivityRow({ transaction }: { transaction: TransactionRow }) {
   );
 }
 
-export function DashboardActivity({ transactions }: { transactions: TransactionRow[] }) {
+export function DashboardActivity({ transactions }: { transactions: DashboardTransactionRow[] }) {
   return (
     <section aria-labelledby="dashboard-activity" className={`${card} space-y-asah-8`}>
       <h2 id="dashboard-activity" className={heading}>Aktivitas terbaru</h2>

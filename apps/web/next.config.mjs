@@ -13,6 +13,15 @@ const nextConfig = {
   turbopack: {
     root: appRoot,
   },
+  async rewrites() {
+    const origin = process.env.SONY_SNACK_API_ORIGIN?.replace(/\/+$/, "");
+    if (!origin) return [];
+
+    return [
+      { source: "/api/v1/:path*", destination: `${origin}/api/v1/:path*` },
+      { source: "/uploads/:path*", destination: `${origin}/api/v1/uploads/:path*` },
+    ];
+  },
 };
 
 export default nextConfig;
