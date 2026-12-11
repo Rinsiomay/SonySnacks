@@ -1,6 +1,7 @@
 interface ApiProblem {
   code: string;
-  errors?: { path: string; message: string }[];
+  detail?: string;
+  errors?: { path: string; message: string; current_stock?: number }[];
 }
 
 export async function readApiProblem(response: Response): Promise<ApiProblem | null> {

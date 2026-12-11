@@ -245,7 +245,7 @@ export function StockAdjustmentWizard({
               <CircleCheck aria-hidden="true" size={18} className="shrink-0" />
               <div className="grid gap-asah-4">
                 <h2 id="adjustment-step-heading" ref={heading} tabIndex={-1} className="text-sm font-bold">Penyesuaian stok berhasil disimpan.</h2>
-                <p className="text-[13px]">Transaksi {screen.detail.number} tercatat di riwayat produk.</p>
+                <p className="text-[13px]">Nomor transaksi {screen.detail.number}</p>
               </div>
             </div>
             <StockMetrics items={[

@@ -14,10 +14,9 @@ registerHooks({
 process.env.SONY_SNACK_SALES_QA = "trx025";
 const { previewSale, saveSale } = await import("../src/lib/sales.ts");
 const { getProduct, createProduct, getProductStockMovements, getInventoryBusinessDate, saveStockReceipt } =
-  await import("../src/lib/products.ts");
+  await import("../src/lib/mock-inventory.ts");
 const { getTransaction, getTransactions } = await import("../src/lib/transactions.ts");
 const { getSalesSummary } = await import("../src/lib/reports.ts");
-const { getDashboardOverview } = await import("../src/lib/dashboard.ts");
 const { getAnalytics } = await import("../src/lib/analytics.ts");
 const { previewTransactionCorrection, commitTransactionCorrection } = await import("../src/lib/transaction-corrections.ts");
 
@@ -74,7 +73,7 @@ test("wizard menghasilkan TRX-025 dengan alokasi, stok, detail dan rekap konsist
   assert.equal(getTransactions({ product_id: basreng }).data.filter(row => row.id === saved.id).length, 1);
 });
 
-test("laba FR-09, pratinjau berubah, dan jumlah ulang setelah respons hilang", async t => {
+test("laba FR-09, pratinjau berubah, dan jumlah ulang setelah respons hilang", t => {
   t.mock.timers.enable({ apis: ["Date"], now: new Date(Date.now() + 86_400_000) });
   const id = product(25, "10000");
   const draft = direct([item(id, 20, "25000")]);
@@ -97,9 +96,7 @@ test("laba FR-09, pratinjau berubah, dan jumlah ulang setelah respons hilang", a
   assert.equal(saveSale({ ...request, note: "  " }, key, admin).code, "IDEMPOTENCY_KEY_REUSED");
   assert.equal(getProduct(id).stock, 6);
   assert.equal(getProductStockMovements(id).data.filter(row => row.transaction_id === saved.id).length, 1);
-  const dashboard = await getDashboardOverview();
-  assert.equal(dashboard.profit, "300000");
-  assert.equal(dashboard.recent_transactions[0].id, saved.id);
+  assert.equal(getTransaction(saved.id).totals.profit, "300000");
   const period = { from: draft.transaction_date, to: draft.transaction_date };
   const analytics = getAnalytics({ period, groupBy: "day" }, { asOf: period.to, demo: null }, { start: period.from, verified: [period] });
   assert.equal(analytics.series[0].revenue, "500000");

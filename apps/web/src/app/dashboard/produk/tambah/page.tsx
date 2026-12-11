@@ -25,6 +25,7 @@ export default async function AddProductPage({ searchParams }: { searchParams: P
   const params = await searchParams;
   const page = Number(first(params.page));
   const pageSize = Number(first(params.page_size));
+  const { options } = await getProducts({ page_size: 1 });
   const backHref = productsUrl({
     q: first(params.q),
     category: first(params.category),
@@ -47,7 +48,7 @@ export default async function AddProductPage({ searchParams }: { searchParams: P
           <h1 className="text-[28px] leading-tight font-bold tracking-tight min-[810px]:text-[34px]">Tambah Produk</h1>
           <p className="text-[13px] leading-[1.45] text-asah-text-secondary">Tambahkan produk baru ke inventori Sony Snack.</p>
         </div>
-        <AddProductWizard options={getProducts().options} backHref={backHref} />
+        <AddProductWizard options={options} backHref={backHref} />
       </main>
     </div>
   );

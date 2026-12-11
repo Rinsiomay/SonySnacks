@@ -28,13 +28,12 @@ export function validateProductPhoto(file: File) {
   if (file.size > maxPhotoBytes) return "Ukuran foto maksimal 5 MiB.";
 }
 
-export function validateProductDraft(draft: ProductDraft, options: ProductList["options"]) {
+export function validateProductDraft(draft: ProductDraft, options?: ProductList["options"]) {
   const errors: ProductErrors = {};
   const name = draft.name.trim();
   if (!name) errors.name = "Masukkan nama produk.";
-  if (!options.categories.includes(draft.category)) errors.category = "Pilih kategori produk.";
-  const unit = options.units.find(value => value === draft.unit);
-  if (!unit) errors.unit = "Pilih satuan utama.";
+  if (!draft.category || (options && !options.categories.includes(draft.category))) errors.category = "Pilih kategori produk.";
+  if (!draft.unit || (options && !options.units.includes(draft.unit))) errors.unit = "Pilih satuan utama.";
 
   const stock = Number(draft.opening_stock);
   if (!/^[0-9]+$/.test(draft.opening_stock) || !Number.isInteger(stock) || stock > 2147483647) {
@@ -46,10 +45,10 @@ export function validateProductDraft(draft: ProductDraft, options: ProductList["
   if (purchase_price === null) errors.purchase_price = "Masukkan harga beli dalam rupiah, minimal Rp0.";
   if (normalPrice && normal_sale_price === null) errors.normal_sale_price = "Masukkan harga jual dalam rupiah, minimal Rp0.";
 
-  const data: CreateProductInput | null = Object.keys(errors).length || !unit || purchase_price === null ? null : {
+  const data: CreateProductInput | null = Object.keys(errors).length || purchase_price === null ? null : {
     name,
     category: draft.category,
-    unit,
+    unit: draft.unit,
     opening_stock: stock,
     purchase_price,
     normal_sale_price: normal_sale_price ?? undefined,

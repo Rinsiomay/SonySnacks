@@ -4,7 +4,7 @@ import { isSaleQa, saleQaBasrengId } from "./sales-qa";
 
 import { randomUUID } from "node:crypto";
 import { parseProductPrice } from "./product-price";
-import { getProduct } from "./products";
+import { getProduct } from "./mock-inventory";
 
 export interface Partner {
   id: string;

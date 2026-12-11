@@ -9,7 +9,7 @@ import { PartnerProfileEditor } from "@/components/features/partners/partner-pro
 import { partnerUrl, type PartnerView } from "@/components/features/partners/partner-url";
 import { PriceReferenceEditor } from "@/components/features/partners/price-reference-editor";
 import { getPartner, getPartners, getPriceReferences } from "@/lib/partners";
-import { getActiveProducts } from "@/lib/products";
+import { getActiveProducts } from "@/lib/mock-inventory";
 import { getCurrentSession } from "@/lib/session";
 
 export const metadata: Metadata = { title: "Mitra & Harga Acuan | Sony Snack" };

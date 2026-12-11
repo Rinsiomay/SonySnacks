@@ -1,7 +1,8 @@
 import "server-only";
 
 import { randomUUID } from "node:crypto";
-import { getCorrectionRecords, getProduct, recordTransactionCorrection, type StockMovement } from "./products";
+import { getCorrectionRecords, getProduct, recordTransactionCorrection } from "./mock-inventory";
+import type { StockMovement } from "./product-types";
 import { calculateSaleAmounts, calculateSaleLine, discountAmount, summarizeSale } from "./sale-calculation";
 import { maxStock } from "./stock-receipt-input";
 import { getTransaction, type SaleDetail, type SaleItem, type TransactionDetail } from "./transactions";

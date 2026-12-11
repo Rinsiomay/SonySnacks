@@ -31,7 +31,7 @@ export default async function StockReceiptPage({ searchParams }: { searchParams:
     page: Number.isSafeInteger(page) && page > 1 ? page : undefined,
     page_size: Number.isSafeInteger(pageSize) && pageSize > 0 && pageSize <= 100 ? pageSize : undefined,
   };
-  const products = getActiveProducts().map(({ id, name, sku, category, photo_url, stock, unit, purchase_price }) => ({
+  const products = (await getActiveProducts()).map(({ id, name, sku, category, photo_url, stock, unit, purchase_price }) => ({
     id, name, sku, category, photo_url, stock, unit, purchase_price,
   }));
   const fromDashboard = first(params.from) === "dashboard";

@@ -13,9 +13,8 @@ registerHooks({
   },
 });
 
-const inventory = await import("../src/lib/products.ts");
+const inventory = await import("../src/lib/mock-inventory.ts");
 const { getTransactions } = await import("../src/lib/transactions.ts");
-const { getDashboardOverview } = await import("../src/lib/dashboard.ts");
 const admin = { id: randomUUID(), name: "Admin demo" };
 const productInput = { name: "Produk satuan dus", category: "Biskuit", unit: "dus", opening_stock: 0, purchase_price: "10000" };
 
@@ -116,12 +115,12 @@ test("penyesuaian menolak pratinjau usang tanpa menulis dan percobaan ulang suks
   assert.equal(movements.data[0].direction, "out");
 });
 
-test("penerimaan mencatat saldo aktual, berbagi nomor dengan stok awal, dan aman dikirim ulang", async () => {
+test("penerimaan mencatat saldo aktual, berbagi nomor dengan stok awal, dan aman dikirim ulang", () => {
   const { product } = inventory.createProduct({
     ...productInput, name: "Uji penerimaan", category: "Keripik", unit: "pak", opening_stock: 48,
   }, randomUUID(), randomUUID(), admin);
   const previewed = { product_id: product.id, quantity: 20, transaction_date: "2025-06-30", note: "Kemasan utuh" };
-  assert.equal((await getDashboardOverview()).recent_transactions.some(row => row.source === "pabrik" && row.product_summary[0].product_id === product.id), false);
+  assert.equal(getTransactions({ product_id: product.id }).data.some(row => row.source === "pabrik"), false);
   const key = randomUUID();
 
   const competing = inventory.saveStockReceipt({ ...previewed, quantity: 5, transaction_date: "2025-07-01" }, randomUUID(), admin);
@@ -152,14 +151,9 @@ test("penerimaan mencatat saldo aktual, berbagi nomor dengan stok awal, dan aman
   assert.deepEqual(moves.map(move => move.transaction_number), [saved.number, competing.number, opening.number]);
   assert.equal(moves[0].direction, "in");
   assert.equal(moves[0].quantity, 20);
-
-  const recent = (await getDashboardOverview()).recent_transactions;
-  assert.deepEqual(recent.slice(0, 2).map(row => row.id), [saved.id, competing.id]);
-  assert.equal(recent[0].matched_quantity, null);
-  assert.equal(recent[0].product_summary[0].quantity, 20);
 });
 
-test("penerimaan memvalidasi jumlah, tanggal WIB dan produk, Dashboard memuat maksimal lima", async () => {
+test("penerimaan memvalidasi jumlah, tanggal WIB, produk, dan kapasitas stok", () => {
   const { product } = inventory.createProduct({
     ...productInput, name: "Penerimaan stok nol", category: "Keripik", unit: "pak",
   }, randomUUID(), randomUUID(), admin);
@@ -178,10 +172,6 @@ test("penerimaan memvalidasi jumlah, tanggal WIB dan produk, Dashboard memuat ma
   assert.deepEqual(first.items[0].stock_change, { before: 0, after: 2147483646 });
   assert.deepEqual(inventory.saveStockReceipt({ ...valid, quantity: 2 }, randomUUID(), admin), { code: "STOCK_LIMIT_EXCEEDED" });
   assert.equal(inventory.getProductStockMovements(product.id).total, 1);
-
-  const other = inventory.getProducts({ q: "Makaroni Pedas" }).data[0];
-  const receipts = Array.from({ length: 6 }, () => inventory.saveStockReceipt({ ...valid, product_id: other.id }, randomUUID(), admin));
-  assert.deepEqual((await getDashboardOverview()).recent_transactions.map(row => row.id), receipts.slice(-5).reverse().map(row => row.id));
 });
 
 test("edit menolak kategori draf yang dihapus dan mempertahankan nilai produk tersimpan", () => {

@@ -1,6 +1,7 @@
 import "server-only";
 
-import { getCorrectionRecords, getFixtureStockMovements, getInventoryTransactions, getSaleWrites, type InventoryTransactionDetail } from "./products";
+import { getCorrectionRecords, getFixtureStockMovements, getInventoryTransactions, getSaleWrites } from "./mock-inventory";
+import type { InventoryTransactionDetail } from "./product-types";
 import { isSaleQa } from "./sales-qa";
 
 interface ProductSnapshot {

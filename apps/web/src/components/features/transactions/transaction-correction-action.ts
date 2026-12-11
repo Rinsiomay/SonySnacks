@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { reportsHref } from "@/components/features/navigation/navigation-link";
-import { getProduct } from "@/lib/products";
+import { getProduct } from "@/lib/mock-inventory";
 import { getCurrentSession } from "@/lib/session";
 import { commitTransactionCorrection, previewTransactionCorrection, type CorrectionDraft } from "@/lib/transaction-corrections";
 import { getTransaction } from "@/lib/transactions";
