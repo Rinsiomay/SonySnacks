@@ -17,7 +17,7 @@ const { getProduct, createProduct, getProductStockMovements, getInventoryBusines
   await import("../src/lib/mock-inventory.ts");
 const { getTransaction, getTransactions } = await import("../src/lib/transactions.ts");
 const { getSalesSummary } = await import("../src/lib/reports.ts");
-const { getAnalytics } = await import("../src/lib/analytics.ts");
+const { getAnalytics } = await import("../src/lib/mock-analytics.ts");
 const { previewTransactionCorrection, commitTransactionCorrection } = await import("../src/lib/transaction-corrections.ts");
 
 const admin = { id: randomUUID(), name: "Admin demo" };
