@@ -7,13 +7,13 @@ import { Button } from "@/components/shared/button";
 import { FeedbackState } from "@/components/shared/feedback-state";
 import { TextField } from "@/components/shared/field";
 
-import { submitMockLogin, type LoginErrors } from "./actions";
+import { submitLogin, type LoginErrors } from "./actions";
 
 const initialErrors: LoginErrors = {};
 const formField = "border-0! p-asah-0!";
 
 export function LoginForm() {
-  const [errors, submit, pending] = useActionState(submitMockLogin, initialErrors);
+  const [errors, submit, pending] = useActionState(submitLogin, initialErrors);
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [passwordVisible, setPasswordVisible] = useState(false);
@@ -29,7 +29,7 @@ export function LoginForm() {
   return (
     <form ref={formRef} action={submit} noValidate className="grid gap-asah-20">
       {(errors.username || errors.password) && (
-        <FeedbackState state="error" title="Lengkapi isian" description="Isi kolom yang ditandai untuk masuk." />
+        <FeedbackState state="error" title="Tidak bisa masuk" description="Periksa pesan pada kolom yang ditandai." />
       )}
       <fieldset disabled={pending} className="grid min-w-0 gap-asah-16">
         <TextField

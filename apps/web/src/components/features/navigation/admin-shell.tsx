@@ -1,8 +1,6 @@
-import { LogOut } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { submitMockLogout } from "@/components/features/auth/actions";
-import { Button } from "@/components/shared/button";
+import { LogoutForm } from "@/components/features/auth/logout-form";
 import { SonySnackBrand } from "@/components/shared/sony-snack-brand";
 
 import { AdminDesktopNavigation } from "./admin-desktop-navigation";
@@ -28,17 +26,6 @@ const mobileLinks: AdminNavigationItem[] = [
   { icon: "inventory", label: "Stok", href: inventoryHref },
   { icon: "sales", label: "Riwayat", href: historyHref },
 ];
-
-function LogoutForm() {
-  return (
-    <form action={submitMockLogout}>
-      <Button variant="ghost" type="submit" className="w-full justify-start!">
-        <LogOut aria-hidden="true" size={16} />
-        Keluar
-      </Button>
-    </form>
-  );
-}
 
 export function AdminShell({
   name,
