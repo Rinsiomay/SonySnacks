@@ -19,7 +19,19 @@ export function readAnalyticsConfig(env = process.env) {
     }
     const dataMode = env.ANALYTICS_DATA_MODE?.trim().toLowerCase() || 'actual';
     if (!DATA_MODES.has(dataMode)) throw new Error('ANALYTICS_DATA_MODE harus actual atau dummy');
-    return { historySource, operationalStart, dataMode };
+    // Hari operasional yang cakupannya tidak terverifikasi (mis. web mati): YYYY-MM-DD WIB dipisah koma.
+    // Tanggal sebelum OPERATIONAL_START_DATE ditolak, karena hari itu memakai histori, bukan transaksi.
+    const unverifiedDates = new Set();
+    for (const entry of (env.OPERATIONAL_UNVERIFIED_DATES ?? '').split(',')) {
+        const ymd = entry.trim();
+        if (!ymd) continue;
+        if (!parseYmd(ymd)) throw new Error('OPERATIONAL_UNVERIFIED_DATES harus tanggal YYYY-MM-DD dipisah koma');
+        if (!operationalStart || ymd < operationalStart) {
+            throw new Error('OPERATIONAL_UNVERIFIED_DATES hanya boleh berisi tanggal mulai OPERATIONAL_START_DATE');
+        }
+        unverifiedDates.add(ymd);
+    }
+    return { historySource, operationalStart, dataMode, unverifiedDates };
 }
 
 const addDays = (date, days) => new Date(date.getTime() + days * DAY_MS);
@@ -48,10 +60,13 @@ export function groupRanges(from, to, groupBy, max = MAX_ANALYTICS_GROUPS) {
 // Seri per kelompok dengan satu sumber per hari:
 // - hari sesudah asOf belum terjadi, jadi tanpa cakupan;
 // - mode dummy hanya memakai baris histori is_dummy;
-// - mulai operationalStart memakai transaksi penjualan (hari tanpa penjualan = 0);
+// - mulai operationalStart memakai transaksi penjualan (hari tanpa penjualan = 0), kecuali tanggal di
+//   unverifiedDates yang tanpa cakupan;
 // - sebelumnya memakai histori aktual berdefinisi setelah_diskon.
 // Satu hari tanpa cakupan membuat kelompoknya null/missing dan total rentang null.
-export function buildTrend({ groups, asOf, dataMode, operationalStart, historyRows, operationalRows }) {
+export function buildTrend({
+    groups, asOf, dataMode, operationalStart, unverifiedDates, historyRows, operationalRows,
+}) {
     const dummy = dataMode === 'dummy';
     const history = new Map();
     for (const row of historyRows) {
@@ -63,6 +78,7 @@ export function buildTrend({ groups, asOf, dataMode, operationalStart, historyRo
     function dayValue(ymd) {
         if (ymd > asOf) return null;
         if (!dummy && operationalStart && ymd >= operationalStart) {
+            if (unverifiedDates.has(ymd)) return null;
             return { revenue: operational.get(ymd) ?? 0n, kind: 'operational' };
         }
         const revenue = history.get(ymd);

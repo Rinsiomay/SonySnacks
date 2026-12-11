@@ -1,7 +1,8 @@
 // Membuktikan GET /analytics/trends-forecast FS-11 (kontrak §9): seri histori dari impor DS asli
 // (857 baris), jeda = null, minggu mulai Senin dan kelompok tepi dipotong, satu sumber per hari mulai
-// OPERATIONAL_START_DATE (penjualan bersih sesudah diskon, revisi berlaku), perkiraan dibaca dari
-// revenue_forecasts dengan not_configured bila belum ada baris, dan updated_at UTC apa pun zona sesi DB.
+// OPERATIONAL_START_DATE (penjualan bersih sesudah diskon, revisi berlaku) kecuali OPERATIONAL_UNVERIFIED_DATES,
+// perkiraan dipilih dari revenue_forecasts menurut aturan §9 (periode belum berakhir, paling awal) dengan
+// not_configured bila belum ada baris, dan updated_at UTC.
 // PERHATIAN: tes ini menjalankan seed dan impor histori, yang mengganti isi database .env.
 import 'dotenv/config';
 import { after, before, describe, test } from 'node:test';
@@ -13,7 +14,8 @@ import { groupRanges, readAnalyticsConfig } from '../src/utils/analytics.js';
 import { businessDateToday, nextPeriods, parseYmd, toYmd } from '../src/utils/business-date.js';
 import { connect } from './helpers/db.js';
 
-const ENV_KEYS = ['OPERATIONAL_START_DATE', 'ANALYTICS_DATA_MODE', 'HISTORICAL_ACTIVE_SOURCE'];
+const ENV_KEYS = ['OPERATIONAL_START_DATE', 'ANALYTICS_DATA_MODE', 'HISTORICAL_ACTIVE_SOURCE',
+    'OPERATIONAL_UNVERIFIED_DATES'];
 const savedEnv = {};
 let server, base, prisma, client, cookie, adminId, basreng, kerupuk;
 
@@ -94,12 +96,29 @@ const addDays = (ymd, days) => toYmd(new Date(parseYmd(ymd).getTime() + days * 8
 describe('aturan murni', () => {
     test('konfigurasi default dan nilai salah', () => {
         assert.deepEqual(readAnalyticsConfig({}),
-            { historySource: 'sony_buku_v1', operationalStart: null, dataMode: 'actual' });
+            { historySource: 'sony_buku_v1', operationalStart: null, dataMode: 'actual', unverifiedDates: new Set() });
         assert.deepEqual(readAnalyticsConfig({
             HISTORICAL_ACTIVE_SOURCE: ' sony_buku_v2 ', OPERATIONAL_START_DATE: '2026-12-15', ANALYTICS_DATA_MODE: 'Dummy',
-        }), { historySource: 'sony_buku_v2', operationalStart: '2026-12-15', dataMode: 'dummy' });
+            OPERATIONAL_UNVERIFIED_DATES: ' 2026-12-20, 2026-12-15 ,2026-12-20, ',
+        }), {
+            historySource: 'sony_buku_v2', operationalStart: '2026-12-15', dataMode: 'dummy',
+            unverifiedDates: new Set(['2026-12-20', '2026-12-15']),
+        });
         assert.throws(() => readAnalyticsConfig({ OPERATIONAL_START_DATE: '2026-13-01' }), /OPERATIONAL_START_DATE/);
         assert.throws(() => readAnalyticsConfig({ ANALYTICS_DATA_MODE: 'demo' }), /ANALYTICS_DATA_MODE/);
+    });
+
+    test('OPERATIONAL_UNVERIFIED_DATES tidak sah atau sebelum go-live ditolak', () => {
+        const start = { OPERATIONAL_START_DATE: '2026-12-15' };
+        for (const value of ['2026-12-32', '20261220', '2026-12-20;2026-12-21', '2026-12-20 2026-12-21']) {
+            assert.throws(() => readAnalyticsConfig({ ...start, OPERATIONAL_UNVERIFIED_DATES: value }),
+                /OPERATIONAL_UNVERIFIED_DATES harus tanggal/, value);
+        }
+        assert.throws(() => readAnalyticsConfig({ ...start, OPERATIONAL_UNVERIFIED_DATES: '2026-12-20,2026-12-14' }),
+            /mulai OPERATIONAL_START_DATE/);
+        assert.throws(() => readAnalyticsConfig({ OPERATIONAL_UNVERIFIED_DATES: '2026-12-20' }),
+            /mulai OPERATIONAL_START_DATE/);
+        assert.deepEqual(readAnalyticsConfig({ OPERATIONAL_UNVERIFIED_DATES: ' , ' }).unverifiedDates, new Set());
     });
 
     test('batas 366 kelompok', () => {
@@ -284,6 +303,24 @@ describe('cakupan operasional', () => {
         });
     });
 
+    test('tanggal di OPERATIONAL_UNVERIFIED_DATES tanpa cakupan, hari nol lain tetap 0', async () => {
+        await withEnv({ OPERATIONAL_START_DATE: '2023-08-07', OPERATIONAL_UNVERIFIED_DATES: '2023-08-09' }, async () => {
+            const days = await getOk({ from: '2023-08-07', to: '2023-08-10', group_by: 'day' });
+            assert.deepEqual(pick(days.series), [
+                ['2023-08-07', '2023-08-07', '141500', 'operational'],
+                ['2023-08-08', '2023-08-08', '0', 'operational'],
+                ['2023-08-09', '2023-08-09', null, 'missing'],
+                ['2023-08-10', '2023-08-10', '0', 'operational'],
+            ]);
+            assert.equal(days.revenue, null);
+            const week = await getOk({ from: '2023-08-07', to: '2023-08-13', group_by: 'week' });
+            assert.deepEqual(pick(week.series), [['2023-08-07', '2023-08-13', null, 'missing']]);
+            assert.equal(week.revenue, null);
+            const others = await getOk({ from: '2023-08-07', to: '2023-08-08', group_by: 'day' });
+            assert.equal(others.revenue, '141500');
+        });
+    });
+
     test('tanpa OPERATIONAL_START_DATE semua tanggal memakai histori', async () => {
         const days = await getOk({ from: '2023-08-05', to: '2023-08-08', group_by: 'day' });
         assert.deepEqual(days.series.map((s) => [s.revenue, s.source]), [
@@ -321,9 +358,17 @@ describe('mode dummy dan sumber aktif', () => {
         const original = console.error;
         console.error = () => {};
         try {
-            await withEnv({ ANALYTICS_DATA_MODE: 'demo' }, async () => {
-                await expectProblem(await get({ from: '2023-08-05', to: '2023-08-07', group_by: 'day' }), 500, 'INTERNAL_ERROR');
-            });
+            const bad = [
+                { ANALYTICS_DATA_MODE: 'demo' },
+                { OPERATIONAL_START_DATE: '2023-08-07', OPERATIONAL_UNVERIFIED_DATES: '2023-08-09;2023-08-10' },
+                { OPERATIONAL_START_DATE: '2023-08-07', OPERATIONAL_UNVERIFIED_DATES: '2023-08-06' },
+            ];
+            for (const vars of bad) {
+                await withEnv(vars, async () => {
+                    await expectProblem(await get({ from: '2023-08-05', to: '2023-08-07', group_by: 'day' }),
+                        500, 'INTERNAL_ERROR');
+                });
+            }
         } finally {
             console.error = original;
         }
@@ -351,22 +396,102 @@ describe('perkiraan dari revenue_forecasts', () => {
         assert.equal(body.revenue, '268217000');
     });
 
-    test('baris tersimpan dikembalikan apa adanya, updated_at UTC', async () => {
-        const p = nextPeriods(businessDateToday().ymd);
-        const reason = 'Cakupan data belum mencapai 14 dari 28 hari terakhir.';
+    const METHOD = 'Stage2_Hybrid_SARIMAX_MA56_Kal4Fase';
+    const REASON = 'Cakupan data belum mencapai 14 dari 28 hari terakhir.';
+    const UPDATED = '2026-12-13T16:30:00.000Z';
+
+    // Minggu (Senin–Minggu) dan bulan kalender yang memuat tanggal ymd.
+    function currentPeriods(ymd) {
+        const date = parseYmd(ymd);
+        const monday = addDays(ymd, -((date.getUTCDay() + 6) % 7));
+        const year = date.getUTCFullYear();
+        const month = date.getUTCMonth();
+        return {
+            week: { from: monday, to: addDays(monday, 6) },
+            month: { from: toYmd(new Date(Date.UTC(year, month, 1))), to: toYmd(new Date(Date.UTC(year, month + 1, 0))) },
+        };
+    }
+
+    async function insertForecast({ horizon, from, to, revenue = null, method = null, reason = null, updatedAt = UPDATED }) {
+        const status = revenue === null ? 'insufficient_data' : 'available';
         await client.query(
             `INSERT INTO revenue_forecasts (horizon, period_from, period_to, revenue, status, method, reason, updated_at)
-             VALUES ('week', $1, $2, 48000000, 'available', 'Stage2_Hybrid_SARIMAX_MA56_Kal4Fase', NULL,
-                     '2026-12-13T16:30:00Z'::timestamptz),
-                    ('month', $3, $4, NULL, 'insufficient_data', NULL, $5, '2026-12-13T16:30:00Z'::timestamptz),
-                    ('week', $6, $7, 1, 'available', 'basi', NULL, '2099-01-01T00:00:00Z'::timestamptz)`,
-            [p.week.from, p.week.to, p.month.from, p.month.to, reason, addDays(p.week.from, -7), addDays(p.week.to, -7)]);
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8::timestamptz)`,
+            [horizon, from, to, revenue, status, method, status === 'available' ? reason : (reason ?? REASON), updatedAt]);
+    }
+
+    const available = (horizon, period, revenue, method = METHOD, updatedAt = UPDATED) => ({
+        horizon, from: period.from, to: period.to, revenue, status: 'available', method, updated_at: updatedAt, reason: null,
+    });
+
+    test('baris minggu dan bulan berikutnya dikembalikan apa adanya, updated_at UTC', async () => {
+        await client.query('DELETE FROM revenue_forecasts');
+        const p = nextPeriods(businessDateToday().ymd);
+        await insertForecast({ horizon: 'week', ...p.week, revenue: 48000000, method: METHOD });
+        await insertForecast({ horizon: 'month', ...p.month });
         const body = await getOk(query);
         assert.deepEqual(body.forecasts, [
-            { horizon: 'week', from: p.week.from, to: p.week.to, revenue: '48000000', status: 'available',
-                method: 'Stage2_Hybrid_SARIMAX_MA56_Kal4Fase', updated_at: '2026-12-13T16:30:00.000Z', reason: null },
+            available('week', p.week, '48000000'),
             { horizon: 'month', from: p.month.from, to: p.month.to, revenue: null, status: 'insufficient_data',
-                method: null, updated_at: '2026-12-13T16:30:00.000Z', reason },
+                method: null, updated_at: UPDATED, reason: REASON },
         ]);
+    });
+
+    test('periode berjalan (sudah mulai, belum berakhir) tetap tampil available', async () => {
+        await client.query('DELETE FROM revenue_forecasts');
+        const today = businessDateToday().ymd;
+        const c = currentPeriods(today);
+        await insertForecast({ horizon: 'week', ...c.week, revenue: 41000000, method: METHOD });
+        await insertForecast({ horizon: 'month', ...c.month, revenue: 180000000, method: 'baseline_rata_rata_bergerak' });
+        let body = await getOk(query);
+        assert.deepEqual(body.forecasts, [
+            available('week', c.week, '41000000'),
+            available('month', c.month, '180000000', 'baseline_rata_rata_bergerak'),
+        ]);
+        // Batas: periode yang mulai sebelum hari ini dan berakhir tepat hari ini masih terpilih.
+        await client.query('DELETE FROM revenue_forecasts');
+        const endsToday = { from: addDays(today, -6), to: today };
+        await insertForecast({ horizon: 'week', ...endsToday, revenue: 7000000, method: METHOD });
+        body = await getOk(query);
+        assert.deepEqual(body.forecasts[0], available('week', endsToday, '7000000'));
+    });
+
+    test('dua baris memenuhi: periode paling awal, periode sama dipecah updated_at terbaru', async () => {
+        await client.query('DELETE FROM revenue_forecasts');
+        const today = businessDateToday().ymd;
+        const c = currentPeriods(today);
+        const n = nextPeriods(today);
+        await insertForecast({ horizon: 'week', ...n.week, revenue: 2, method: 'minggu_depan', updatedAt: '2099-01-01T00:00:00Z' });
+        await insertForecast({ horizon: 'week', ...c.week, revenue: 1, method: 'lama', updatedAt: '2026-12-06T16:30:00Z' });
+        await insertForecast({ horizon: 'week', ...c.week, revenue: 3, method: 'terbaru', updatedAt: UPDATED });
+        await insertForecast({ horizon: 'month', ...n.month, revenue: 5, method: 'bulan_depan' });
+        await insertForecast({ horizon: 'month', ...c.month, revenue: 4, method: 'bulan_ini' });
+        const body = await getOk(query);
+        assert.deepEqual(body.forecasts, [
+            available('week', c.week, '3', 'terbaru'),
+            available('month', c.month, '4', 'bulan_ini'),
+        ]);
+    });
+
+    test('periode yang sudah berakhir tidak tampil; status mengikuti baris tersimpan terakhir', async () => {
+        await client.query('DELETE FROM revenue_forecasts');
+        const today = businessDateToday().ymd;
+        const c = currentPeriods(today);
+        const p = nextPeriods(today);
+        const lastWeek = { from: addDays(c.week.from, -7), to: addDays(c.week.from, -1) };
+        const lastMonthEnd = addDays(c.month.from, -1);
+        const lastMonth = { from: `${lastMonthEnd.slice(0, 8)}01`, to: lastMonthEnd };
+        await insertForecast({ horizon: 'week', ...lastWeek, revenue: 9, method: METHOD });
+        await insertForecast({ horizon: 'month', ...lastMonth, reason: 'Data lama belum cukup.' });
+        const body = await getOk(query);
+        assert.equal(body.forecasts[0].status, 'not_configured');
+        assert.deepEqual({ ...body.forecasts[0], reason: undefined }, {
+            horizon: 'week', from: p.week.from, to: p.week.to, revenue: null, status: 'not_configured',
+            method: null, updated_at: null, reason: undefined,
+        });
+        assert.deepEqual(body.forecasts[1], {
+            horizon: 'month', from: p.month.from, to: p.month.to, revenue: null, status: 'insufficient_data',
+            method: null, updated_at: UPDATED, reason: 'Data lama belum cukup.',
+        });
     });
 });

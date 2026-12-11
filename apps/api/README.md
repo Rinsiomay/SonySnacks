@@ -16,7 +16,7 @@ cp .env.example .env          # lalu isi DATABASE_URL dan SEED_ADMIN_PASSWORD
 npm run db:deploy             # terapkan migrasi
 npm run db:generate           # buat Prisma Client
 npm run db:seed               # isi data sementara
-npm test                      # cek constraint, seed, katalog publik, login, produk, pilihan produk, penyesuaian stok, impor, tren dan perkiraan, webhook WhatsApp
+npm test                      # cek constraint, seed, katalog publik, login, produk, pilihan produk, penyesuaian stok, impor, tren dan perkiraan, zona sesi database, webhook WhatsApp
 ```
 
 Setelah menarik perubahan yang membawa migrasi baru (misalnya FS-10), jalankan lagi `npm run db:deploy` lalu `npm run db:generate` sebelum `npm test` atau menjalankan server.
@@ -24,6 +24,32 @@ Setelah menarik perubahan yang membawa migrasi baru (misalnya FS-10), jalankan l
 Login dashboard memakai username `admin` dan kata sandi dari `SEED_ADMIN_PASSWORD`.
 
 **Perhatian:** `npm run db:seed` dan `npm test` mengosongkan semua tabel di database yang ditunjuk `DATABASE_URL`, termasuk `historical_daily_revenue` dan `revenue_forecasts`. Jangan arahkan ke database yang berisi data asli. Setelah seed atau tes, jalankan lagi impor di bawah bila data histori dan perkiraan dibutuhkan.
+
+### Zona waktu sesi database
+
+`createPrisma()` di `src/db.js` membuka setiap koneksi dengan zona sesi `UTC` (`-c TimeZone=UTC`). Aturan ini berlaku untuk seluruh apps/api: server, seed, skrip impor, dan tes (keputusan ketua tim 10 Des 2026). Alasannya, adapter Prisma untuk pg mengirim dan membaca `timestamptz` tanpa offset. Di server berzona lain, misalnya PostgreSQL lokal yang zonanya Asia/Bangkok, nilai yang ditulis Prisma akan terbaca bergeser oleh psql atau ai-service. Dengan sesi UTC, nilai yang ditulis dan dibaca lewat Prisma sama dengan yang dibaca di luar Prisma.
+
+- Tanggal usaha tidak bergantung setelan ini. Kode menghitungnya eksplisit di zona `Asia/Jakarta`.
+- Jangan menaruh parameter `options` di `DATABASE_URL`, karena nilai dari URL menimpa setelan zona sesi ini.
+
+## Database bersama (Supabase)
+
+Database bersama tim ada di Supabase region Singapura dan dipakai untuk integrasi antardivisi. Data API Supabase dimatikan, jadi akses hanya lewat koneksi PostgreSQL. Pemegangnya Ridho. README ini sengaja tidak memuat kata sandi, host, atau connection string.
+
+| Pemakai | User database | Hak akses |
+|---|---|---|
+| `apps/api` | `api_app` | Baca dan tulis data, tanpa hak mengubah skema. |
+| `apps/ai-service` dan tim data | `ai_readonly` | Hanya `SELECT`, tanpa akses ke `users`, `auth_sessions`, dan `idempotency_requests`. |
+| `apps/web` | tidak ada | Web hanya memanggil `apps/api`, jadi tidak butuh akses database. |
+
+Aturan main:
+
+- Connection string diminta ke Ridho lewat DM. Jangan simpan di `.env`, di repo, atau di grup chat.
+- Set `DATABASE_URL` hanya untuk satu sesi terminal, lalu hapus sesudah selesai (`Remove-Item Env:DATABASE_URL`). `dotenv` tidak menimpa variabel yang sudah diset.
+- Jangan pernah menjalankan `npm test`, `npm run db:seed`, `npm run db:reset`, atau `prisma migrate dev` (`npm run db:migrate`) ke database bersama. Perintah itu mengosongkan tabel.
+- Migrasi ke database bersama hanya lewat `npm run db:deploy` dari `main` yang sudah di-merge, dan dijalankan oleh Ridho.
+- Tabel operasional berisi data dummy sampai go-live. Tabel `historical_daily_revenue` boleh berisi histori serahan Data Science.
+- Impor ke database bersama wajib memakai `--allow-remote` (lihat [Ke database bersama](#ke-database-bersama-supabase)).
 
 ## Impor data Data Science (FS-11)
 
@@ -58,7 +84,7 @@ npm run db:import-forecast -- --file <perkiraan.json>
 
 ### Ke database bersama (Supabase)
 
-Hanya setelah ketua tim setuju dan migrasi sudah diterapkan di sana (`db:deploy`). Arahkan `DATABASE_URL` ke database bersama untuk satu sesi terminal saja. `dotenv` tidak menimpa variabel yang sudah diset. Jangan simpan URL itu di `.env`, dan jangan pernah menjalankan `db:seed`, `db:reset`, atau `npm test` ke database bersama.
+Hanya setelah ketua tim setuju dan migrasi sudah diterapkan di sana (`db:deploy`). Ikuti aturan di [Database bersama (Supabase)](#database-bersama-supabase): `DATABASE_URL` hanya untuk satu sesi terminal, dan jangan pernah menjalankan `db:seed`, `db:reset`, atau `npm test` ke database bersama.
 
 ```powershell
 cd apps/api
@@ -142,11 +168,15 @@ Semua endpoint di bawah wajib sesi (`401 AUTH_REQUIRED`), dan endpoint yang meng
 - `as_of` adalah tanggal usaha hari ini (Asia/Jakarta). Kelompok `week` mulai Senin, `month` mulai tanggal 1, dan kelompok pertama/terakhir dipotong ke rentang.
 - Satu sumber per hari:
   - hari sesudah `as_of`: tanpa cakupan;
-  - mulai `OPERATIONAL_START_DATE`: penjualan bersih sesudah diskon item dan transaksi, sebelum modal, dari transaksi `penjualan` revisi berlaku; hari tanpa penjualan bernilai 0;
+  - mulai `OPERATIONAL_START_DATE`: penjualan bersih sesudah diskon item dan transaksi, sebelum modal, dari transaksi `penjualan` revisi berlaku; hari tanpa penjualan bernilai 0, kecuali tanggal di `OPERATIONAL_UNVERIFIED_DATES` yang tidak punya cakupan;
   - sebelumnya: baris `historical_daily_revenue` dengan `source = HISTORICAL_ACTIVE_SOURCE`, `is_dummy = false`, dan `revenue_definition = setelah_diskon`. Tanggal tanpa baris tidak punya cakupan.
 - `series[].source` bernilai `historical`, `operational`, `combined` (kelompok berisi keduanya), `dummy`, atau `missing`. Satu hari tanpa cakupan membuat `revenue` kelompoknya `null` dengan `source = missing`, dan `revenue` rentang juga `null`.
-- `forecasts[]` selalu berisi `week` lalu `month` untuk minggu dan bulan kalender sesudah `as_of`. Nilainya dibaca dari `revenue_forecasts` (hasil `db:import-forecast`), tidak pernah dihitung saat diminta. Tanpa baris untuk periode itu, status `not_configured` dengan `revenue`, `method`, `updated_at` `null` dan `reason` terisi. Baris `available` dan `insufficient_data` dikembalikan apa adanya.
-- Rupiah berupa string angka desimal atau `null`. `updated_at` RFC 3339 UTC (`2026-12-13T16:30:00.000Z`), dibaca lewat SQL yang memformat dalam UTC, jadi tidak bergeser walau zona sesi PostgreSQL lokal bukan UTC.
+- `forecasts[]` selalu berisi `week` lalu `month`. Nilainya dibaca dari `revenue_forecasts` (hasil `db:import-forecast`), tidak pernah dihitung saat diminta. Aturan pilih per horizon (kontrak §9, keputusan ketua tim 10 Des 2026):
+  - Yang tampil adalah baris yang periodenya belum berakhir (`period_to` >= `as_of`), dipilih yang periodenya paling awal. Biasanya itu perkiraan minggu dan bulan berjalan dari impor terakhir. `from`/`to` mengikuti periode baris itu, dan baris `available` maupun `insufficient_data` dikembalikan apa adanya.
+  - Bila beberapa baris punya periode yang sama, yang dipakai baris dengan `updated_at` terbaru, lalu `id` terbesar.
+  - Bila tidak ada baris yang memenuhi, `from`/`to` adalah minggu dan bulan kalender sesudah `as_of` (periode yang akan diisi impor berikutnya). Statusnya mengikuti baris tersimpan terakhir horizon itu, yaitu periode paling akhir lalu `updated_at` terbaru. Bila baris itu `insufficient_data`, status tetap `insufficient_data` dengan `reason` dan `updated_at` baris itu. Selain itu, termasuk bila tabel kosong, status `not_configured` dengan `revenue`, `method`, `updated_at` `null` dan `reason` terisi.
+- Rupiah berupa string angka desimal atau `null`. `updated_at` RFC 3339 UTC (`2026-12-13T16:30:00.000Z`).
+- Batas: paling banyak 366 kelompok per permintaan, dan berkas perkiraan yang diimpor paling lama 7 hari dari `as_of_date` (lihat [Perkiraan ke `revenue_forecasts`](#perkiraan-ke-revenue_forecasts)).
 
 Konfigurasi di `.env`, dibaca setiap permintaan:
 
@@ -155,8 +185,9 @@ Konfigurasi di `.env`, dibaca setiap permintaan:
 | `OPERATIONAL_START_DATE` | Tanggal go-live pencatatan web, `YYYY-MM-DD` (WIB, inklusif). Kosong = belum go-live: semua tanggal memakai histori dan tanggal sesudah histori tampil sebagai jeda (Q-04). |
 | `ANALYTICS_DATA_MODE` | `actual` (default) atau `dummy`. `dummy` hanya untuk lingkungan demo: seri memakai baris histori `is_dummy = true` dari sumber aktif, transaksi operasional diabaikan, dan semua kelompok berlabel `dummy`. |
 | `HISTORICAL_ACTIVE_SOURCE` | Label sumber histori yang sama dengan `db:import-history`, default `sony_buku_v1`. |
+| `OPERATIONAL_UNVERIFIED_DATES` | Hari operasional yang cakupannya tidak terverifikasi, misalnya hari ketika web mati. Formatnya tanggal `YYYY-MM-DD` (WIB) dipisah koma, contoh `2027-01-05,2027-01-06`. Spasi di sekitar tanggal dan entri kosong diabaikan. Default kosong. Tanggal di daftar diperlakukan sebagai data absen, bukan 0: harinya `missing`, kelompoknya `null`, dan total rentang `null`. Semua tanggal wajib pada atau sesudah `OPERATIONAL_START_DATE`. Tanggal sebelumnya, atau daftar terisi saat `OPERATIONAL_START_DATE` kosong, dianggap konfigurasi tidak sah, karena hari sebelum go-live memakai histori. |
 
-Nilai `OPERATIONAL_START_DATE` atau `ANALYTICS_DATA_MODE` yang tidak sah membuat endpoint menjawab `500 INTERNAL_ERROR` dan penyebabnya dicatat di log server.
+Nilai `OPERATIONAL_START_DATE`, `ANALYTICS_DATA_MODE`, atau `OPERATIONAL_UNVERIFIED_DATES` yang tidak sah membuat endpoint menjawab `500 INTERNAL_ERROR` dan penyebabnya dicatat di log server.
 
 ## Webhook WhatsApp (FS-08)
 
@@ -234,7 +265,7 @@ Kanal cadangan Telegram belum dibuat, menunggu keputusan kontrak (§12 baru mend
 | `db:reset` | Hapus database, terapkan ulang migrasi, lalu seed. |
 | `db:import-history` | Impor histori harian serahan DS ke `historical_daily_revenue` (pola ganti sumber). |
 | `db:import-forecast` | Impor JSON perkiraan serahan DS ke `revenue_forecasts` (`--file` wajib). |
-| `test` | Tes constraint database, seed, katalog publik, login, produk, pilihan produk, penyesuaian stok, impor histori serta perkiraan, tren dan perkiraan, dan webhook WhatsApp (`node:test`). |
+| `test` | Tes constraint database, seed, katalog publik, login, produk, pilihan produk, penyesuaian stok, impor histori serta perkiraan, tren dan perkiraan, zona sesi database, dan webhook WhatsApp (`node:test`). |
 | `start` | Jalankan server produksi (node src/server.js). |
 | `dev` | Jalankan server mode pengembangan (nodemon, restart otomatis saat file berubah). |
 
@@ -257,7 +288,7 @@ Kanal cadangan Telegram belum dibuat, menunggu keputusan kontrak (§12 baru mend
   Saat membuat migrasi baru, Prisma tidak menghapus bagian manual di migrasi awal maupun migrasi FS-10. Jangan hapus juga secara manual.
 - `prisma/seed.js`: satu admin, lima produk contoh (Basreng dan Kerupuk mengikuti fixture TRX-025, satu produk tanpa harga normal, satu produk berstok 0), dua mitra dummy beserta harga acuan, stok awal sebagai transaksi barang masuk `opening_stock` lengkap dengan item dan mutasinya, serta daftar pilihan produk (satuan `pak`/`toples`/`bal` dan kategori yang dipakai produk contoh). Tidak ada data identitas toko atau sales.
 - `prisma/import-history.js`, `prisma/import-forecast.js`, `prisma/import-shared.js`: skrip impor FS-11 (lihat bagian Impor data Data Science).
-- `src/db.js`: `createPrisma()` untuk membuka koneksi Prisma.
+- `src/db.js`: `createPrisma()` untuk membuka koneksi Prisma dengan zona sesi UTC.
 
 ## Yang belum ada di database dan menjadi tugas aplikasi
 

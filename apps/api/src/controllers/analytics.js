@@ -12,8 +12,8 @@ function validationError(detail, path, message) {
     });
 }
 
-// Semua kolom dibaca sebagai teks lewat SQL, supaya tanggal, rupiah, dan updated_at tidak bergantung
-// pada zona sesi PostgreSQL (DB lokal bisa Asia/Bangkok, Supabase UTC). createPrisma() tidak diubah.
+// Semua kolom dibaca sebagai teks lewat SQL, supaya tanggal dan rupiah keluar persis dalam format kontrak
+// dan updated_at selalu berformat RFC 3339 UTC.
 function readHistory(prisma, source, from, to) {
     return prisma.$queryRaw`
         SELECT to_char("date", 'YYYY-MM-DD') AS date, revenue::text AS revenue, is_dummy,
@@ -35,14 +35,27 @@ function readOperational(prisma, from, to) {
         GROUP BY t."date"`;
 }
 
-function readForecasts(prisma, periods) {
+// Kontrak §9: per horizon, baris yang periodenya belum berakhir (period_to >= as_of) dengan periode paling
+// awal. Beberapa baris untuk periode yang sama dipecah oleh updated_at terbaru, lalu id.
+function readCurrentForecasts(prisma, asOf) {
     return prisma.$queryRaw`
-        SELECT horizon::text AS horizon, revenue::text AS revenue, status::text AS status, method, reason,
-               to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS updated_at
-        FROM revenue_forecasts
-        WHERE (horizon = 'week' AND period_from = ${periods.week.from}::date AND period_to = ${periods.week.to}::date)
-           OR (horizon = 'month' AND period_from = ${periods.month.from}::date AND period_to = ${periods.month.to}::date)
-        ORDER BY revenue_forecasts.updated_at DESC`;
+        SELECT DISTINCT ON (rf.horizon) rf.horizon::text AS horizon,
+               to_char(rf.period_from, 'YYYY-MM-DD') AS period_from, to_char(rf.period_to, 'YYYY-MM-DD') AS period_to,
+               rf.revenue::text AS revenue, rf.status::text AS status, rf.method, rf.reason,
+               to_char(rf.updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS updated_at
+        FROM revenue_forecasts rf
+        WHERE rf.period_to >= ${asOf}::date
+        ORDER BY rf.horizon, rf.period_from, rf.period_to, rf.updated_at DESC, rf.id DESC`;
+}
+// Bila tidak ada baris yang memenuhi, status mengikuti baris tersimpan terakhir per horizon (periode
+// paling akhir, lalu updated_at terbaru): insufficient_data tetap insufficient_data, selainnya not_configured.
+function readLastEndedForecasts(prisma, asOf) {
+    return prisma.$queryRaw`
+        SELECT DISTINCT ON (rf.horizon) rf.horizon::text AS horizon, rf.status::text AS status, rf.reason,
+               to_char(rf.updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS updated_at
+        FROM revenue_forecasts rf
+        WHERE rf.period_to < ${asOf}::date
+        ORDER BY rf.horizon, rf.period_to DESC, rf.period_from DESC, rf.updated_at DESC, rf.id DESC`;
 }
 
 export function createAnalyticsController({ prisma }) {
@@ -68,29 +81,38 @@ export function createAnalyticsController({ prisma }) {
                 const readsOperational = config.dataMode === 'actual' && config.operationalStart
                     && operationalFrom <= operationalTo;
 
-                const [historyRows, operationalRows, forecastRows] = await Promise.all([
+                const [historyRows, operationalRows, currentRows, endedRows] = await Promise.all([
                     readHistory(prisma, config.historySource, from, to),
                     readsOperational ? readOperational(prisma, operationalFrom, operationalTo) : [],
-                    readForecasts(prisma, periods),
+                    readCurrentForecasts(prisma, asOf),
+                    readLastEndedForecasts(prisma, asOf),
                 ]);
 
                 const { revenue, series } = buildTrend({
                     groups, asOf, dataMode: config.dataMode, operationalStart: config.operationalStart,
-                    historyRows, operationalRows,
+                    unverifiedDates: config.unverifiedDates, historyRows, operationalRows,
                 });
 
                 const forecasts = HORIZONS.map((horizon) => {
-                    const period = periods[horizon];
-                    const row = forecastRows.find((r) => r.horizon === horizon);
-                    if (!row) {
+                    const row = currentRows.find((r) => r.horizon === horizon);
+                    if (row) {
                         return {
-                            horizon, from: period.from, to: period.to, revenue: null, status: 'not_configured',
-                            method: null, updated_at: null, reason: NOT_CONFIGURED_REASON,
+                            horizon, from: row.period_from, to: row.period_to, revenue: row.revenue, status: row.status,
+                            method: row.method, updated_at: row.updated_at, reason: row.reason,
+                        };
+                    }
+                    // Tanpa baris berjalan, periode yang ditampilkan adalah periode yang akan diisi impor berikutnya.
+                    const period = periods[horizon];
+                    const ended = endedRows.find((r) => r.horizon === horizon);
+                    if (ended?.status === 'insufficient_data') {
+                        return {
+                            horizon, from: period.from, to: period.to, revenue: null, status: 'insufficient_data',
+                            method: null, updated_at: ended.updated_at, reason: ended.reason,
                         };
                     }
                     return {
-                        horizon, from: period.from, to: period.to, revenue: row.revenue, status: row.status,
-                        method: row.method, updated_at: row.updated_at, reason: row.reason,
+                        horizon, from: period.from, to: period.to, revenue: null, status: 'not_configured',
+                        method: null, updated_at: null, reason: NOT_CONFIGURED_REASON,
                     };
                 });
 
