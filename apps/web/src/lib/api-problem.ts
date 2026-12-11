@@ -1,5 +1,7 @@
 interface ApiProblem {
   code: string;
+  type?: string;
+  title?: string;
   detail?: string;
   errors?: { path: string; message: string; current_stock?: number }[];
 }

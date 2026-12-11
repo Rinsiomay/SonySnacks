@@ -6,7 +6,7 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { PageHeader } from "@/components/shared/page-header";
 import type { Partner, PartnerInput } from "@/lib/partners";
 
-import { submitPartner } from "./partner-actions";
+import { submitPartner, submitPartnerEdit } from "./partner-actions";
 import { PartnerBackLink } from "./partner-back-link";
 import { PartnerForm, type PartnerFormValues } from "./partner-form";
 import { partnerUrl, type PartnerView } from "./partner-url";
@@ -33,10 +33,26 @@ export function PartnerProfileEditor({ partner, query }: { partner?: Partner; qu
   }, [errors, pending]);
 
   function save(next: PartnerFormValues & { type: Partner["type"] }) {
-    const input: PartnerInput = { name: next.name, type: next.type, contact: next.contact, terms_note: next.termsNote };
+    const input: PartnerInput = {
+      name: next.name,
+      type: next.type,
+      contact: next.contact.trim() || null,
+      terms_note: next.termsNote.trim() || null,
+    };
+    const changes: Partial<PartnerInput> = {};
+    if (partner) {
+      if (partner.name !== input.name) changes.name = input.name;
+      if (partner.type !== input.type) changes.type = input.type;
+      if (partner.contact !== input.contact) changes.contact = input.contact;
+      if (partner.terms_note !== input.terms_note) changes.terms_note = input.terms_note;
+      if (!Object.keys(changes).length) {
+        router.push(backHref);
+        return;
+      }
+    }
     startTransition(async () => {
       setProblem("");
-      const result = await submitPartner(input, query.demo, partner?.id);
+      const result = partner ? await submitPartnerEdit(partner.id, changes) : await submitPartner(input, query.demo);
       if (!("status" in result)) {
         router.push(partnerUrl({ ...query, partner: result.id }));
         return;
