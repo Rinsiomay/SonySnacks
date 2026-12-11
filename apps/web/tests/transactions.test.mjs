@@ -15,7 +15,7 @@ registerHooks({
 
 const { getTransactions, getTransaction } = await import("../src/lib/transactions.ts");
 const inventory = await import("../src/lib/mock-inventory.ts");
-const { getPartner, updatePartner } = await import("../src/lib/partners.ts");
+const { getPartner, updatePartner } = await import("../src/lib/mock-partners.ts");
 const admin = { id: randomUUID(), name: "Admin demo" };
 
 test("filter kontrak menerapkan tanggal inklusif, nama snapshot, seluruh item, dan paginasi", () => {

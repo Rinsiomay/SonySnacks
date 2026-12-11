@@ -2,7 +2,7 @@ import "server-only";
 
 import { createHash, randomUUID } from "node:crypto";
 
-import { getActivePartners, getPartner, getPriceReferences } from "./partners";
+import { getActivePartners, getPartner, getPriceReferences } from "./mock-partners";
 import { parseProductPrice } from "./product-price";
 import { getActiveProducts, getInventoryBusinessDate, getProduct, getSaleWrites, recordSale } from "./mock-inventory";
 import type { Product } from "./product-types";
