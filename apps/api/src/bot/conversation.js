@@ -6,7 +6,8 @@ import { messageIdempotencyKey } from './idempotency-key.js';
 // Inti percakapan bot, tidak bergantung kanal (Kapso sekarang, Telegram nanti).
 // Alur: apps/ai-service/docs/flowchart-percakapan.md §1–2, definisi-intent.md, dan kontrak §12.
 // Produk dan mitra dibaca dari PostgreSQL; stok untuk cek_stok berasal dari ai-service (§12).
-// Satu-satunya penulisan DB adalah barang masuk setelah pemilik membalas YA, lewat stockInBooker.
+// Penulisan DB hanya terjadi setelah pemilik membalas YA: penjualan lewat saleBooker (jalur FS-06)
+// dan barang masuk lewat stockInBooker (jalur POST /stock-in).
 export const START_REPLY = 'Halo! Ini bot Sony Snack untuk pemilik. Contoh: "stok basreng", '
     + '"ambil 5 bal basreng Mitra Dummy Toko 01", atau "masuk 20 bal basreng dari pabrik". '
     + 'Ringkasan penjualan dan barang masuk selalu dikonfirmasi dulu sebelum disimpan.';
@@ -18,12 +19,17 @@ export const CONFIRM_PROMPT = 'Balas YA untuk simpan atau BATAL untuk membatalka
 export const CANCELLED_REPLY = 'Dibatalkan. Tidak ada data berubah.';
 export const DRAFT_EXPIRED_REPLY = 'Ringkasan penjualan sudah kedaluwarsa (lebih dari 10 menit). '
     + 'Tidak ada data berubah. Kirim ulang pesan penjualannya.';
-export const SALE_NOT_CONNECTED = 'Simpan lewat bot belum aktif, tidak ada data yang tersimpan. '
-    + 'Silakan catat penjualan ini lewat web (Catat Penjualan).';
+export const SALE_WEB_HINT = 'Silakan catat penjualan lewat web (Catat Penjualan).';
+export const SALE_UNMAPPED_REPLY = 'Nomor ini belum terikat ke akun admin, jadi penjualan tidak bisa '
+    + 'dicatat lewat bot. Tidak ada data berubah. ' + SALE_WEB_HINT;
+export const SALE_PREVIEW_CHANGED_REPLY = 'Harga atau stok berubah sejak ringkasan dikirim. Tidak ada data berubah. '
+    + 'Kirim ulang pesan penjualannya untuk ringkasan baru, atau catat lewat web (Catat Penjualan).';
+export const SALE_PREVIEW_EXPIRED_REPLY = 'Ringkasan penjualan sudah kedaluwarsa. Tidak ada data berubah. '
+    + 'Kirim ulang pesan penjualannya, atau catat lewat web (Catat Penjualan).';
+export const SALE_DISCOUNT_REPLY = 'Potongan harga tidak bisa dicatat lewat bot. Tidak ada data berubah. ' + SALE_WEB_HINT;
 export const NO_ACTIVE_PRODUCTS_REPLY = 'Belum ada produk aktif di katalog.';
 export const INVALID_QUANTITY_REPLY = 'Jumlahnya belum jelas. Tulis jumlah dalam bilangan bulat, misalnya 5.';
 export const SUMMARY_HEADER = 'Ringkasan penjualan (belum disimpan):';
-export const SUMMARY_NO_PRICE = 'Harga dan total belum bisa dihitung lewat bot.';
 export const STOCK_IN_SUMMARY_HEADER = 'Ringkasan barang masuk (belum disimpan):';
 export const STOCK_IN_WEB_HINT = 'Silakan catat barang masuk lewat web (Barang Masuk).';
 export const STOCK_IN_EXPIRED_REPLY = 'Ringkasan barang masuk sudah kedaluwarsa (lebih dari 10 menit). '
@@ -54,21 +60,69 @@ const insufficientStockReply = (name, stock, unit) =>
     `Stok ${name} tinggal ${stock} ${unit}. Tidak ada data berubah.`;
 const otherDateReply = (businessDate) =>
     `Barang masuk lewat bot hanya untuk tanggal hari ini (${businessDate}). Tidak ada data berubah. ${STOCK_IN_WEB_HINT}`;
+const saleOtherDateReply = (businessDate) =>
+    `Penjualan lewat bot hanya untuk tanggal hari ini (${businessDate}). Tidak ada data berubah. ${SALE_WEB_HINT}`;
 const withWebHint = (reply) => `${reply} ${STOCK_IN_WEB_HINT}`;
+const PRICE_SOURCE_LABEL = { mitra: 'harga mitra', normal: 'harga normal', manual: 'harga manual' };
 function normalizeAnswer(text) {
     return text.trim().toLowerCase().replace(/[.!?,\s]+$/, '');
 }
+// String rupiah bulat dari FS-06 ("53000", "-5000") menjadi "Rp53.000" / "-Rp5.000".
+function rupiah(value) {
+    const s = String(value);
+    const negative = s.startsWith('-');
+    const digits = (negative ? s.slice(1) : s).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+    return `${negative ? '-' : ''}Rp${digits}`;
+}
+// Pesan tulis menyebut tanggal selain business_date (kontrak §12): mentioned_date dari ai-service
+// dipakai bila terisi; bila null atau absen, teks asli pemilik dipindai sebagai cadangan.
+function mentionsOtherBusinessDate(result, text, businessDate) {
+    if (typeof result.mentioned_date === 'string') return result.mentioned_date !== businessDate;
+    return mentionsOtherDate(text, businessDate);
+}
+// Ringkasan dari pratinjau FS-06: harga yang dipakai, total bersih, stok sebelum → sesudah (PRD FR-16).
+// Laba baru dibalas setelah tersimpan (kontrak §12 butir 3).
 function formatSummary(draft) {
-    const lines = draft.items.map((i) => `- ${i.name} ${i.quantity} ${i.unit} (stok sekarang ${i.stock} ${i.unit})`);
-    const recipient = draft.buyer.type === 'partner' ? draft.buyer.name : 'Pembeli langsung';
+    const { preview } = draft;
+    const lines = preview.items.map((i) => `- ${i.name} ${i.quantity} ${i.unit} × ${rupiah(i.sale_price)} `
+        + `(${PRICE_SOURCE_LABEL[i.price_source]}) = ${rupiah(i.net_sales)}, `
+        + `stok ${i.stock_change.before} → ${i.stock_change.after} ${i.unit}`);
     return [
         SUMMARY_HEADER,
         ...lines,
-        `Penerima: ${recipient}`,
-        `Tanggal: ${draft.transaction_date}`,
-        SUMMARY_NO_PRICE,
+        `Penerima: ${preview.buyer.name}`,
+        `Tanggal: ${preview.transaction_date}`,
+        `Total bersih: ${rupiah(preview.totals.net_sales)}`,
+        ...preview.warnings.map((w) => `Perhatian: ${w.message}`),
         CONFIRM_PROMPT,
     ].join('\n');
+}
+// Balasan setelah tersimpan (kontrak §12 butir 3): nomor transaksi, sisa stok, dan laba.
+function formatSaleBooked(body) {
+    const stock = body.items.map((i) => `${i.name} ${i.stock_change.after} ${i.unit}`).join(', ');
+    return `Penjualan tersimpan: ${body.number}.\nSisa stok: ${stock}.\nLaba: ${rupiah(body.totals.profit)}.`;
+}
+// Galat FS-06 (kontrak §6) menjadi balasan sopan; tidak ada data berubah. itemNames mengikuti urutan draf.
+function saleProblemReply(err, itemNames) {
+    const tail = `Tidak ada data berubah. ${SALE_WEB_HINT}`;
+    switch (err.code) {
+        case 'PRICE_REQUIRED': {
+            const names = (err.errors ?? [])
+                .map((e) => itemNames[Number(String(e.path).split('/')[2])])
+                .filter(Boolean);
+            return `Harga jual ${names.join(', ') || 'produk ini'} belum tersedia, jadi penjualan ini tidak bisa `
+                + `dicatat lewat bot. ${tail} Pilih harga manual di sana.`;
+        }
+        case 'STOCK_INSUFFICIENT':
+            return `Stok tidak cukup: ${err.detail} ${tail}`;
+        case 'PREVIEW_CHANGED':
+            return SALE_PREVIEW_CHANGED_REPLY;
+        case 'PREVIEW_EXPIRED':
+            return SALE_PREVIEW_EXPIRED_REPLY;
+        default:
+            if (String(err.code).startsWith('DISCOUNT_')) return SALE_DISCOUNT_REPLY;
+            return `Penjualan tidak tersimpan: ${err.detail} ${tail}`;
+    }
 }
 function formatStockInSummary(draft) {
     const lines = draft.items.map((i) =>
@@ -142,7 +196,17 @@ export function createBotConversation({
         if (unknown.length > 0) parts.push(unknownProductsReply(unknown));
         return parts.join('\n');
     }
-    async function prepareSale({ messageId, sender, businessDate }, result) {
+    // Penjualan lewat bot (kontrak §12 butir 1–3): tanggal business_date, pratinjau dan simpan lewat FS-06.
+    async function prepareSale({ messageId, sender, text, businessDate }, result) {
+        // Tanggal selain business_date tidak dibukukan lewat bot.
+        if (mentionsOtherBusinessDate(result, text, businessDate)) return saleOtherDateReply(businessDate);
+        // Nomor harus terikat ke akun admin untuk recorded_by (kontrak §12 "Gerbang masuk").
+        const recorder = await resolveRecorder(sender);
+        if (!recorder) return SALE_UNMAPPED_REPLY;
+        // Pesan yang sama sudah dibukukan (BSP mengirim ulang setelah restart): putar ulang hasil lama.
+        const idempotencyKey = messageIdempotencyKey(messageId);
+        const booked = await saleBooker.findBooked(recorder, idempotencyKey);
+        if (booked) return formatSaleBooked(booked);
         const resolved = await resolveItems(result.items);
         // 1. Produk tidak dikenal.
         const unknown = resolved.filter((r) => !r.product).map((r) => r.item.product_name_raw);
@@ -188,32 +252,52 @@ export function createBotConversation({
         for (const { item, product } of resolved) {
             if (item.quantity > product.stock) return insufficientStockReply(product.name, product.stock, product.unit);
         }
-        // Kunci idempotensi dan recorded_by sudah disiapkan untuk jalur simpan FS-06 (lihat sale-booker.js).
-        const recorder = await resolveRecorder(sender);
+        // 8. Draf seperti dashboard (price_mode auto) lalu pratinjau FS-06 untuk angka ringkasan.
+        const saleDraft = saleBooker.buildDraft({
+            transactionDate: businessDate,
+            buyer,
+            items: resolved.map(({ item, product }) => ({ product_id: product.id, quantity: item.quantity })),
+        });
+        let preview;
+        try {
+            preview = await saleBooker.preview(recorder, saleDraft);
+        } catch (err) {
+            if (err instanceof HttpException) return saleProblemReply(err, resolved.map((r) => r.product.name));
+            throw err;
+        }
         const draft = memory.setDraft(sender, {
             kind: 'penjualan',
             message_id: messageId,
-            idempotency_key: messageIdempotencyKey(messageId),
-            recorded_by: recorder?.id ?? null,
+            idempotency_key: idempotencyKey,
+            recorded_by: recorder,
             sender,
             created_at: new Date(memory.now()).toISOString(),
             transaction_date: businessDate,
-            buyer,
-            items: resolved.map(({ item, product }) => ({
-                product_id: product.id,
-                name: product.name,
-                quantity: item.quantity,
-                unit: product.unit,
-                stock: product.stock,
-            })),
-            price_mode: 'auto',
+            sale_draft: saleDraft,
+            preview_token: preview.preview_token,
+            preview,
         });
         return formatSummary(draft);
+    }
+    async function bookSaleDraft(sender, draft) {
+        let body;
+        try {
+            body = await saleBooker.book(draft);
+        } catch (err) {
+            if (err instanceof HttpException) {
+                memory.deleteDraft(sender);
+                return saleProblemReply(err, draft.preview.items.map((i) => i.name));
+            }
+            // Galat lain: draf dibiarkan, YA berikutnya diputar ulang lewat kunci idempotensi yang sama.
+            throw err;
+        }
+        memory.deleteDraft(sender);
+        return formatSaleBooked(body);
     }
     // Barang masuk lewat bot (kontrak §12 butir 4–6, §5): satu produk per pesan, tanggal business_date.
     async function prepareStockIn({ messageId, sender, text, businessDate }, result) {
         // 1. Pesan menyebut tanggal selain business_date.
-        if (mentionsOtherDate(text, businessDate)) return otherDateReply(businessDate);
+        if (mentionsOtherBusinessDate(result, text, businessDate)) return otherDateReply(businessDate);
         const resolved = await resolveItems(result.items);
         // 2. Produk tidak dikenal.
         const unknown = resolved.filter((r) => !r.product).map((r) => r.item.product_name_raw);
@@ -280,10 +364,7 @@ export function createBotConversation({
         }
         const answer = normalizeAnswer(text);
         if (YES_WORDS.has(answer)) {
-            if (isStockIn) return bookStockInDraft(sender, draft);
-            const result = await saleBooker.book(draft);
-            memory.deleteDraft(sender);
-            return result.booked ? result.reply : SALE_NOT_CONNECTED;
+            return isStockIn ? bookStockInDraft(sender, draft) : bookSaleDraft(sender, draft);
         }
         if (NO_WORDS.has(answer)) {
             memory.deleteDraft(sender);
@@ -308,7 +389,7 @@ export function createBotConversation({
                     case 'cek_stok':
                         return await answerStock(result.items);
                     case 'catat_penjualan':
-                        return await prepareSale({ messageId, sender, businessDate }, result);
+                        return await prepareSale({ messageId, sender, text, businessDate }, result);
                     case 'catat_barang_masuk':
                         return await prepareStockIn({ messageId, sender, text, businessDate }, result);
                     default:

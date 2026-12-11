@@ -2,8 +2,9 @@
 // webhook tanpa tanda tangan sah ditolak, pengirim di luar whitelist tidak diteruskan,
 // setiap panggilan ai-service membawa X-Internal-Key, ai-service mati dibalas layanan AI belum
 // tersedia tanpa menulis, cek stok memakai stok dari ai-service, mitra dicocokkan ternormalisasi,
-// barang masuk tersimpan tepat sekali hanya setelah YA (kunci UUIDv5 dari message_id), pengiriman
-// ulang tidak menggandakan efek, dan YA penjualan belum menyimpan apa pun karena POST /sales (FS-06) belum ada.
+// penjualan dan barang masuk tersimpan tepat sekali hanya setelah YA (kunci UUIDv5 dari message_id) lewat
+// jalur simpan yang sama dengan POST /sales dan POST /stock-in, pengiriman ulang tidak menggandakan efek,
+// dan mentioned_date dari ai-service menahan tulis untuk tanggal selain business_date.
 // ai-service dan Kapso diganti server HTTP palsu lokal; tidak ada panggilan ke layanan nyata.
 // PERHATIAN: tes ini menjalankan seed, yang mengosongkan semua tabel di database .env.
 import 'dotenv/config';
@@ -17,6 +18,7 @@ import { createPrisma } from '../src/db.js';
 import { createBotMemory } from '../src/bot/memory.js';
 import { messageIdempotencyKey } from '../src/bot/idempotency-key.js';
 import { businessDateToday } from '../src/utils/business-date.js';
+import { createSalePreviewStore } from '../src/utils/sale-preview.js';
 import { connect } from './helpers/db.js';
 
 const SECRET = 'tes-secret';
@@ -75,8 +77,8 @@ function startFakeKapso() {
     });
 }
 
-async function startApp(config, { memory = createBotMemory({ now: () => clock }) } = {}) {
-    const server = createApp({ prisma, bot: { config, memory } }).listen(0);
+async function startApp(config, { memory = createBotMemory({ now: () => clock }), salePreviews } = {}) {
+    const server = createApp({ prisma, bot: { config, memory }, salePreviews }).listen(0);
     await new Promise((resolve) => server.once('listening', resolve));
     extraServers.push(server);
     return { server, memory, url: `http://127.0.0.1:${server.address().port}/api/v1/webhooks/whatsapp` };
@@ -130,8 +132,12 @@ beforeEach(() => {
     kapsoSends.length = 0;
 });
 
-function aiBody(intent, { items = [], partner = null, missing = [], answer = null } = {}) {
-    return { intent, items, partner_name_raw: partner, missing_fields: missing, answer_text: answer };
+// mentioned_date absen bila tidak diberikan (ai-service lama), supaya pindai teks cadangan ikut teruji.
+function aiBody(intent, { items = [], partner = null, missing = [], answer = null, mentioned } = {}) {
+    return {
+        intent, items, partner_name_raw: partner, missing_fields: missing, answer_text: answer,
+        ...(mentioned === undefined ? {} : { mentioned_date: mentioned }),
+    };
 }
 
 function aiItem(product, { quantity = null, unit = null, matched = true, raw, stock = null } = {}) {
@@ -284,8 +290,8 @@ test('pesan pemilik diteruskan ke ai-service dan ringkasan dikirim balik tanpa m
     assert.equal(sent.body.to, OWNER);
     assert.equal(sent.body.messaging_product, 'whatsapp');
     const text = sent.body.text.body;
-    for (const part of ['Ringkasan penjualan', 'Basreng 5 bal', 'stok sekarang 50 bal',
-        'Penerima: Mitra Dummy Toko 01', 'Balas YA']) {
+    for (const part of ['Ringkasan penjualan', 'Basreng 5 bal × Rp14.000 (harga mitra) = Rp70.000, stok 50 → 45 bal',
+        'Penerima: Mitra Dummy Toko 01', 'Total bersih: Rp70.000', 'Balas YA']) {
         assert.ok(text.includes(part), `balasan tidak memuat "${part}": ${text}`);
     }
     assert.deepEqual(await counts(), start);
@@ -293,24 +299,232 @@ test('pesan pemilik diteruskan ke ai-service dan ringkasan dikirim balik tanpa m
     assert.match(await say('batal'), /Dibatalkan/);
 });
 
-test('YA setelah ringkasan: simpan belum aktif (menunggu FS-06), tidak ada data berubah, draf dihapus', async () => {
+// Penjualan lewat bot memakai Kerupuk dan Keripik Singkong Balado supaya stok Basreng (dipakai tes
+// barang masuk) tetap 50.
+test('catat_penjualan: ringkasan berisi harga dan total, YA membukukan tepat satu penjualan lewat jalur POST /sales', async () => {
     const start = await counts();
-    const { id } = await createDraft();
-    // Kunci idempotensi dan recorded_by sudah disiapkan untuk jalur simpan FS-06.
+    const today = businessDateToday().ymd;
+    const { rows: [kerupuk] } = await client.query(`SELECT id, name FROM products WHERE name = 'Kerupuk'`);
+    const { rows: [balado] } = await client.query(`SELECT id, name FROM products WHERE name = 'Keripik Singkong Balado'`);
+    const { rows: [partner] } = await client.query(`SELECT id FROM partners WHERE name = 'Mitra Dummy Sales 01'`);
+    const id = newId();
+    const text = 'ambil 3 bal kerupuk dan 2 pak keripik singkong balado Mitra Dummy Sales 01';
+    const response = () => ({ status: 200, body: aiBody('catat_penjualan', {
+        items: [aiItem(kerupuk, { quantity: 3, unit: 'bal' }), aiItem(balado, { quantity: 2, unit: 'pak' })],
+        partner: 'Mitra Dummy Sales 01',
+        mentioned: today,
+    }) });
+    aiQueue.push(response());
+    const summary = await say(text, { id });
+    for (const part of ['Ringkasan penjualan (belum disimpan)',
+        '- Kerupuk 3 bal × Rp10.000 (harga normal) = Rp30.000, stok 40 → 37 bal',
+        '- Keripik Singkong Balado 2 pak × Rp11.500 (harga mitra) = Rp23.000, stok 30 → 28 pak',
+        'Penerima: Mitra Dummy Sales 01', `Tanggal: ${today}`, 'Total bersih: Rp53.000', 'Balas YA']) {
+        assert.ok(summary.includes(part), `ringkasan tidak memuat "${part}": ${summary}`);
+    }
+    assert.ok(!/laba/i.test(summary), summary);
+    assert.deepEqual(await counts(), start);
+
+    // Draf bot sama dengan pratinjau dashboard POST /sales/calculate-preview untuk SaleDraft yang sama.
+    const apiBase = app.url.replace('/webhooks/whatsapp', '');
+    const login = await fetch(`${apiBase}/auth/login`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ username: 'admin', password: process.env.SEED_ADMIN_PASSWORD }),
+    });
+    assert.equal(login.status, 200);
+    const cookie = (login.headers.get('set-cookie') || '').split(';')[0];
+    const dashRes = await fetch(`${apiBase}/sales/calculate-preview`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', cookie },
+        body: JSON.stringify({
+            transaction_date: today,
+            buyer: { type: 'partner', partner_id: partner.id },
+            items: [
+                { product_id: kerupuk.id, quantity: 3, price_mode: 'auto' },
+                { product_id: balado.id, quantity: 2, price_mode: 'auto' },
+            ],
+        }),
+    });
+    const dash = await dashRes.json();
+    assert.equal(dashRes.status, 200, JSON.stringify(dash));
     const draft = app.memory.getDraft(OWNER);
     assert.equal(draft.kind, 'penjualan');
     assert.equal(draft.idempotency_key, messageIdempotencyKey(id));
-    assert.equal(draft.recorded_by, adminId);
-    const reply = await say('YA');
-    assert.match(reply, /belum aktif/);
-    assert.match(reply, /web/);
-    assert.equal(aiCalls.length, 0);
+    assert.equal(draft.recorded_by.id, adminId);
+    const strip = ({ preview_token, expires_at, ...rest }) => rest;
+    assert.deepEqual(strip(draft.preview), strip(dash));
+    assert.equal(dash.totals.net_sales, '53000');
+    assert.equal(dash.totals.profit, '14000');
     assert.deepEqual(await counts(), start);
-    assert.equal((await client.query('SELECT stock FROM products WHERE id = $1', [basreng.id])).rows[0].stock, 50);
 
-    // Draf sudah dihapus: ya berikutnya diperlakukan sebagai pesan baru ke ai-service.
-    await say('ya');
+    const reply = await say('YA');
+    const m = reply.match(/^Penjualan tersimpan: (TRX-\d{3})\.\nSisa stok: Kerupuk 37 bal, Keripik Singkong Balado 28 pak\.\nLaba: Rp14\.000\.$/);
+    assert.ok(m, reply);
     assert.equal(aiCalls.length, 1);
+    assert.deepEqual(await counts(), {
+        transactions: start.transactions + 1,
+        items: start.items + 2,
+        movements: start.movements + 2,
+        idempotency: start.idempotency + 1,
+        stock_total: start.stock_total - 5,
+    });
+    const { rows: [trx] } = await client.query(
+        `SELECT id, type, channel, recorded_by, partner_id, to_char(date, 'YYYY-MM-DD') AS date
+         FROM transactions WHERE number = $1`, [m[1]]);
+    assert.deepEqual({ ...trx, id: undefined }, {
+        id: undefined, type: 'penjualan', channel: 'whatsapp', recorded_by: adminId, partner_id: partner.id, date: today,
+    });
+    const { rows: items } = await client.query(
+        `SELECT product_id, quantity, sale_price::text AS sale_price, price_source FROM transaction_items
+         WHERE transaction_id = $1 ORDER BY product_name`, [trx.id]);
+    assert.deepEqual(items, [
+        { product_id: balado.id, quantity: 2, sale_price: '11500', price_source: 'mitra' },
+        { product_id: kerupuk.id, quantity: 3, sale_price: '10000', price_source: 'normal' },
+    ]);
+    const { rows: moves } = await client.query(
+        `SELECT i.product_id, m.direction, m.quantity, m.stock_before, m.stock_after, m.created_by
+         FROM stock_movements m JOIN transaction_items i ON i.id = m.transaction_item_id
+         WHERE m.transaction_id = $1 ORDER BY i.product_name`, [trx.id]);
+    assert.deepEqual(moves, [
+        { product_id: balado.id, direction: 'out', quantity: 2, stock_before: 30, stock_after: 28, created_by: adminId },
+        { product_id: kerupuk.id, direction: 'out', quantity: 3, stock_before: 40, stock_after: 37, created_by: adminId },
+    ]);
+    const { rows: idem } = await client.query(
+        `SELECT user_id, response_status, response_body FROM idempotency_requests
+         WHERE operation = 'sales:whatsapp' AND request_key = $1`, [messageIdempotencyKey(id)]);
+    assert.equal(idem.length, 1);
+    assert.equal(idem[0].user_id, adminId);
+    assert.equal(idem[0].response_status, 201);
+    assert.equal(idem[0].response_body.number, m[1]);
+    assert.equal(idem[0].response_body.channel, 'whatsapp');
+    assert.deepEqual(idem[0].response_body.totals, dash.totals);
+
+    // YA kedua: tidak ada draf lagi, diteruskan ke ai-service (di luar konteks) dan tidak menulis.
+    const afterBooking = await counts();
+    await expectNoDraft();
+    assert.deepEqual(await counts(), afterBooking);
+
+    // BSP mengirim ulang pesan asli ke proses yang sama: dibuang, tidak dibalas.
+    const before = kapsoSends.length;
+    assert.equal((await send(msg(id, OWNER, text))).status, 200);
+    assert.equal(aiCalls.length, 0);
+    assert.equal(kapsoSends.length, before);
+
+    // Setelah restart (memori baru) pesan yang sama langsung dijawab hasil lama, tanpa draf baru.
+    const restarted = await startApp(botConfig());
+    aiQueue.push(response());
+    assert.equal(await say(text, { id, url: restarted.url }), reply);
+    await expectNoDraft(restarted.url);
+    assert.deepEqual(await counts(), afterBooking);
+});
+
+test('catat_penjualan tanpa perubahan data: nomor tanpa admin dan harga jual belum ada', async () => {
+    const start = await counts();
+    for (const ownerUsers of [new Map(), new Map([[OWNER, 'tidak-ada']])]) {
+        const unmapped = await startApp(botConfig({ ownerUsers }));
+        aiQueue.push(saleResponse());
+        const reply = await say(SALE_TEXT, { url: unmapped.url });
+        assert.match(reply, /belum terikat/);
+        assert.match(reply, /web/);
+        await expectNoDraft(unmapped.url);
+    }
+
+    const { rows: [makaroni] } = await client.query(`SELECT id, name FROM products WHERE name = 'Makaroni Pedas'`);
+    aiQueue.push({ status: 200, body: aiBody('catat_penjualan', {
+        items: [aiItem(makaroni, { quantity: 1, unit: 'toples' })],
+    }) });
+    const noPrice = await say('jual 1 toples makaroni pedas langsung');
+    assert.match(noPrice, /Harga jual Makaroni Pedas belum tersedia/);
+    assert.match(noPrice, /web/);
+    await expectNoDraft();
+    assert.deepEqual(await counts(), start);
+});
+
+test('catat_penjualan: pratinjau kedaluwarsa, harga berubah, atau stok habis sebelum YA tidak menulis', async () => {
+    const start = await counts();
+    let previewClock = Date.now();
+    const previewApp = await startApp(botConfig(), { salePreviews: createSalePreviewStore({ now: () => previewClock }) });
+    const { url } = previewApp;
+    const { rows: [toko] } = await client.query(`SELECT id FROM partners WHERE name = 'Mitra Dummy Toko 01'`);
+
+    // Token pratinjau lewat 10 menit sementara draf belum (jam terpisah).
+    aiQueue.push(saleResponse());
+    assert.match(await say(SALE_TEXT, { url }), /Ringkasan penjualan/);
+    previewClock += 10 * 60 * 1000 + 1;
+    const expired = await say('ya', { url });
+    assert.match(expired, /kedaluwarsa/);
+    assert.match(expired, /Kirim ulang/);
+    await expectNoDraft(url);
+
+    aiQueue.push(saleResponse());
+    assert.match(await say(SALE_TEXT, { url }), /Ringkasan penjualan/);
+    await client.query('UPDATE partner_prices SET sale_price = 15000 WHERE partner_id = $1 AND product_id = $2',
+        [toko.id, basreng.id]);
+    try {
+        const changed = await say('ya', { url });
+        assert.match(changed, /Harga atau stok berubah/);
+        assert.match(changed, /Kirim ulang/);
+    } finally {
+        await client.query('UPDATE partner_prices SET sale_price = 14000 WHERE partner_id = $1 AND product_id = $2',
+            [toko.id, basreng.id]);
+    }
+    await expectNoDraft(url);
+
+    aiQueue.push(saleResponse());
+    assert.match(await say(SALE_TEXT, { url }), /Ringkasan penjualan/);
+    await client.query('UPDATE products SET stock = 3 WHERE id = $1', [basreng.id]);
+    try {
+        const short = await say('ya', { url });
+        assert.match(short, /Stok tidak cukup: Stok Basreng tersisa 3 bal/);
+        assert.match(short, /web/);
+    } finally {
+        await client.query('UPDATE products SET stock = 50 WHERE id = $1', [basreng.id]);
+    }
+    await expectNoDraft(url);
+    assert.deepEqual(await counts(), start);
+});
+
+test('mentioned_date: tanggal lain menahan tulis kedua intent, hari ini lanjut, null memakai pindai teks, nilai tidak sah = AI belum tersedia', async (t) => {
+    t.mock.method(console, 'warn', () => {});
+    const start = await counts();
+    const today = businessDateToday().ymd;
+    const cases = [
+        { label: /^Penjualan lewat bot hanya untuk tanggal hari ini/, response: saleResponse, text: SALE_TEXT,
+            summary: /Ringkasan penjualan/ },
+        { label: /^Barang masuk lewat bot hanya untuk tanggal hari ini/, response: stockInResponse,
+            text: 'masuk 20 bal basreng dari pabrik', summary: /Ringkasan barang masuk/ },
+    ];
+    for (const { label, response, text, summary } of cases) {
+        const withDate = (mentioned) => {
+            const r = response();
+            r.body.mentioned_date = mentioned;
+            return r;
+        };
+        aiQueue.push(withDate('2020-01-01'));
+        const blocked = await say(text);
+        assert.match(blocked, label);
+        assert.match(blocked, /web/);
+        await expectNoDraft();
+
+        aiQueue.push(withDate(today));
+        assert.match(await say(text), summary);
+        assert.match(await say('batal'), /Dibatalkan/);
+
+        aiQueue.push(withDate(null));
+        assert.match(await say(`kemarin ${text}`), label);
+        await expectNoDraft();
+
+        aiQueue.push(withDate(null));
+        assert.match(await say(text), summary);
+        assert.match(await say('batal'), /Dibatalkan/);
+
+        for (const invalid of ['2026-02-30', '10/12/2026', '', 20261210]) {
+            aiQueue.push(withDate(invalid));
+            assert.match(await say(text), /Layanan AI belum tersedia/, String(invalid));
+        }
+        await expectNoDraft();
+    }
     assert.deepEqual(await counts(), start);
 });
 
@@ -429,11 +643,11 @@ test('pengiriman ulang webhook yang sama tidak menggandakan efek; batch diproses
     assert.equal(aiCalls.length, 1);
     assert.equal(kapsoSends.length, 1);
 
-    const yaPayload = msg(newId(), OWNER, 'ya');
-    await send(yaPayload);
-    await send(yaPayload);
+    const batalPayload = msg(newId(), OWNER, 'batal');
+    await send(batalPayload);
+    await send(batalPayload);
     assert.equal(kapsoSends.length, 2);
-    assert.match(kapsoSends[1].body.text.body, /belum aktif/);
+    assert.match(kapsoSends[1].body.text.body, /Dibatalkan/);
     assert.equal(aiCalls.length, 1);
 
     aiQueue.push({ status: 200, body: aiBody('di_luar_konteks') });

@@ -234,7 +234,7 @@ export function createApiRouter({ prisma, bot, salePreviews = defaultSalePreview
     const partnerController = createPartnerController({ prisma });
     const salesController = createSalesController({ prisma, salePreviews });
     const analyticsController = createAnalyticsController({ prisma });
-    const webhookController = createWhatsappWebhookController({ prisma, bot });
+    const webhookController = createWhatsappWebhookController({ prisma, bot, salePreviews });
 
     // Katalog publik (FS-02)
     router.get('/public/products', validateQuery(listQuerySchema), publicController.listProducts);
