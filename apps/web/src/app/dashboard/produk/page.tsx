@@ -30,14 +30,15 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
     page: Number(first(params.page)),
     page_size: Number(first(params.page_size)),
   };
-  const result = getProducts(query);
+  const result = await getProducts(query);
   const lastPage = Math.max(1, Math.ceil(result.total / result.page_size));
   const listQuery = { ...query, page: Math.min(result.page, lastPage), page_size: result.page_size };
   const productId = first(params.product);
 
   if (productId) {
-    const product = getProduct(productId);
+    const product = await getProduct(productId);
     if (!product) redirect(productsUrl(listQuery));
+    // GET /transactions belum tersedia. Riwayat Detail Produk masih memakai fixture.
     const historyQuery = { product_id: product.id };
     const history = getTransactions(historyQuery);
     const transactions = [...history.data];
@@ -68,11 +69,12 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
 
   if (first(params.kelola) === "pilihan") {
     const category = listQuery.category && result.options.categories.includes(listQuery.category) ? listQuery.category : undefined;
+    const [categories, units] = await Promise.all([getProductOptions("category"), getProductOptions("unit")]);
     return (
       <AdminShell name={session.name} currentHref={inventoryHref} mainClassName="gap-asah-16 py-asah-24">
         <ProductOptionsPanel
-          categories={getProductOptions("category")}
-          units={getProductOptions("unit")}
+          categories={categories}
+          units={units}
           backHref={productsUrl({ ...listQuery, category })}
         />
       </AdminShell>

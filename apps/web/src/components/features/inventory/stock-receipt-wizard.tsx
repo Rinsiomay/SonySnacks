@@ -89,6 +89,7 @@ export function StockReceiptWizard({ products, initialProductId, today, backHref
   const [review, setReview] = useState<Review>();
   const [saved, setSaved] = useState<StockReceiptDetail>();
   const [saveError, setSaveError] = useState("");
+  const [serverFieldError, setServerFieldError] = useState<{ field: "quantity" | "transaction_date"; message: string }>();
   const [saving, setSaving] = useState(false);
   const inFlight = useRef(false);
   const stepRegion = useRef<HTMLElement>(null);
@@ -97,9 +98,11 @@ export function StockReceiptWizard({ products, initialProductId, today, backHref
   const validAmount = /^[0-9]+$/.test(quantity) && isReceiptQuantity(amount);
   const overCapacity = validAmount && !!product && product.stock + amount > maxStock;
   const validDate = isReceiptDate(receivedOn, today);
-  const quantityError = overCapacity ? "Jumlah penerimaan melebihi kapasitas stok."
+  const quantityError = serverFieldError?.field === "quantity" ? serverFieldError.message
+    : overCapacity ? "Jumlah penerimaan melebihi kapasitas stok."
     : (quantity !== "" || touchedQuantity) && !validAmount ? "Masukkan bilangan bulat lebih dari 0." : undefined;
-  const dateError = touchedDate && !validDate ? "Pilih tanggal yang valid hingga hari ini." : undefined;
+  const dateError = serverFieldError?.field === "transaction_date" ? serverFieldError.message
+    : touchedDate && !validDate ? "Pilih tanggal yang valid hingga hari ini." : undefined;
 
   function move(next: number) {
     setSaveError("");
@@ -112,6 +115,7 @@ export function StockReceiptWizard({ products, initialProductId, today, backHref
     setTouchedQuantity(true);
     setTouchedDate(true);
     if (!product || !validAmount || overCapacity || !validDate) return;
+    setServerFieldError(undefined);
     setReview({
       input: { product_id: product.id, quantity: amount, transaction_date: receivedOn, note: note.trim() || undefined },
       key: crypto.randomUUID(),
@@ -126,7 +130,10 @@ export function StockReceiptWizard({ products, initialProductId, today, backHref
     setSaveError("");
     try {
       const result = await submitStockReceipt(review.input, review.key);
-      if ("code" in result) {
+      if ("field" in result && result.field && result.message) {
+        setServerFieldError({ field: result.field, message: result.message });
+        move(1);
+      } else if ("code" in result) {
         setSaveError(saveErrors[result.code]);
       } else {
         setSaved(result);
@@ -178,6 +185,7 @@ export function StockReceiptWizard({ products, initialProductId, today, backHref
                 setProductId(event.target.value);
                 setQuantity("");
                 setTouchedQuantity(false);
+                setServerFieldError(undefined);
               }}
             />
             {product && (
@@ -219,12 +227,19 @@ export function StockReceiptWizard({ products, initialProductId, today, backHref
             <div className="grid min-w-0 gap-asah-12 min-[810px]:grid-cols-2">
               <TextField
                 id="receipt-quantity" label="Jumlah diterima" inputMode="numeric" autoComplete="off" required
-                value={quantity} onChange={event => setQuantity(event.target.value)} onBlur={() => setTouchedQuantity(true)}
+                value={quantity} onChange={event => {
+                  setQuantity(event.target.value);
+                  if (serverFieldError?.field === "quantity") setServerFieldError(undefined);
+                }} onBlur={() => setTouchedQuantity(true)}
                 placeholder="0" trailing={product.unit} hint="Masukkan bilangan bulat lebih dari 0." error={quantityError} fieldClassName={field}
               />
               <TextField
                 id="receipt-date" label="Tanggal penerimaan" type="date" max={today} required
-                value={receivedOn} onChange={event => { setReceivedOn(event.target.value); setTouchedDate(true); }}
+                value={receivedOn} onChange={event => {
+                  setReceivedOn(event.target.value);
+                  setTouchedDate(true);
+                  if (serverFieldError?.field === "transaction_date") setServerFieldError(undefined);
+                }}
                 onBlur={() => setTouchedDate(true)} error={dateError} fieldClassName={field} className="w-full"
               />
             </div>

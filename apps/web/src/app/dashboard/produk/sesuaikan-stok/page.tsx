@@ -25,7 +25,7 @@ export default async function StockAdjustmentPage({ searchParams }: { searchPara
     page: Number(first(params.page)),
     page_size: Number(first(params.page_size)),
   };
-  const product = getProduct(first(params.product) ?? "");
+  const product = await getProduct(first(params.product) ?? "");
   if (!product?.active) redirect(productsUrl(query));
   const { id, name, sku, stock, unit } = product;
   const backHref = productsUrl({ ...query, product: id });

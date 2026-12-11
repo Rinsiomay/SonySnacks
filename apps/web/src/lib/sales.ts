@@ -4,7 +4,8 @@ import { createHash, randomUUID } from "node:crypto";
 
 import { getActivePartners, getPartner, getPriceReferences } from "./partners";
 import { parseProductPrice } from "./product-price";
-import { getActiveProducts, getInventoryBusinessDate, getProduct, getSaleWrites, recordSale, type Product } from "./products";
+import { getActiveProducts, getInventoryBusinessDate, getProduct, getSaleWrites, recordSale } from "./mock-inventory";
+import type { Product } from "./product-types";
 import { calculateSaleAmounts, calculateSaleLine, discountAmount, isDiscountWithinBase, summarizeSale } from "./sale-calculation";
 import { isReceiptDate, isReceiptQuantity } from "./stock-receipt-input";
 import { getNextSaleNumber, type SaleDetail, type SaleItem } from "./transactions";

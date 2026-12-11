@@ -14,7 +14,7 @@ registerHooks({
 const { previewTransactionCorrection: preview, commitTransactionCorrection: commit } = await import("../src/lib/transaction-corrections.ts");
 const { getTransactions, getTransaction } = await import("../src/lib/transactions.ts");
 const { createProduct, getInventoryBusinessDate, getProduct, getProductStockMovements, getStockReceipt,
-  saveStockAdjustment, saveStockReceipt } = await import("../src/lib/products.ts");
+  saveStockAdjustment, saveStockReceipt } = await import("../src/lib/mock-inventory.ts");
 const admin = { id: randomUUID(), name: "Admin demo" };
 const saleId = "8c36ba0d-d5d5-4b55-b80f-ff601bf47025";
 const discountSaleId = "8c36ba0d-d5d5-4b55-b80f-ff601bf47026";

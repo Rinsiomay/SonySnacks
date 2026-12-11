@@ -1,10 +1,6 @@
-"use server";
-
-import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
-
-import { createProductOption, deleteProductOption, renameProductOption, type ProductOptionKind } from "@/lib/products";
-import { getCurrentSession } from "@/lib/session";
+import { createProductOption, deleteProductOption, renameProductOption } from "@/lib/product-writes";
+import { refreshInventory } from "@/lib/refresh-inventory";
+import type { ProductOptionKind } from "@/lib/products";
 
 type OptionCommand = { kind: ProductOptionKind } & (
   | { action: "add"; name: string }
@@ -13,18 +9,17 @@ type OptionCommand = { kind: ProductOptionKind } & (
 );
 
 export async function updateProductOption(command: OptionCommand) {
-  if (!await getCurrentSession()) redirect("/login");
   if (command.kind !== "category" && command.kind !== "unit") return { code: "VALIDATION_ERROR" as const };
 
   const { kind } = command;
   let result;
   switch (command.action) {
-    case "add": result = createProductOption(kind, command.name); break;
-    case "rename": result = renameProductOption(kind, command.original, command.name); break;
-    case "delete": result = deleteProductOption(kind, command.original); break;
+    case "add": result = await createProductOption(kind, command.name); break;
+    case "rename": result = await renameProductOption(kind, command.original, command.name); break;
+    case "delete": result = await deleteProductOption(kind, command.original); break;
     default: return { code: "VALIDATION_ERROR" as const };
   }
 
-  revalidatePath("/dashboard/produk", "layout");
+  await refreshInventory().catch(() => undefined);
   return result;
 }

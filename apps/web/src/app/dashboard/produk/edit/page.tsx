@@ -31,8 +31,9 @@ export default async function EditProductPage({ searchParams }: { searchParams: 
     page: Number.isSafeInteger(page) && page > 1 ? page : undefined,
     page_size: Number.isSafeInteger(pageSize) && pageSize > 0 && pageSize <= 100 ? pageSize : undefined,
   };
-  const product = getProduct(first(params.product) ?? "");
+  const product = await getProduct(first(params.product) ?? "");
   if (!product) redirect(productsUrl(query));
+  const categories = (await getProductOptions("category")).map(option => option.name);
   const detail = { ...query, product: product.id };
   const detailHref = productsUrl(detail);
   const backHref = first(params.from) === "detail" ? detailHref : productsUrl(query);
@@ -52,7 +53,7 @@ export default async function EditProductPage({ searchParams }: { searchParams: 
           <h1 className="text-asah-dashboard-heading font-bold tracking-tight min-[810px]:text-asah-dashboard-heading-desktop">Edit Produk</h1>
           <p className="text-[13px] text-asah-text-secondary">{product.name} · SKU {product.sku}</p>
         </div>
-        <EditProductForm key={product.id} product={product} categories={getProductOptions("category").map(option => option.name)}
+        <EditProductForm key={product.id} product={product} categories={categories}
           backHref={backHref} detailHref={detailHref} savedHref={productsUrl({ ...detail, edited: true })} />
       </main>
     </div>

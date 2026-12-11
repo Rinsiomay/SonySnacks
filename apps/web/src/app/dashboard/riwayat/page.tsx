@@ -6,7 +6,7 @@ import { historyHref } from "@/components/features/navigation/navigation-link";
 import { TransactionDetails } from "@/components/features/transactions/transaction-detail";
 import { TransactionList } from "@/components/features/transactions/transaction-list";
 import { firstParam, readTransactionQuery, transactionCorrectionUrl, transactionsUrl, type HistorySearchParams } from "@/components/features/transactions/transaction-url";
-import { getActiveProducts } from "@/lib/products";
+import { getActiveProducts } from "@/lib/mock-inventory";
 import { getCurrentSession } from "@/lib/session";
 import { getTransaction, getTransactions } from "@/lib/transactions";
 

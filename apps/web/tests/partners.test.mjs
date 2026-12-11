@@ -13,7 +13,7 @@ registerHooks({
 });
 
 const partners = await import("../src/lib/partners.ts");
-const { getActiveProducts } = await import("../src/lib/products.ts");
+const { getActiveProducts } = await import("../src/lib/mock-inventory.ts");
 
 test("daftar memfilter mitra aktif sebelum paginasi dan memisahkan fixture kosong", () => {
   const first = partners.getPartners({ page_size: 2 });
