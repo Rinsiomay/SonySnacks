@@ -1,6 +1,6 @@
 import { parseYmd } from '../utils/business-date.js';
-// Deteksi pesan yang menyebut tanggal selain business_date (kontrak §12 butir 6). Respons
-// ai-service tidak membawa tanggal (Q-AI-3), jadi Express memeriksa teks asli pemilik.
+// Deteksi pesan yang menyebut tanggal selain business_date (kontrak §12 butir 6). Cadangan saat
+// mentioned_date dari ai-service null atau absen (kontrak §12): Express memeriksa teks asli pemilik.
 // Sengaja ketat: ragu berarti tidak dibukukan dan pemilik diarahkan ke web (titik terbuka I).
 const RELATIVE = [
     /\b(kemarin|kemaren|kmrn|kmarin|lusa|besok|besuk)\b/,

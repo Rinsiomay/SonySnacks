@@ -1,18 +1,19 @@
 import { HttpException } from '../exceptions/http-exception.js';
 import { loadBotConfig } from '../bot/config.js';
 import { createBotMemory } from '../bot/memory.js';
-import { createUnconnectedSaleBooker } from '../bot/sale-booker.js';
+import { createSaleBooker } from '../bot/sale-booker.js';
 import { createStockInBooker } from '../bot/stock-in-booker.js';
 import { createBotConversation } from '../bot/conversation.js';
 import { createAiServiceClient } from '../clients/ai-service.js';
 import { createKapsoSender, extractInboundMessages, verifyKapsoSignature } from '../clients/kapso.js';
+import { defaultSalePreviewStore } from '../utils/sale-preview.js';
 
 const MESSAGE_RECEIVED = 'whatsapp.message.received';
 
 // Gerbang webhook WhatsApp lewat Kapso (FS-08, kontrak §12).
 // Urutan: tanda tangan, jenis event, bentuk payload, whitelist pemilik, pesan ganda, lalu percakapan.
 // Pengirim di luar whitelist tidak diteruskan ke mana pun dan tidak dibalas.
-export function createWhatsappWebhookController({ prisma, bot = {} }) {
+export function createWhatsappWebhookController({ prisma, bot = {}, salePreviews = defaultSalePreviewStore }) {
     const config = bot.config ?? loadBotConfig();
     const memory = bot.memory ?? createBotMemory();
     const aiClient = bot.aiClient ?? createAiServiceClient({
@@ -25,7 +26,7 @@ export function createWhatsappWebhookController({ prisma, bot = {} }) {
         apiKey: config.kapsoApiKey,
         phoneNumberId: config.kapsoPhoneNumberId,
     });
-    const saleBooker = bot.saleBooker ?? createUnconnectedSaleBooker();
+    const saleBooker = bot.saleBooker ?? createSaleBooker({ prisma, previews: salePreviews });
     const stockInBooker = bot.stockInBooker ?? createStockInBooker({ prisma });
     const conversation = bot.conversation ?? createBotConversation({
         prisma, aiClient, memory, saleBooker, stockInBooker, ownerUsers: config.ownerUsers ?? new Map(),

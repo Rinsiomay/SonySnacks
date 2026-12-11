@@ -1,5 +1,6 @@
 import axios from 'axios';
 import Joi from 'joi';
+import { parseYmd } from '../utils/business-date.js';
 
 // Klien HTTP ke ai-service (kontrak §12): Express mengirim isi pesan, ai-service
 // mengembalikan terjemahan terstruktur. Jawaban divalidasi Joi di batas kepercayaan ini.
@@ -17,6 +18,9 @@ const interpretResponseSchema = Joi.object({
     partner_name_raw: Joi.string().allow(null, ''),
     missing_fields: Joi.array().items(Joi.string().valid('produk', 'jumlah', 'penerima')).required(),
     answer_text: Joi.string().allow(null, ''),
+    // Tanggal ISO YYYY-MM-DD yang benar-benar ada di kalender, atau null/absen (kontrak §12).
+    mentioned_date: Joi.string().allow(null)
+        .custom((v, helpers) => (v === null || parseYmd(v) ? v : helpers.error('any.invalid'))),
 }).unknown(true);
 
 export class AiServiceError extends Error {
