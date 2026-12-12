@@ -16,7 +16,7 @@ import { createPrisma } from '../src/db.js';
 import { createBotMemory } from '../src/bot/memory.js';
 import { createLocalInterpreter } from '../src/bot/nlu/interpreter.js';
 import { buildRequest, createGeminiToolChooser, LlmError } from '../src/bot/nlu/llm.js';
-import { AI_FAILURE_REPLY, PERIOD_UNCLEAR_REPLY } from '../src/bot/conversation.js';
+import { AI_FAILURE_REPLY, HELP_REPLY, PERIOD_UNCLEAR_REPLY } from '../src/bot/conversation.js';
 import { businessDateToday } from '../src/utils/business-date.js';
 import { connect } from './helpers/db.js';
 
@@ -161,6 +161,16 @@ test('periode yang tidak jelas ditanyakan ulang; periode karangan LLM tidak dipa
     const reply = await ask('omzet berapa', { name: 'ringkasan_penjualan', args: { periode: 'tahun lalu' } });
     const today = businessDateToday().ymd;
     assert.match(reply, new RegExp(`1 \\S+ ${today.slice(0, 4)}`));
+});
+
+test('bantuan, daftar mitra (nama saja), dan mitra salah menyebut mitra terdaftar', async () => {
+    assert.equal(await ask('kamu siapa', { name: 'bantuan', args: {} }), HELP_REPLY);
+    assert.equal(await ask('ada mitra apa aja', { name: 'daftar_mitra', args: {} }),
+        'Mitra aktif:\n- Mitra Dummy Sales 01 (sales)\n- Mitra Dummy Toko 01 (toko)');
+    const miss = await ask('ambil 3 bal basreng buat toko a', {
+        name: 'catat_penjualan', args: { items: [{ produk: 'basreng', jumlah: 3, satuan: 'bal' }], penerima: 'toko a' },
+    });
+    assert.match(miss, /Mitra "toko a" tidak ditemukan\. Mitra terdaftar: Mitra Dummy Sales 01, Mitra Dummy Toko 01\./);
 });
 
 test('LLM gagal: balas layanan AI belum tersedia tanpa menulis', async () => {

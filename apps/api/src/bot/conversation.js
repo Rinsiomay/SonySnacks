@@ -12,6 +12,16 @@ import { messageIdempotencyKey } from './idempotency-key.js';
 export const START_REPLY = 'Halo! Ini bot Sony Snack untuk pemilik. Contoh: "stok basreng", '
     + '"ambil 5 bal basreng Mitra Dummy Toko 01", "masuk 20 bal basreng dari pabrik", atau "laba minggu ini". '
     + 'Ringkasan penjualan dan barang masuk selalu dikonfirmasi dulu sebelum disimpan.';
+// Jawaban untuk salam, "kamu siapa", dan "bisa apa" (tool bantuan).
+export const HELP_REPLY = [
+    'Halo! Saya bot gudang Sony Snack. Yang bisa saya bantu:',
+    '- Cek stok: "stok basreng", "sisa apa aja"',
+    '- Catat penjualan: "ambil 5 bal basreng buat Mitra Dummy Toko 01"',
+    '- Catat barang masuk: "masuk 20 bal basreng dari pabrik"',
+    '- Rekap penjualan: "laba hari ini", "Toko 01 bulan ini ambil kerupuk berapa"',
+    '- Daftar mitra: "ada mitra apa aja"',
+    'Pencatatan selalu saya ringkas dulu dan baru disimpan setelah kamu balas YA.',
+].join('\n');
 export const OUT_OF_CONTEXT_REPLY = 'Maaf, bot ini untuk cek stok, catat penjualan, catat barang masuk, dan rekap '
     + 'penjualan (jumlah terjual, omzet, laba). Koreksi, perkiraan, dan laporan lain silakan lewat dashboard web.';
 export const PERIOD_UNCLEAR_REPLY = 'Periodenya belum jelas. Contoh: "hari ini", "kemarin", "minggu lalu", '
@@ -57,8 +67,9 @@ const duplicateProductReply = (name) =>
     `Produk ${name} disebut lebih dari sekali. Kirim ulang dengan satu baris per produk.`;
 const unitMismatchReply = (unit, name, catalogUnit) =>
     `Satuan "${unit}" untuk ${name} tidak sesuai katalog (${catalogUnit}). Kirim ulang dengan satuan ${catalogUnit}.`;
-const partnerNotFoundReply = (raw) =>
-    `Mitra "${raw}" tidak ditemukan. Kirim ulang dengan nama mitra yang terdaftar, atau tulis 'langsung' untuk pembeli langsung.`;
+const partnerNotFoundReply = (raw, names = []) => `Mitra "${raw}" tidak ditemukan. `
+    + (names.length ? `Mitra terdaftar: ${names.join(', ')}. ` : '')
+    + `Kirim ulang dengan nama mitra yang terdaftar, atau tulis 'langsung' untuk pembeli langsung.`;
 const insufficientStockReply = (name, stock, unit) =>
     `Stok ${name} tinggal ${stock} ${unit}. Tidak ada data berubah.`;
 const otherDateReply = (businessDate) =>
@@ -219,6 +230,17 @@ export function createBotConversation({
         if (unknown.length > 0) parts.push(unknownProductsReply(unknown));
         return parts.join('\n');
     }
+    // Hanya nama dan jenis mitra aktif; kontak dan data identitas tidak pernah dibagikan lewat bot.
+    async function activePartners() {
+        return prisma.partner.findMany({
+            where: { active: true }, select: { name: true, type: true }, orderBy: [{ name: 'asc' }],
+        });
+    }
+    async function answerPartners() {
+        const rows = await activePartners();
+        if (rows.length === 0) return 'Belum ada mitra aktif.';
+        return 'Mitra aktif:\n' + rows.map((p) => `- ${p.name} (${p.type})`).join('\n');
+    }
     // Rekap penjualan (tanya_ringkasan): parameter dari penerjemah, angka dari summarizeSales.
     async function answerSummary(result) {
         if (!result.period) return PERIOD_UNCLEAR_REPLY;
@@ -229,7 +251,10 @@ export function createBotConversation({
         if (rawPartner) {
             [partner] = await prisma.$queryRaw`
                 SELECT id, name FROM partners WHERE lower(btrim(name)) = lower(btrim(${rawPartner})) LIMIT 1`;
-            if (!partner) return `Mitra "${rawPartner}" tidak ditemukan. Sebutkan nama mitra yang terdaftar.`;
+            if (!partner) {
+                return `Mitra "${rawPartner}" tidak ditemukan. Mitra terdaftar: `
+                    + `${(await activePartners()).map((p) => p.name).join(', ') || '(belum ada)'}.`;
+            }
         }
         const summary = await summarizeSales(prisma, {
             fromDate: new Date(`${result.period.from}T00:00:00Z`),
@@ -288,7 +313,7 @@ export function createBotConversation({
             const [partner] = await prisma.$queryRaw`
                 SELECT id, name FROM partners
                 WHERE active AND lower(btrim(name)) = lower(btrim(${rawPartner})) LIMIT 1`;
-            if (!partner) return partnerNotFoundReply(rawPartner);
+            if (!partner) return partnerNotFoundReply(rawPartner, (await activePartners()).map((p) => p.name));
             buyer = { type: 'partner', partner_id: partner.id, name: partner.name };
         }
         // 7. Stok kurang tidak mengubah data (PRD FR-16).
@@ -445,6 +470,10 @@ export function createBotConversation({
                     return await prepareStockIn({ messageId, sender, text, businessDate }, result);
                 case 'tanya_ringkasan':
                     return await answerSummary(result);
+                case 'bantuan':
+                    return HELP_REPLY;
+                case 'daftar_mitra':
+                    return await answerPartners();
                 default:
                     return OUT_OF_CONTEXT_REPLY;
             }

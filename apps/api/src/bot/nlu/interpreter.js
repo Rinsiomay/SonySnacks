@@ -18,6 +18,8 @@ const TOOL_TO_INTENT = {
     cek_stok: 'cek_stok',
     ringkasan_penjualan: 'tanya_ringkasan',
     info_usaha: 'tanya_profil',
+    bantuan: 'bantuan',
+    daftar_mitra: 'daftar_mitra',
     di_luar_konteks: 'di_luar_konteks',
 };
 
@@ -43,6 +45,8 @@ function unmask(value, mapping) {
     return out.trim() || null;
 }
 const lower = (s) => String(s ?? '').toLowerCase();
+// Nama yang jelas penerima ("toko a", "sales B"): bila LLM menaruhnya sebagai produk, dipindah ke penerima.
+const RECIPIENT_RE = /^(toko|tk|sales|warung|agen|mitra)\b/i;
 function cleanQuantity(q) {
     return typeof q === 'number' && Number.isFinite(q) ? q : null;
 }
@@ -84,7 +88,7 @@ export function createLocalInterpreter({ prisma, chooser, historyLimit = 8 }) {
             const intent = TOOL_TO_INTENT[call.name] ?? 'di_luar_konteks';
             const args = call.args ?? {};
             const base = { intent, items: [], partner_name_raw: null, missing_fields: [], llm_model: call.model ?? null };
-            if (intent === 'di_luar_konteks') return base;
+            if (['di_luar_konteks', 'bantuan', 'daftar_mitra'].includes(intent)) return base;
             if (intent === 'tanya_profil') return { ...base, answer_text: PROFILE_NOT_READY };
 
             const matchName = (raw) => {
@@ -111,7 +115,13 @@ export function createLocalInterpreter({ prisma, chooser, historyLimit = 8 }) {
                 return { ...base, items, partner_name_raw: partner, period: findPeriod(phrase, businessDate) };
             }
             // catat_penjualan / catat_barang_masuk
+            let recipientFromItems = null;
             const items = (args.items ?? []).map((entry) => {
+                const raw = unmask(entry?.produk, mapping);
+                if (raw && RECIPIENT_RE.test(raw) && !catalog.match(raw)) {
+                    recipientFromItems ??= raw;
+                    return null;
+                }
                 const m = matchName(entry?.produk);
                 if (!m) return null;
                 const { product, ...item } = m;
@@ -123,8 +133,9 @@ export function createLocalInterpreter({ prisma, chooser, historyLimit = 8 }) {
             if (items.some((i) => i.quantity === null) || (items.length === 0 && !/\d/.test(text))) missing.push('jumlah');
             const result = { ...base, items, missing_fields: missing, mentioned_date: mentionedDate(text, businessDate) };
             if (intent === 'catat_barang_masuk') return result;
-            if (!partner && args.pembeli_langsung !== true) missing.push('penerima');
-            return { ...result, partner_name_raw: partner };
+            const recipient = partner ?? (said(recipientFromItems) ? recipientFromItems : null);
+            if (!recipient && args.pembeli_langsung !== true) missing.push('penerima');
+            return { ...result, partner_name_raw: recipient };
         },
     };
 }
