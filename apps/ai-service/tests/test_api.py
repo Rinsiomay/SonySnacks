@@ -37,7 +37,7 @@ def test_kontrak_respons():
     r = client(FakeLLM()).post("/internal/interpret", json=BODY, headers=HDR)
     assert r.status_code == 200
     body = r.json()
-    assert set(body) == {"intent", "items", "partner_name_raw", "missing_fields", "answer_text", "mentioned_date"}
+    assert set(body) == {"intent", "items", "partner_name_raw", "missing_fields", "answer_text", "mentioned_date", "period"}
     assert body["items"][0]["stock"] == 40
     assert body["mentioned_date"] is None
 
@@ -106,3 +106,26 @@ def test_kontrak_barang_masuk():
     assert got["intent"] == "catat_barang_masuk"
     assert got["partner_name_raw"] is None and got["missing_fields"] == []
     assert got["items"][0]["quantity"] == 20 and got["items"][0]["unit"] == "bal" and got["items"][0]["matched"] is True
+
+
+class SummaryLLM:
+    def extract(self, text):
+        return {"intent": "tanya_ringkasan", "items": [{"product_name_raw": "basreng", "quantity": None, "unit": None}],
+                "partner_name_raw": "toko B", "pembeli_langsung": False}
+
+
+def test_tanya_ringkasan_saklar_mati_jadi_di_luar_konteks(monkeypatch):
+    monkeypatch.delenv("AI_INTENT_TANYA_RINGKASAN", raising=False)
+    body = {**BODY, "text": "toko B bulan ini ambil basreng berapa"}
+    got = client(SummaryLLM()).post("/internal/interpret", json=body, headers=HDR).json()
+    assert got["intent"] == "di_luar_konteks" and got["period"] is None and got["items"] == []
+
+
+def test_tanya_ringkasan_saklar_hidup_period_dikirim_sebagai_from_to(monkeypatch):
+    monkeypatch.setenv("AI_INTENT_TANYA_RINGKASAN", "1")
+    body = {**BODY, "text": "toko B bulan ini ambil basreng berapa", "business_date": "2026-12-12"}
+    got = client(SummaryLLM()).post("/internal/interpret", json=body, headers=HDR).json()
+    assert got["intent"] == "tanya_ringkasan"
+    assert got["period"] == {"from": "2026-12-01", "to": "2026-12-12"}
+    assert got["partner_name_raw"] == "toko B" and got["missing_fields"] == []
+    assert got["items"][0]["matched"] is True and got["items"][0]["quantity"] is None

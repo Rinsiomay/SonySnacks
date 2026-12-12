@@ -86,4 +86,5 @@ def interpret_endpoint(
     catalog: Catalog = Depends(get_catalog),
     extractor: Extractor = Depends(get_extractor),
 ) -> InterpretResponse:
-    return interpret(req.text, catalog, extractor, req.business_date)
+    return interpret(req.text, catalog, extractor, req.business_date,
+                     summary_enabled=env("AI_INTENT_TANYA_RINGKASAN") == "1")

@@ -185,3 +185,48 @@ def test_barang_masuk_dengan_tanggal_lain_tetap_intent_ini():
         "partner_name_raw": None, "pembeli_langsung": False,
     })
     assert res.intent == "catat_barang_masuk" and res.mentioned_date == date(2026, 12, 9)
+
+
+
+def run_summary(text, result, enabled=True):
+    llm = FakeLLM(result)
+    return interpret(text, fixture_catalog(), llm, date(2026, 12, 12), summary_enabled=enabled)
+
+
+def test_tanya_ringkasan_mitra_produk_periode():
+    res = run_summary("toko B minggu lalu ambil basreng berapa", {
+        "intent": "tanya_ringkasan", "items": [{"product_name_raw": "basreng", "quantity": None, "unit": None}],
+        "partner_name_raw": "toko B", "pembeli_langsung": False,
+    })
+    assert res.intent == "tanya_ringkasan"
+    assert res.items[0].matched and res.items[0].quantity is None and res.items[0].stock is None
+    assert res.partner_name_raw == "toko B" and res.missing_fields == []
+    assert (res.period.from_, res.period.to) == (date(2026, 11, 30), date(2026, 12, 6))
+
+
+def test_tanya_ringkasan_mitra_karangan_llm_dibuang():
+    res = run_summary("laba hari ini berapa", {
+        "intent": "tanya_ringkasan", "items": [], "partner_name_raw": "toko Z", "pembeli_langsung": False,
+    })
+    assert res.partner_name_raw is None
+    assert (res.period.from_, res.period.to) == (date(2026, 12, 12), date(2026, 12, 12))
+
+
+def test_tanya_ringkasan_mitra_terdaftar_tetap_disamarkan_ke_llm():
+    llm = FakeLLM({"intent": "tanya_ringkasan", "items": [], "partner_name_raw": "MITRA_1", "pembeli_langsung": False})
+    cat = fixture_catalog()
+    res = interpret("Mitra Dummy Toko 01 bulan ini ambil berapa", cat, llm, date(2026, 12, 12), summary_enabled=True)
+    assert "Mitra Dummy" not in llm.seen
+    assert res.partner_name_raw == "Mitra Dummy Toko 01"
+
+
+def test_tanya_ringkasan_periode_tidak_pasti_null():
+    res = run_summary("omzet tanggal 31/2", {"intent": "tanya_ringkasan", "items": [], "partner_name_raw": None,
+                                             "pembeli_langsung": False})
+    assert res.intent == "tanya_ringkasan" and res.period is None
+
+
+def test_tanya_ringkasan_saklar_mati():
+    res = run_summary("laba hari ini", {"intent": "tanya_ringkasan", "items": [], "partner_name_raw": None,
+                                        "pembeli_langsung": False}, enabled=False)
+    assert res.intent == "di_luar_konteks" and res.period is None

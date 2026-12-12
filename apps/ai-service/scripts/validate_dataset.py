@@ -14,7 +14,7 @@ import sys
 from collections import Counter
 from pathlib import Path
 
-INTENTS = {"catat_penjualan", "catat_barang_masuk", "cek_stok", "tanya_profil", "di_luar_konteks"}
+INTENTS = {"catat_penjualan", "catat_barang_masuk", "cek_stok", "tanya_ringkasan", "tanya_profil", "di_luar_konteks"}
 UNITS = {"pak", "toples", "bal"}
 MISSING_FIELDS = {"produk", "jumlah", "penerima"}
 REQUIRED_KEYS = {"id", "text", "intent", "items", "partner_name_raw", "missing_fields", "catatan"}
@@ -76,6 +76,11 @@ def check_row(row: dict) -> list[str]:
             errors.append("ada item tanpa quantity tetapi 'jumlah' tidak di missing_fields")
         if partner is not None and "penerima" in missing:
             errors.append("partner_name_raw terisi tetapi 'penerima' di missing_fields")
+    elif intent == "tanya_ringkasan":
+        if missing:
+            errors.append("tanya_ringkasan tidak memakai missing_fields")
+        if any(it.get("quantity") is not None or it.get("unit") is not None for it in items if isinstance(it, dict)):
+            errors.append("tanya_ringkasan tidak melabeli quantity atau unit")
     elif intent == "catat_barang_masuk":
         if partner is not None:
             errors.append("catat_barang_masuk tidak punya penerima: partner_name_raw harus null")

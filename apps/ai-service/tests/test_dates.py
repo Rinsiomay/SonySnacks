@@ -2,7 +2,7 @@ from datetime import date
 
 import pytest
 
-from app.dates import find_mentioned_date
+from app.dates import find_mentioned_date, find_period
 
 BD = date(2026, 12, 10)  # Kamis
 
@@ -45,3 +45,41 @@ def test_find_mentioned_date(text, expected):
 
 def test_lintas_tahun():
     assert find_mentioned_date("kemarin ambil basreng", date(2027, 1, 1)) == date(2026, 12, 31)
+
+
+SAT = date(2026, 12, 12)  # Sabtu
+
+
+@pytest.mark.parametrize("text, expected", [
+    ("toko B ambil basreng berapa", (date(2026, 12, 1), SAT)),           # bawaan = dashboard
+    ("omzet hari ini", (SAT, SAT)),
+    ("laba kemarin", (date(2026, 12, 11), date(2026, 12, 11))),
+    ("rekap minggu ini", (date(2026, 12, 7), SAT)),                      # mulai Senin
+    ("penjualan minggu lalu", (date(2026, 11, 30), date(2026, 12, 6))),
+    ("laba bulan ini", (date(2026, 12, 1), SAT)),
+    ("omzet bulan lalu", (date(2026, 11, 1), date(2026, 11, 30))),
+    ("penjualan november", (date(2026, 11, 1), date(2026, 11, 30))),
+    ("omzet nov", (date(2026, 11, 1), date(2026, 11, 30))),
+    ("penjualan januari", (date(2026, 1, 1), date(2026, 1, 31))),        # bulan lewat, tahun berjalan
+    ("laba 7 hari terakhir", (date(2026, 12, 6), SAT)),
+    ("omzet tgl 1-10", (date(2026, 12, 1), date(2026, 12, 10))),
+    ("laba 1 sampai 5 desember", (date(2026, 12, 1), date(2026, 12, 5))),
+    ("omzet 8 desember", (date(2026, 12, 8), date(2026, 12, 8))),
+    ("omzet tahun ini", (date(2026, 1, 1), SAT)),
+    ("omzet tgl 10-20", (date(2026, 12, 10), SAT)),                      # ujung dipotong di hari ini
+    ("omzet 31/2", None),
+    ("omzet besok", None),
+    ("laku berapa 10-5", None),
+])
+def test_find_period(text, expected):
+    assert find_period(text, SAT) == expected
+
+
+def test_minggu_lalu_di_hari_senin():
+    senin = date(2026, 12, 7)
+    assert find_period("omzet minggu lalu", senin) == (date(2026, 11, 30), date(2026, 12, 6))
+    assert find_period("omzet minggu ini", senin) == (senin, senin)
+
+
+def test_bulan_lalu_di_januari():
+    assert find_period("laba bulan lalu", date(2027, 1, 5)) == (date(2026, 12, 1), date(2026, 12, 31))

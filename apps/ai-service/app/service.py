@@ -1,7 +1,8 @@
 """Inti POST /internal/interpret: LLM membaca, kode biasa memeriksa dan mencocokkan.
 
 Semua pagar ada di sini, tidak diserahkan ke LLM:
-- intent di luar 5 label kontrak menjadi di_luar_konteks;
+- intent di luar label kontrak menjadi di_luar_konteks;
+- tanya_ringkasan hanya keluar bila saklarnya hidup; periode dibaca dengan aturan (dates.py);
 - nama produk/penerima yang tidak benar-benar ada di pesan dianggap tidak dikenali;
 - pencocokan ke katalog lewat kamus (catalog.py), tidak pernah ditebak;
 - missing_fields dihitung dari aturan, bukan dari LLM;
@@ -15,8 +16,8 @@ from typing import Dict, List, Optional, Protocol, Tuple
 from datetime import date
 
 from .catalog import Catalog
-from .dates import find_mentioned_date
-from .schemas import INTENTS, UNITS, InterpretResponse, Item
+from .dates import find_mentioned_date, find_period
+from .schemas import INTENTS, UNITS, InterpretResponse, Item, Period
 
 PROFILE_NOT_READY = (
     "Maaf, informasi profil usaha dan SOP belum tersedia di bot. "
@@ -60,18 +61,22 @@ def _clean_quantity(q):
     return int(q) if float(q).is_integer() else q
 
 
-def interpret(text: str, catalog: Catalog, extractor: Extractor, business_date: date) -> InterpretResponse:
-    res = _interpret(text, catalog, extractor)
+def interpret(text: str, catalog: Catalog, extractor: Extractor, business_date: date,
+              summary_enabled: bool = False) -> InterpretResponse:
+    """summary_enabled: saklar tanya_ringkasan. Mati = pertanyaan rekap tetap di_luar_konteks, supaya
+    apps/api yang belum mengenal label ini tidak menolak jawaban (Joi) dan membalas "AI belum tersedia"."""
+    res = _interpret(text, catalog, extractor, business_date, summary_enabled)
     res.mentioned_date = find_mentioned_date(text, business_date)
     return res
 
 
-def _interpret(text: str, catalog: Catalog, extractor: Extractor) -> InterpretResponse:
+def _interpret(text: str, catalog: Catalog, extractor: Extractor, business_date: date,
+               summary_enabled: bool) -> InterpretResponse:
     masked, mapping = mask_partners(text, catalog.partners)
     raw = extractor.extract(masked)
 
     intent = raw.get("intent")
-    if intent not in INTENTS:
+    if intent not in INTENTS or (intent == "tanya_ringkasan" and not summary_enabled):
         intent = "di_luar_konteks"
 
     if intent == "tanya_profil":
@@ -90,7 +95,7 @@ def _interpret(text: str, catalog: Catalog, extractor: Extractor) -> InterpretRe
             item.quantity = _clean_quantity(entry.get("quantity"))
             unit = entry.get("unit")
             item.unit = unit if unit in UNITS else None
-        else:  # cek_stok
+        elif intent == "cek_stok":
             item.stock = product.stock if product else None
         items.append(item)
 
@@ -101,6 +106,15 @@ def _interpret(text: str, catalog: Catalog, extractor: Extractor) -> InterpretRe
                 for p in catalog.products
             ]
         return InterpretResponse(intent=intent, items=items)
+
+    if intent == "tanya_ringkasan":
+        # Fungsi yang diminta + parameternya; angkanya dihitung apps/api dari PostgreSQL.
+        partner = _unmask(raw.get("partner_name_raw"), mapping)
+        if partner is not None and (not partner.strip() or not _in_text(partner, text)):
+            partner = None
+        span = find_period(text, business_date)
+        period = Period(from_=span[0], to=span[1]) if span else None
+        return InterpretResponse(intent=intent, items=items, partner_name_raw=partner, period=period)
 
     if intent == "catat_barang_masuk":
         # Barang masuk dari pabrik: tanpa penerima (kontrak §12), jadi penerima tidak pernah ditanyakan.
