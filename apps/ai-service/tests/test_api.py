@@ -90,3 +90,19 @@ def test_kunci_server_kosong_menolak_semua(monkeypatch):
 
 def test_health_tetap_terbuka():
     assert client(FakeLLM()).get("/health").status_code == 200
+
+
+class StockInLLM:
+    def extract(self, text):
+        return {"intent": "catat_barang_masuk", "items": [{"product_name_raw": "basreng", "quantity": 20, "unit": "bal"}],
+                "partner_name_raw": None, "pembeli_langsung": False}
+
+
+def test_kontrak_barang_masuk():
+    body = {**BODY, "text": "masuk 20 bal basreng dari pabrik"}
+    r = client(StockInLLM()).post("/internal/interpret", json=body, headers=HDR)
+    assert r.status_code == 200
+    got = r.json()
+    assert got["intent"] == "catat_barang_masuk"
+    assert got["partner_name_raw"] is None and got["missing_fields"] == []
+    assert got["items"][0]["quantity"] == 20 and got["items"][0]["unit"] == "bal" and got["items"][0]["matched"] is True

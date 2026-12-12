@@ -59,7 +59,7 @@ def compare(row: dict, res, n_products: int) -> list:
     wrong = []
     if res.intent != row["intent"]:
         return ["intent"]
-    if row["intent"] == "catat_penjualan":
+    if row["intent"] in ("catat_penjualan", "catat_barang_masuk"):
         if norm_items(res.items, True) != norm_items(row["items"], True):
             wrong.append("items")
         exp_partner = (row["partner_name_raw"] or "").lower()
@@ -90,7 +90,7 @@ def main() -> None:
     field_errors = Counter()
     failures = []
     for i, row in enumerate(rows, 1):
-        res = interpret(row["text"], catalog, extractor)
+        res = interpret(row["text"], catalog, extractor, date.today())
         confusion[row["intent"]][res.intent] += 1
         wrong = compare(row, res, len(catalog.products))
         per_intent[row["intent"]][1] += 1

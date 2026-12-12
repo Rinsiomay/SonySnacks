@@ -1,7 +1,7 @@
 """Inti POST /internal/interpret: LLM membaca, kode biasa memeriksa dan mencocokkan.
 
 Semua pagar ada di sini, tidak diserahkan ke LLM:
-- intent di luar 4 label kontrak menjadi di_luar_konteks;
+- intent di luar 5 label kontrak menjadi di_luar_konteks;
 - nama produk/penerima yang tidak benar-benar ada di pesan dianggap tidak dikenali;
 - pencocokan ke katalog lewat kamus (catalog.py), tidak pernah ditebak;
 - missing_fields dihitung dari aturan, bukan dari LLM;
@@ -86,7 +86,7 @@ def _interpret(text: str, catalog: Catalog, extractor: Extractor) -> InterpretRe
             continue
         product = catalog.match(name) if _in_text(name, text) else None
         item = Item(product_name_raw=name, product_id=product.id if product else None, matched=product is not None)
-        if intent == "catat_penjualan":
+        if intent in ("catat_penjualan", "catat_barang_masuk"):
             item.quantity = _clean_quantity(entry.get("quantity"))
             unit = entry.get("unit")
             item.unit = unit if unit in UNITS else None
@@ -101,6 +101,15 @@ def _interpret(text: str, catalog: Catalog, extractor: Extractor) -> InterpretRe
                 for p in catalog.products
             ]
         return InterpretResponse(intent=intent, items=items)
+
+    if intent == "catat_barang_masuk":
+        # Barang masuk dari pabrik: tanpa penerima (kontrak §12), jadi penerima tidak pernah ditanyakan.
+        missing = []
+        if not items:
+            missing.append("produk")
+        if any(i.quantity is None for i in items):
+            missing.append("jumlah")
+        return InterpretResponse(intent=intent, items=items, missing_fields=missing)
 
     partner = _unmask(raw.get("partner_name_raw"), mapping)
     if partner is not None and (not partner.strip() or not _in_text(partner, text)):

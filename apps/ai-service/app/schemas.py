@@ -5,8 +5,8 @@ from typing import List, Literal, Optional, Union
 
 from pydantic import BaseModel, Field
 
-Intent = Literal["catat_penjualan", "cek_stok", "tanya_profil", "di_luar_konteks"]
-INTENTS = ("catat_penjualan", "cek_stok", "tanya_profil", "di_luar_konteks")
+Intent = Literal["catat_penjualan", "catat_barang_masuk", "cek_stok", "tanya_profil", "di_luar_konteks"]
+INTENTS = ("catat_penjualan", "catat_barang_masuk", "cek_stok", "tanya_profil", "di_luar_konteks")
 UNITS = ("pak", "toples", "bal")
 MissingField = Literal["produk", "jumlah", "penerima"]
 

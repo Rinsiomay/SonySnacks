@@ -124,3 +124,64 @@ def test_tanpa_tanggal_mentioned_date_null():
         "partner_name_raw": "toko B", "pembeli_langsung": False,
     })
     assert res.mentioned_date is None
+
+
+def test_barang_masuk_lengkap_tanpa_penerima():
+    res, _ = run("pabrik kirim 15 bal basreng", {
+        "intent": "catat_barang_masuk",
+        "items": [{"product_name_raw": "basreng", "quantity": 15.0, "unit": "bal"}],
+        "partner_name_raw": None, "pembeli_langsung": False,
+    })
+    assert res.intent == "catat_barang_masuk"
+    assert res.items[0].matched and res.items[0].product_id.endswith("001")
+    assert res.items[0].quantity == 15 and isinstance(res.items[0].quantity, int) and res.items[0].unit == "bal"
+    assert res.items[0].stock is None
+    assert res.partner_name_raw is None and res.missing_fields == []
+
+
+def test_barang_masuk_tidak_pernah_menanyakan_penerima_walau_llm_mengisi():
+    # LLM keliru mengisi penerima: tetap dibuang, dan penerima tidak masuk missing_fields.
+    res, _ = run("masuk kerupuk dari pabrik toko B", {
+        "intent": "catat_barang_masuk",
+        "items": [{"product_name_raw": "kerupuk", "quantity": None, "unit": None}],
+        "partner_name_raw": "toko B", "pembeli_langsung": False,
+    })
+    assert res.partner_name_raw is None
+    assert res.missing_fields == ["jumlah"]
+
+
+def test_barang_masuk_tanpa_produk():
+    res, _ = run("masuk dari pabrik 25 bal", {
+        "intent": "catat_barang_masuk", "items": [], "partner_name_raw": None, "pembeli_langsung": False,
+    })
+    assert res.items == [] and res.missing_fields == ["produk"]
+
+
+def test_barang_masuk_produk_tak_dikenal_dan_satuan_aneh():
+    res, _ = run("restock seblak 10 dus", {
+        "intent": "catat_barang_masuk",
+        "items": [{"product_name_raw": "seblak", "quantity": 10, "unit": "dus"}],
+        "partner_name_raw": None, "pembeli_langsung": False,
+    })
+    assert res.items[0].matched is False and res.items[0].product_id is None
+    assert res.items[0].unit is None  # satuan di luar pak/toples/bal tidak diteruskan
+
+
+def test_barang_masuk_beberapa_produk_dikembalikan_semua():
+    # Express yang menolak lebih dari satu produk per pesan; ai-service tidak membuang apa pun.
+    res, _ = run("masuk 10 bal basreng sama 5 bal kerupuk", {
+        "intent": "catat_barang_masuk",
+        "items": [{"product_name_raw": "basreng", "quantity": 10, "unit": "bal"},
+                  {"product_name_raw": "kerupuk", "quantity": 5, "unit": "bal"}],
+        "partner_name_raw": None, "pembeli_langsung": False,
+    })
+    assert [i.product_name_raw for i in res.items] == ["basreng", "kerupuk"]
+
+
+def test_barang_masuk_dengan_tanggal_lain_tetap_intent_ini():
+    res, _ = run("kemarin masuk 20 bal basreng", {
+        "intent": "catat_barang_masuk",
+        "items": [{"product_name_raw": "basreng", "quantity": 20, "unit": "bal"}],
+        "partner_name_raw": None, "pembeli_langsung": False,
+    })
+    assert res.intent == "catat_barang_masuk" and res.mentioned_date == date(2026, 12, 9)

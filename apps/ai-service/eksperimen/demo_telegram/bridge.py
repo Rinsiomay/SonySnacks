@@ -37,14 +37,28 @@ def format_reply(chat_id, res: dict, business_date: str) -> str:
     unknown = [i["product_name_raw"] for i in items if not i["matched"]]
 
     if intent == "di_luar_konteks":
-        return ("Maaf, bot ini hanya untuk cek stok dan catat penjualan. "
-                "Barang masuk, koreksi, rekap, dan laporan silakan lewat dashboard web.")
+        return ("Maaf, bot belum bisa menjawab itu. Yang bisa: catat penjualan (contoh: ambil 5 bal basreng toko B), "
+                "catat barang masuk (contoh: masuk 20 bal basreng dari pabrik), dan cek stok (contoh: stok basreng). "
+                "Info mitra, riwayat, koreksi, dan rekap ada di dashboard web.")
     if intent == "tanya_profil":
         return res["answer_text"]
     if unknown:
         return f"Produk tidak dikenal: {', '.join(unknown)}. Tolong sebutkan nama yang ada di katalog."
     if intent == "cek_stok":
         return "Stok saat ini:\n" + "\n".join(f"- {i['product_name_raw']}: {i['stock']}" for i in items)
+
+    disebut = res.get("mentioned_date")
+    tanggal = f"{disebut} (disebut di pesan)" if disebut and disebut != business_date else f"{business_date} (hari ini)"
+
+    if intent == "catat_barang_masuk":
+        missing = res["missing_fields"]
+        if missing:
+            tanya = {"produk": "produk apa", "jumlah": "berapa jumlahnya"}
+            return "Datanya belum lengkap: " + ", ".join(tanya[m] for m in missing if m in tanya) + "?"
+        lines = [f"- {i['product_name_raw']} {i['quantity']} {i['unit'] or ''}".rstrip() for i in items]
+        pending[chat_id] = True
+        return ("Ringkasan barang masuk dari pabrik:\n" + "\n".join(lines) + f"\nTanggal: {tanggal}\n\n"
+                "Balas YA untuk simpan atau BATAL.")
 
     # catat_penjualan
     missing = res["missing_fields"]
@@ -53,8 +67,6 @@ def format_reply(chat_id, res: dict, business_date: str) -> str:
         return "Datanya belum lengkap: " + ", ".join(tanya[m] for m in missing) + "?"
     lines = [f"- {i['product_name_raw']} {i['quantity']} {i['unit'] or ''}".rstrip() for i in items]
     penerima = res["partner_name_raw"] or "Pembeli langsung"
-    disebut = res.get("mentioned_date")
-    tanggal = f"{disebut} (disebut di pesan)" if disebut and disebut != business_date else f"{business_date} (hari ini)"
     pending[chat_id] = True
     return ("Ringkasan penjualan:\n" + "\n".join(lines) + f"\nPenerima: {penerima}\nTanggal: {tanggal}\n\n"
             "Balas YA untuk simpan atau BATAL.")
@@ -67,7 +79,7 @@ def handle(chat_id, message_id, text: str) -> str:
         answer = text.strip().lower()
         if answer in {"ya", "y", "ok", "setuju", "simpan"}:
             pending.pop(chat_id)
-            return "(Demo) Di sistem jadi, Express menyimpan penjualan di sini. Belum tersambung, tidak ada data berubah."
+            return "(Demo) Belum disimpan: bot demo ini belum tersambung ke sistem. Catat lewat dashboard web dulu ya."
         if answer in {"tidak", "batal", "gak", "nggak"}:
             pending.pop(chat_id)
             return "Dibatalkan. Tidak ada data berubah."
