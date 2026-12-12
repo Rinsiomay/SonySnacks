@@ -230,7 +230,11 @@ Bagian ini mengatur jalur bot pemilik sesuai PRD FR-16 dan keputusan mentoring 2
 
 Urutan prioritas kanal (keputusan ketua tim 9 Desember 2026): WhatsApp adalah kanal utama. Jalur pertama adalah Kapso sebagai BSP. Bila Kapso tidak dapat dipakai, gerbang yang sama dijalankan lewat WAHA. Pemakaian WAHA adalah pengecualian yang disadari dari rekomendasi mentoring 27 November 2026, diambil karena prioritas kanal WhatsApp, dengan risiko pemblokiran nomor sebagai konsekuensinya. Telegram adalah fallback terakhir bila jalur WhatsApp tidak dapat dipakai sama sekali, dan mengikuti pola webhook serta gerbang yang sama.
 
-Detail gerbang Telegram (keputusan ketua tim 10 Desember 2026): route-nya `POST /webhooks/telegram`, diperiksa memakai header `X-Telegram-Bot-Api-Secret-Token` dan whitelist chat id pemilik, dengan urutan pemeriksaan yang sama seperti gerbang WhatsApp. Polling tidak dipakai.
+Detail gerbang Telegram (keputusan ketua tim 10 Desember 2026): route-nya `POST /webhooks/telegram`, diperiksa memakai header `X-Telegram-Bot-Api-Secret-Token` dan whitelist chat id pemilik, dengan urutan pemeriksaan yang sama seperti gerbang WhatsApp. Di produksi Telegram memanggil webhook ini
+langsung. Staging tanpa domain (belum ada HTTPS) memakai service `telegram-poller` (`deploy/compose.yml`, profil
+`polling`): service itu mengambil update lewat `getUpdates` lalu meneruskannya apa adanya ke route yang sama di
+jaringan internal, lengkap dengan secret token, sehingga semua pemeriksaan di atas tetap berlaku. Polling tidak
+dipakai di produksi. Satu token bot hanya boleh punya satu penerima: webhook atau poller.
 
 ### Gerbang masuk: webhook di Express
 
@@ -261,6 +265,71 @@ Express adalah satu satunya penerima pesan WhatsApp. Ai-service tidak pernah men
 - Untuk `tanya_profil`, `answer_text` berasal dari RAG atas informasi statis (profil UMKM, SOP). RAG tidak dipakai untuk stok, harga, omzet, atau laba.
 - Untuk `di_luar_konteks`, `items[]` kosong dan Express membalas penolakan sopan.
 - Ai-service tidak menulis apa pun ke database pada jalur mana pun.
+
+### Penerjemah pesan di Express (mesin bawaan)
+
+Diusulkan divisi AI 12 Desember 2026. Status: menunggu persetujuan ketua tim, kodenya sudah berjalan di staging.
+
+Bawaannya (`BOT_ENGINE=local`), pesan diterjemahkan di dalam Express (`apps/api/src/bot/nlu`) memakai Gemini
+*function calling*. Jalur `POST /internal/interpret` di atas tetap tersedia sebagai mesin alternatif
+(`BOT_ENGINE=ai-service`). Hasil terjemahan memakai bentuk yang sama dengan respons `/internal/interpret`,
+ditambah tiga intent dan satu field:
+
+| Intent | Arti | Balasan |
+|---|---|---|
+| `tanya_ringkasan` | Rekap penjualan yang sudah terjadi: jumlah terjual, omzet, laba. Bisa per toko, per produk, per periode. | Angka dihitung dari PostgreSQL dengan rumus yang sama dengan `GET /reports/sales-summary` (bagian 9). Tanpa toko: rincian per toko lalu total. Periode yang tidak jelas ditanyakan balik. |
+| `daftar_mitra` | Mitra apa saja yang terdaftar | Nama mitra aktif saja, tanpa kontak |
+| `bantuan` | Salam, "kamu siapa", "bot ini bisa apa" | Perkenalan dan contoh cara pakai |
+
+- `period` (`{ from, to } \| null`) hanya untuk `tanya_ringkasan`. Nilainya dibaca kode dari ungkapan waktu yang
+  ditulis pemilik ("hari ini", "minggu lalu", "tgl 1-10", "november"), bukan dari model.
+- Keputusan Q-AI-1 (5 Desember 2026: pertanyaan omzet dan laba diarahkan ke dashboard) diubah untuk **rekap
+  penjualan yang sudah terjadi**. Perkiraan atau prediksi, rekap barang masuk, harga, koreksi, dan hapus
+  transaksi tetap ditolak sopan dan diarahkan ke web.
+- Model hanya memilih intent dan menyalin kata dari pesan. Produk, mitra, atau periode yang tidak ditulis
+  pemilik dibuang kode. Nama mitra terdaftar disamarkan (`MITRA_n`) sebelum dikirim ke Gemini. Stok, harga,
+  omzet, dan laba tidak pernah dikirim ke model.
+- Riwayat 10 giliran terakhir per pengirim (kedaluwarsa 30 menit, hanya di memori proses) ikut dikirim supaya
+  pertanyaan lanjutan seperti "kalau toko B?" bisa dipahami.
+- Bila Gemini gagal, terlalu lambat (batas 8 detik), atau kuotanya habis (429), Express mencoba model cadangan.
+  Bila cadangan juga gagal, perilakunya sama dengan `503 AI_UNAVAILABLE` di atas: pemilik menerima "Layanan AI
+  belum tersedia. Tidak ada data berubah."
+
+### Express ke ai-service: perkiraan omzet
+
+Diusulkan divisi AI 12 Desember 2026, dengan status sama seperti di atas. Melengkapi bagian 9: selain impor
+berkas dari tim data, `revenue_forecasts` diperbarui job terjadwal milik apps/api
+(`scripts/forecast-job.mjs --daily`, sekali sehari pada jam `FORECAST_JOB_HOUR` WIB). Job ini memanggil model DS
+yang dilayani ai-service. Yang menulis database tetap apps/api.
+
+| Method dan route | Request | Respons |
+|---|---|---|
+| `POST /internal/forecast` | `as_of_date` (tanggal data terakhir, `YYYY-MM-DD`), `model?` = `hybrid` (bawaan) atau `sarimax`, `history[]` berisi 1–4000 baris `{ date, revenue }` | `as_of_date`, `model`, `forecasts[]`, `intervals[]`, `guidance` |
+
+- Header `X-Internal-Key` wajib, sama seperti `/internal/interpret`.
+- `history[].revenue` adalah omzet bersih harian dalam rupiah, berupa **integer JSON**. Ini pengecualian dari
+  format string di bagian 1, karena jalur ini internal antarlayanan dan bukan untuk browser. `null` berarti hari
+  tanpa data (bukan nol). Deret disusun dengan aturan sumber per hari yang sama dengan
+  `GET /analytics/trends-forecast`.
+- `forecasts[]` adalah baris siap simpan ke `revenue_forecasts`: `horizon` (`week` atau `month`), `period_from`,
+  `period_to`, `revenue` (integer atau `null`), `status` (`available` atau `insufficient_data`), `method`,
+  `reason`, `updated_at`. Periodenya minggu kalender (Senin–Minggu) dan bulan kalender sesudah `as_of_date`.
+  Express memvalidasi baris ini dengan aturan impor yang sama sebelum menyimpan.
+- `intervals[]` memuat rentang 80% (`omzet_rendah`, `omzet_tengah`, `omzet_tinggi`), `laba_perkiraan`,
+  `keyakinan`, dan alasannya. `guidance` adalah panduan belanja stok berbentuk teks. Keduanya belum disimpan
+  dan belum ditampilkan.
+- Data kurang (gerbang Q-05: kurang dari 14 hari teramati dari 28 hari terakhir, atau kurang dari 60 hari
+  historis; termasuk deret tanpa satu pun omzet) menghasilkan `200` dengan `status: insufficient_data`,
+  `revenue: null`, dan `reason`. Ini bukan error.
+
+| HTTP | Kode |
+|---|---|
+| `401` | `INTERNAL_KEY_INVALID`: header absen atau salah |
+| `422` | Body tidak sesuai skema (validasi FastAPI), atau `FORECAST_INPUT_INVALID` bila model menolak masukan, misalnya tanggal di luar kalender libur (saat ini sampai 30 Juni 2027) |
+| `500` | Kegagalan tak terduga, misalnya berkas model DS tidak ditemukan di `DS_DIR`; job mencatatnya sebagai error |
+
+Job menulis log `forecast_refresh` dengan hasil `ok` atau `error`. Bila gagal, baris lama di `revenue_forecasts`
+tetap dipakai dan dashboard tidak berubah.
 
 ### Konfirmasi dan penyimpanan
 
