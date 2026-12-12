@@ -2,7 +2,7 @@ name: API and bot
 
 on:
   push:
-    branches: [exp/bot-satu-backend]
+    branches: [main]
     paths: ['apps/api/**', '.github/workflows/api-bot.yml']
   pull_request:
     paths: ['apps/api/**', '.github/workflows/api-bot.yml']
@@ -76,18 +76,34 @@ jobs:
     env:
       GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
     steps:
+      # Secret diisi admin repo (Settings > Secrets > Actions). Tanpa secret, job dilewati dengan catatan,
+      # bukan gagal merah setiap malam.
+      - name: Check secret
+        id: secret
+        working-directory: .
+        run: |
+          if [ -z "$GEMINI_API_KEY" ]; then
+            echo "::notice::GEMINI_API_KEY belum diisi di secrets repo; eval live dilewati."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/checkout@v7
+        if: steps.secret.outputs.ok == 'true'
       - uses: actions/setup-node@v6
+        if: steps.secret.outputs.ok == 'true'
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: apps/api/package-lock.json
       - name: Install dependencies
+        if: steps.secret.outputs.ok == 'true'
         run: npm ci
       - name: Re-record and evaluate
+        if: steps.secret.outputs.ok == 'true'
         run: |
           rm -f eval/recordings/*.json
           node eval/run-eval.mjs --record --delay 4000
       - name: Publish report
-        if: always()
+        if: always() && steps.secret.outputs.ok == 'true'
         run: cat eval/hasil-eval.md >> "$GITHUB_STEP_SUMMARY"
