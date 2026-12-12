@@ -1,0 +1,93 @@
+name: API and bot
+
+on:
+  push:
+    branches: [exp/bot-satu-backend]
+    paths: ['apps/api/**', '.github/workflows/api-bot.yml']
+  pull_request:
+    paths: ['apps/api/**', '.github/workflows/api-bot.yml']
+  workflow_dispatch:
+  # Nightly: re-record the bot eval against the live model to catch provider drift.
+  schedule:
+    - cron: '0 18 * * *'
+
+defaults:
+  run:
+    working-directory: apps/api
+
+jobs:
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: sonysnacks_ci
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U ci" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://ci:ci@localhost:5432/sonysnacks_ci
+      SEED_ADMIN_PASSWORD: ci-admin-password
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/api/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Generate Prisma client
+        run: npm run db:generate
+      - name: Apply migrations
+        run: npm run db:deploy
+      - name: Run tests
+        run: npm test
+
+  eval:
+    name: Bot eval (recorded)
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/api/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      # Replays committed model answers: no network, no API key. Fails if the prompt or tool
+      # declarations changed without a fresh recording, or if accuracy gates are not met.
+      - name: Run eval
+        run: node eval/run-eval.mjs
+      - name: Publish report
+        if: always()
+        run: cat eval/hasil-eval.md >> "$GITHUB_STEP_SUMMARY"
+
+  eval-live:
+    name: Bot eval (live model)
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    env:
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: apps/api/package-lock.json
+      - name: Install dependencies
+        run: npm ci
+      - name: Re-record and evaluate
+        run: |
+          rm -f eval/recordings/*.json
+          node eval/run-eval.mjs --record --delay 4000
+      - name: Publish report
+        if: always()
+        run: cat eval/hasil-eval.md >> "$GITHUB_STEP_SUMMARY"

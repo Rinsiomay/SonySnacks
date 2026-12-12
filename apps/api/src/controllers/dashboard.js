@@ -1,4 +1,5 @@
 import { HttpException } from '../exceptions/http-exception.js';
+import { itemNet, summarizeSales } from '../utils/sales-summary.js';
 
 function ymdJakarta(date) {
     return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Jakarta' }).format(date);
@@ -16,10 +17,6 @@ function parseBusinessDate(value, field) {
     return new Date(`${value}T00:00:00Z`);
 }
 
-function itemNet(item) {
-    return BigInt(item.quantity) * (item.salePrice ?? 0n)
-        - item.discountAmount - item.allocatedTransactionDiscount;
-}
 function txNet(trx) {
     return trx.items.reduce((sum, item) => sum + itemNet(item), 0n);
 }
@@ -41,12 +38,9 @@ export function createDashboardController({ prisma }) {
                     });
                 }
 
-                const [activeProductCount, sales, recent] = await Promise.all([
+                const [activeProductCount, summary, recent] = await Promise.all([
                     prisma.product.count({ where: { active: true } }),
-                    prisma.transaction.findMany({
-                        where: { type: 'penjualan', date: { gte: fromDate, lte: toDate } },
-                        include: { items: true },
-                    }),
+                    summarizeSales(prisma, { fromDate, toDate }),
                     prisma.transaction.findMany({
                         where: { date: { gte: fromDate, lte: toDate } },
                         include: { items: true },
@@ -55,14 +49,7 @@ export function createDashboardController({ prisma }) {
                     }),
                 ]);
 
-                let netSales = 0n;
-                let costOfGoods = 0n;
-                for (const trx of sales) {
-                    for (const item of trx.items) {
-                        netSales += itemNet(item);
-                        costOfGoods += BigInt(item.quantity) * item.purchasePrice;
-                    }
-                }
+                const { netSales, costOfGoods } = summary;
 
                 const productIds = [...new Set(recent.flatMap((t) => t.items.map((i) => i.productId)))];
                 const products = productIds.length

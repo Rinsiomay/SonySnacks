@@ -1,0 +1,9 @@
+# Untuk build dengan konteks akar repo (apps/ai-service/Dockerfile).
+**/node_modules
+**/.venv
+**/.env
+**/.env.*
+!**/.env.example
+**/.next
+**/__pycache__
+.git

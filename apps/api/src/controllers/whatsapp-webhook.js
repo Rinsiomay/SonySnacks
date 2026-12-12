@@ -5,6 +5,7 @@ import { createSaleBooker } from '../bot/sale-booker.js';
 import { createStockInBooker } from '../bot/stock-in-booker.js';
 import { createBotConversation } from '../bot/conversation.js';
 import { createAiServiceClient } from '../clients/ai-service.js';
+import { createBotInterpreter } from '../bot/nlu/index.js';
 import { createKapsoSender, extractInboundMessages, verifyKapsoSignature } from '../clients/kapso.js';
 import { defaultSalePreviewStore } from '../utils/sale-preview.js';
 
@@ -16,11 +17,7 @@ const MESSAGE_RECEIVED = 'whatsapp.message.received';
 export function createWhatsappWebhookController({ prisma, bot = {}, salePreviews = defaultSalePreviewStore }) {
     const config = bot.config ?? loadBotConfig();
     const memory = bot.memory ?? createBotMemory();
-    const aiClient = bot.aiClient ?? createAiServiceClient({
-        baseURL: config.aiServiceUrl,
-        timeout: config.aiTimeoutMs,
-        internalKey: config.aiInternalKey,
-    });
+    const aiClient = bot.aiClient ?? createBotInterpreter({ prisma, config });
     const channel = bot.channel ?? createKapsoSender({
         baseURL: config.kapsoBaseUrl,
         apiKey: config.kapsoApiKey,

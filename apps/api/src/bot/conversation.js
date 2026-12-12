@@ -1,6 +1,7 @@
 import { AiServiceError } from '../clients/ai-service.js';
 import { HttpException } from '../exceptions/http-exception.js';
 import { businessDateToday } from '../utils/business-date.js';
+import { summarizeSales } from '../utils/sales-summary.js';
 import { mentionsOtherDate } from './date-mention.js';
 import { messageIdempotencyKey } from './idempotency-key.js';
 // Inti percakapan bot, tidak bergantung kanal (Kapso sekarang, Telegram nanti).
@@ -9,10 +10,22 @@ import { messageIdempotencyKey } from './idempotency-key.js';
 // Penulisan DB hanya terjadi setelah pemilik membalas YA: penjualan lewat saleBooker (jalur FS-06)
 // dan barang masuk lewat stockInBooker (jalur POST /stock-in).
 export const START_REPLY = 'Halo! Ini bot Sony Snack untuk pemilik. Contoh: "stok basreng", '
-    + '"ambil 5 bal basreng Mitra Dummy Toko 01", atau "masuk 20 bal basreng dari pabrik". '
+    + '"ambil 5 bal basreng Mitra Dummy Toko 01", "masuk 20 bal basreng dari pabrik", atau "laba minggu ini". '
     + 'Ringkasan penjualan dan barang masuk selalu dikonfirmasi dulu sebelum disimpan.';
-export const OUT_OF_CONTEXT_REPLY = 'Maaf, bot ini hanya untuk cek stok, catat penjualan, dan catat barang masuk. '
-    + 'Koreksi, rekap, dan laporan silakan lewat dashboard web.';
+// Jawaban untuk salam, "kamu siapa", dan "bisa apa" (tool bantuan).
+export const HELP_REPLY = [
+    'Halo! Saya bot gudang Sony Snack. Yang bisa saya bantu:',
+    '- Cek stok: "stok basreng", "sisa apa aja"',
+    '- Catat penjualan: "ambil 5 bal basreng buat Mitra Dummy Toko 01"',
+    '- Catat barang masuk: "masuk 20 bal basreng dari pabrik"',
+    '- Rekap penjualan: "laba hari ini", "Toko 01 bulan ini ambil kerupuk berapa"',
+    '- Daftar mitra: "ada mitra apa aja"',
+    'Pencatatan selalu saya ringkas dulu dan baru disimpan setelah kamu balas YA.',
+].join('\n');
+export const OUT_OF_CONTEXT_REPLY = 'Maaf, bot ini untuk cek stok, catat penjualan, catat barang masuk, dan rekap '
+    + 'penjualan (jumlah terjual, omzet, laba). Koreksi, perkiraan, dan laporan lain silakan lewat dashboard web.';
+export const PERIOD_UNCLEAR_REPLY = 'Periodenya belum jelas. Contoh: "hari ini", "kemarin", "minggu lalu", '
+    + '"bulan ini", "tgl 1-10", atau "november".';
 export const PROFILE_UNAVAILABLE_REPLY = 'Maaf, informasi itu belum tersedia.';
 export const AI_FAILURE_REPLY = 'Layanan AI belum tersedia. Tidak ada data berubah. Coba lagi nanti, atau catat lewat web.';
 export const CONFIRM_PROMPT = 'Balas YA untuk simpan atau BATAL untuk membatalkan.';
@@ -54,8 +67,9 @@ const duplicateProductReply = (name) =>
     `Produk ${name} disebut lebih dari sekali. Kirim ulang dengan satu baris per produk.`;
 const unitMismatchReply = (unit, name, catalogUnit) =>
     `Satuan "${unit}" untuk ${name} tidak sesuai katalog (${catalogUnit}). Kirim ulang dengan satuan ${catalogUnit}.`;
-const partnerNotFoundReply = (raw) =>
-    `Mitra "${raw}" tidak ditemukan. Kirim ulang dengan nama mitra yang terdaftar, atau tulis 'langsung' untuk pembeli langsung.`;
+const partnerNotFoundReply = (raw, names = []) => `Mitra "${raw}" tidak ditemukan. `
+    + (names.length ? `Mitra terdaftar: ${names.join(', ')}. ` : '')
+    + `Kirim ulang dengan nama mitra yang terdaftar, atau tulis 'langsung' untuk pembeli langsung.`;
 const insufficientStockReply = (name, stock, unit) =>
     `Stok ${name} tinggal ${stock} ${unit}. Tidak ada data berubah.`;
 const otherDateReply = (businessDate) =>
@@ -135,6 +149,40 @@ function formatStockInSummary(draft) {
         CONFIRM_PROMPT,
     ].join('\n');
 }
+const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+function formatDay(ymd) {
+    const [y, m, d] = ymd.split('-').map(Number);
+    return `${d} ${MONTH_SHORT[m - 1]} ${y}`;
+}
+function formatPeriod({ from, to }) {
+    return from === to ? formatDay(from) : `${formatDay(from)} s.d. ${formatDay(to)}`;
+}
+// Balasan rekap dari summarizeSales (rumus yang sama dengan GET /dashboard/overview); angka dari DB, kalimat dari template.
+function formatSalesSummary({ period, partnerName, summary }) {
+    const scope = partnerName ? ` untuk ${partnerName}` : '';
+    if (summary.transactionCount === 0) return `Belum ada penjualan${scope} pada ${formatPeriod(period)}.`;
+    // Tanpa nama toko: dipecah per toko lalu total semua toko.
+    if (!partnerName && summary.partners.length > 1) {
+        const blocks = summary.partners.map((p) => [
+            `${p.name} (${p.transactionCount} transaksi): omzet ${rupiah(p.netSales)}, laba ${rupiah(p.profit)}`,
+            ...p.products.map((i) => `  - ${i.name} ${i.quantity} ${i.unit}`),
+        ].join('\n'));
+        return [
+            `Rekap penjualan semua toko, ${formatPeriod(period)}:`,
+            ...blocks,
+            `Total ${summary.transactionCount} transaksi: `
+                + summary.products.map((i) => `${i.name} ${i.quantity} ${i.unit}`).join(', ')
+                + `. Omzet ${rupiah(summary.netSales)}, laba ${rupiah(summary.profit)}.`,
+        ].join('\n');
+    }
+    const lines = summary.products.map((p) => `- ${p.name}: ${p.quantity} ${p.unit}, `
+        + `omzet ${rupiah(p.net_sales)}, laba ${rupiah(p.net_sales - p.cost_of_goods)}`);
+    return [
+        `Rekap penjualan${scope}, ${formatPeriod(period)}:`,
+        ...lines,
+        `Total ${summary.transactionCount} transaksi: omzet ${rupiah(summary.netSales)}, laba ${rupiah(summary.profit)}.`,
+    ].join('\n');
+}
 export function createBotConversation({
     prisma, aiClient, memory, saleBooker, stockInBooker, ownerUsers = new Map(),
     today = () => businessDateToday().ymd,
@@ -196,6 +244,40 @@ export function createBotConversation({
         if (unknown.length > 0) parts.push(unknownProductsReply(unknown));
         return parts.join('\n');
     }
+    // Hanya nama dan jenis mitra aktif; kontak dan data identitas tidak pernah dibagikan lewat bot.
+    async function activePartners() {
+        return prisma.partner.findMany({
+            where: { active: true }, select: { name: true, type: true }, orderBy: [{ name: 'asc' }],
+        });
+    }
+    async function answerPartners() {
+        const rows = await activePartners();
+        if (rows.length === 0) return 'Belum ada mitra aktif.';
+        return 'Mitra aktif:\n' + rows.map((p) => `- ${p.name} (${p.type})`).join('\n');
+    }
+    // Rekap penjualan (tanya_ringkasan): parameter dari penerjemah, angka dari summarizeSales.
+    async function answerSummary(result) {
+        if (!result.period) return PERIOD_UNCLEAR_REPLY;
+        const unknown = result.items.filter((i) => !i.matched).map((i) => i.product_name_raw);
+        if (unknown.length > 0) return unknownProductsReply(unknown);
+        let partner = null;
+        const rawPartner = (result.partner_name_raw ?? '').trim();
+        if (rawPartner) {
+            [partner] = await prisma.$queryRaw`
+                SELECT id, name FROM partners WHERE lower(btrim(name)) = lower(btrim(${rawPartner})) LIMIT 1`;
+            if (!partner) {
+                return `Mitra "${rawPartner}" tidak ditemukan. Mitra terdaftar: `
+                    + `${(await activePartners()).map((p) => p.name).join(', ') || '(belum ada)'}.`;
+            }
+        }
+        const summary = await summarizeSales(prisma, {
+            fromDate: new Date(`${result.period.from}T00:00:00Z`),
+            toDate: new Date(`${result.period.to}T00:00:00Z`),
+            partnerId: partner?.id ?? null,
+            productIds: result.items.map((i) => i.product_id),
+        });
+        return formatSalesSummary({ period: result.period, partnerName: partner?.name ?? null, summary });
+    }
     // Penjualan lewat bot (kontrak §12 butir 1–3): tanggal business_date, pratinjau dan simpan lewat FS-06.
     async function prepareSale({ messageId, sender, text, businessDate }, result) {
         // Tanggal selain business_date tidak dibukukan lewat bot.
@@ -245,7 +327,7 @@ export function createBotConversation({
             const [partner] = await prisma.$queryRaw`
                 SELECT id, name FROM partners
                 WHERE active AND lower(btrim(name)) = lower(btrim(${rawPartner})) LIMIT 1`;
-            if (!partner) return partnerNotFoundReply(rawPartner);
+            if (!partner) return partnerNotFoundReply(rawPartner, (await activePartners()).map((p) => p.name));
             buyer = { type: 'partner', partner_id: partner.id, name: partner.name };
         }
         // 7. Stok kurang tidak mengubah data (PRD FR-16).
@@ -372,34 +454,74 @@ export function createBotConversation({
         }
         return CONFIRM_PROMPT;
     }
+    // Log terstruktur satu baris JSON per pesan, TANPA isi pesan atau nomor: cukup untuk memantau
+    // intent, model, waktu, dan kegagalan.
+    function logEvent(fields) {
+        console.info(JSON.stringify({ event: 'bot_message', at: new Date().toISOString(), ...fields }));
+    }
+    // trace menampung hasil penerjemah untuk log pesan ini saja (aman untuk pesan yang berjalan bersamaan).
+    async function reply({ messageId, sender, text }, trace = {}) {
+        if (text.trim().toLowerCase() === '/start') return START_REPLY;
+        const draft = memory.getDraft(sender);
+        if (draft) return answerDraft(sender, draft, text);
+        const businessDate = today();
+        try {
+            const history = memory.getHistory?.(sender) ?? [];
+            const result = await aiClient.interpret({
+                message_id: messageId, text, business_date: businessDate, history,
+            });
+            trace.result = result;
+            switch (result.intent) {
+                case 'di_luar_konteks':
+                    return OUT_OF_CONTEXT_REPLY;
+                case 'tanya_profil':
+                    return result.answer_text || PROFILE_UNAVAILABLE_REPLY;
+                case 'cek_stok':
+                    return await answerStock(result.items);
+                case 'catat_penjualan':
+                    return await prepareSale({ messageId, sender, text, businessDate }, result);
+                case 'catat_barang_masuk':
+                    return await prepareStockIn({ messageId, sender, text, businessDate }, result);
+                case 'tanya_ringkasan':
+                    return await answerSummary(result);
+                case 'bantuan':
+                    return HELP_REPLY;
+                case 'daftar_mitra':
+                    return await answerPartners();
+                default:
+                    return OUT_OF_CONTEXT_REPLY;
+            }
+        } catch (err) {
+            // Tidak terhubung, timeout, 5xx/4xx, atau jawaban di luar kontrak (kontrak §12).
+            if (err instanceof AiServiceError) return aiUnavailable(err);
+            throw err;
+        }
+    }
     return {
-        // Mengembalikan teks balasan, atau null bila tidak perlu membalas.
-        async handle({ messageId, sender, text }) {
-            if (text.trim().toLowerCase() === '/start') return START_REPLY;
-            const draft = memory.getDraft(sender);
-            if (draft) return answerDraft(sender, draft, text);
-            const businessDate = today();
+        // Mengembalikan teks balasan, atau null bila tidak perlu membalas. Pesan pemilik dan balasan bot
+        // dicatat di riwayat percakapan (memori proses) untuk pesan berikutnya.
+        async handle(message) {
+            const started = Date.now();
+            const trace = {};
+            let answer;
             try {
-                const result = await aiClient.interpret({ message_id: messageId, text, business_date: businessDate });
-                switch (result.intent) {
-                    case 'di_luar_konteks':
-                        return OUT_OF_CONTEXT_REPLY;
-                    case 'tanya_profil':
-                        return result.answer_text || PROFILE_UNAVAILABLE_REPLY;
-                    case 'cek_stok':
-                        return await answerStock(result.items);
-                    case 'catat_penjualan':
-                        return await prepareSale({ messageId, sender, text, businessDate }, result);
-                    case 'catat_barang_masuk':
-                        return await prepareStockIn({ messageId, sender, text, businessDate }, result);
-                    default:
-                        return OUT_OF_CONTEXT_REPLY;
-                }
+                answer = await reply(message, trace);
             } catch (err) {
-                // Tidak terhubung, timeout, 5xx/4xx, atau jawaban di luar kontrak (kontrak §12).
-                if (err instanceof AiServiceError) return aiUnavailable(err);
+                logEvent({ outcome: 'error', error: err.name, ms: Date.now() - started });
                 throw err;
             }
+            logEvent({
+                outcome: answer === AI_FAILURE_REPLY ? 'ai_unavailable' : 'replied',
+                intent: trace.result?.intent ?? null,
+                model: trace.result?.llm_model ?? null,
+                missing: trace.result?.missing_fields?.length ? trace.result.missing_fields : undefined,
+                ms: Date.now() - started,
+            });
+            if (memory.pushTurn && answer) {
+                memory.pushTurn(message.sender, 'user', message.text);
+                memory.pushTurn(message.sender, 'bot', answer);
+            }
+            return answer;
         },
     };
 }

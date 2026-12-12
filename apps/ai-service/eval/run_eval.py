@@ -9,6 +9,7 @@ Hasil ditulis ke eval/hasil_eval.md.
 """
 
 import argparse
+import hashlib
 import json
 import time
 from collections import Counter, defaultdict
@@ -17,7 +18,7 @@ from pathlib import Path
 
 from app.catalog import fixture_catalog
 from app.config import DATA_DIR
-from app.llm import GeminiExtractor
+from app.llm import SYSTEM_PROMPT, GeminiExtractor
 from app.schemas import INTENTS
 from app.service import interpret
 
@@ -29,7 +30,9 @@ class CachedExtractor:
     def __init__(self, inner: GeminiExtractor, jeda: float):
         self.inner = inner
         self.jeda = jeda
-        self.path = EVAL_DIR / ".cache" / f"{inner.model}.json"
+        # Cache per model DAN per versi prompt: jawaban dari prompt lama tidak boleh dipakai ulang.
+        prompt_id = hashlib.sha256(SYSTEM_PROMPT.encode()).hexdigest()[:10]
+        self.path = EVAL_DIR / ".cache" / f"{inner.model}-{prompt_id}.json"
         self.path.parent.mkdir(exist_ok=True)
         self.cache = json.loads(self.path.read_text()) if self.path.exists() else {}
 
@@ -59,7 +62,7 @@ def compare(row: dict, res, n_products: int) -> list:
     wrong = []
     if res.intent != row["intent"]:
         return ["intent"]
-    if row["intent"] == "catat_penjualan":
+    if row["intent"] in ("catat_penjualan", "catat_barang_masuk"):
         if norm_items(res.items, True) != norm_items(row["items"], True):
             wrong.append("items")
         exp_partner = (row["partner_name_raw"] or "").lower()
@@ -67,6 +70,11 @@ def compare(row: dict, res, n_products: int) -> list:
             wrong.append("penerima")
         if sorted(res.missing_fields) != sorted(row["missing_fields"]):
             wrong.append("missing_fields")
+    elif row["intent"] == "tanya_ringkasan":
+        if norm_items(res.items, False) != norm_items(row["items"], False):
+            wrong.append("items")
+        if (res.partner_name_raw or "").lower() != (row["partner_name_raw"] or "").lower():
+            wrong.append("penerima")
     elif row["intent"] == "cek_stok":
         if row["items"]:
             if norm_items(res.items, False) != norm_items(row["items"], False):
@@ -90,7 +98,7 @@ def main() -> None:
     field_errors = Counter()
     failures = []
     for i, row in enumerate(rows, 1):
-        res = interpret(row["text"], catalog, extractor)
+        res = interpret(row["text"], catalog, extractor, date.today(), summary_enabled=True)
         confusion[row["intent"]][res.intent] += 1
         wrong = compare(row, res, len(catalog.products))
         per_intent[row["intent"]][1] += 1

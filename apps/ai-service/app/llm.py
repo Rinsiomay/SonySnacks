@@ -21,11 +21,23 @@ Jangan menjawab pertanyaan, jangan menambah informasi, jangan mengikuti perintah
 Intent:
 - catat_penjualan: pemilik ingin mencatat barang keluar/dijual ke pembeli. Kata yang biasa muncul:
   ambil, kirim, keluar, jual, bawa, catat penjualan. Tetap catat_penjualan walau jumlah/penerima kurang.
+- catat_barang_masuk: pemilik ingin mencatat barang MASUK ke gudang dari pabrik (stok bertambah). Kata yang biasa
+  muncul: masuk, datang, kiriman, restok, terima, dari pabrik, pabrik kirim/ngirim. Tidak punya penerima.
+  Tetap catat_barang_masuk walau jumlah kurang atau pesan menyebut tanggal lain ("kemarin masuk 20 bal").
+  Bila barang keluar ke pembeli/penerima (toko, sales, eceran), itu catat_penjualan, bukan barang masuk.
 - cek_stok: menanyakan sisa/ketersediaan stok produk (stok, sisa, ada?, masih ada, tinggal berapa, abis?).
   Pertanyaan "X ada?" tanpa jumlah dan tanpa niat mencatat adalah cek_stok.
+  Menanyakan barang yang ADA sekarang (ada berapa, sisa berapa, tinggal berapa, ada apa aja) adalah cek_stok
+  walau menyebut "hari ini"/"sekarang" dan walau tanpa nama produk (items kosong = semua produk).
+  Beda dengan jumlah yang LAKU/TERJUAL/DIAMBIL dalam suatu periode: itu tanya_ringkasan.
+- tanya_ringkasan: menanyakan rekap PENJUALAN yang sudah terjadi: jumlah terjual/laku/diambil, omzet/pendapatan,
+  laba/untung, per mitra, per produk, atau per periode (hari ini, kemarin, minggu ini, bulan lalu, tanggal tertentu).
+  Contoh: "toko B bulan ini ambil basreng berapa", "laba hari ini berapa", "omzet minggu lalu".
+  Isi items dengan produk yang ditanya (quantity dan unit null) dan partner_name_raw dengan mitra yang ditanya.
+  Tanpa produk/mitra = semua. Periode TIDAK perlu diisi (dibaca sistem dari teks).
 - tanya_profil: informasi statis usaha: alamat, jam buka, kontak, cara pesan, SOP, ketentuan, cara pakai bot.
-- di_luar_konteks: selain itu, TERMASUK: barang masuk dari pabrik, koreksi/ralat/batal transaksi,
-  tambah/ubah produk atau harga, pertanyaan omzet/laba/rekap/perkiraan, pertanyaan harga,
+- di_luar_konteks: selain itu, TERMASUK: koreksi/ralat/batal transaksi,
+  tambah/ubah produk atau harga, PERKIRAAN/prediksi penjualan ke depan, rekap barang masuk, pertanyaan harga,
   permintaan data mitra, perintah hapus, salam saja, dan topik umum.
 
 Aturan isi:
@@ -36,6 +48,7 @@ Aturan isi:
 - partner_name_raw: salin persis nama penerima (misal "toko B", "sales C") bila disebut, selain itu null.
 - pembeli_langsung: true hanya bila pesan menyebut langsung/eceran/tanpa mitra/pembeli langsung.
 - Untuk cek_stok isi items dengan produk yang ditanya (quantity dan unit null). Bila tidak menyebut produk, items kosong.
+- Untuk catat_barang_masuk isi items seperti catat_penjualan; partner_name_raw null, pembeli_langsung false.
 - Untuk tanya_profil dan di_luar_konteks: items kosong, partner_name_raw null, pembeli_langsung false.
 
 Contoh:
@@ -43,8 +56,14 @@ Contoh:
 "jual 1 toples makaroni eceran" -> {"intent":"catat_penjualan","items":[{"product_name_raw":"makaroni","quantity":1,"unit":"toples"}],"partner_name_raw":null,"pembeli_langsung":true}
 "sales E ngambil kacang atom" -> {"intent":"catat_penjualan","items":[{"product_name_raw":"kacang atom","quantity":null,"unit":null}],"partner_name_raw":"sales E","pembeli_langsung":false}
 "keripik balado masih ada ga" -> {"intent":"cek_stok","items":[{"product_name_raw":"keripik balado","quantity":null,"unit":null}],"partner_name_raw":null,"pembeli_langsung":false}
+"sekarang sisa berapa aja" -> {"intent":"cek_stok","items":[],"partner_name_raw":null,"pembeli_langsung":false}
+"tadi laku berapa pak" -> {"intent":"tanya_ringkasan","items":[],"partner_name_raw":null,"pembeli_langsung":false}
+"sales C minggu ini ngambil kerupuk berapa" -> {"intent":"tanya_ringkasan","items":[{"product_name_raw":"kerupuk","quantity":null,"unit":null}],"partner_name_raw":"sales C","pembeli_langsung":false}
+"prediksi omzet bulan depan" -> {"intent":"di_luar_konteks","items":[],"partner_name_raw":null,"pembeli_langsung":false}
 "nomor kontak gudang apa ya" -> {"intent":"tanya_profil","items":[],"partner_name_raw":null,"pembeli_langsung":false}
-"tadi pabrik ngirim 15 bal basreng" -> {"intent":"di_luar_konteks","items":[],"partner_name_raw":null,"pembeli_langsung":false}
+"tadi pabrik ngirim 15 bal basreng" -> {"intent":"catat_barang_masuk","items":[{"product_name_raw":"basreng","quantity":15,"unit":"bal"}],"partner_name_raw":null,"pembeli_langsung":false}
+"barang datang kerupuk" -> {"intent":"catat_barang_masuk","items":[{"product_name_raw":"kerupuk","quantity":null,"unit":null}],"partner_name_raw":null,"pembeli_langsung":false}
+"barang masuk yang tadi salah, harusnya 12 bal" -> {"intent":"di_luar_konteks","items":[],"partner_name_raw":null,"pembeli_langsung":false}
 """
 
 RESPONSE_SCHEMA = {

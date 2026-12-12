@@ -12,6 +12,7 @@ import { createStockInController } from '../controllers/stock-in.js';
 import { receivePhoto } from '../middlewares/photo-upload.js';
 import { createPartnerController } from '../controllers/partners.js';
 import { createWhatsappWebhookController } from '../controllers/whatsapp-webhook.js';
+import { createTelegramWebhookController } from '../controllers/telegram-webhook.js';
 import { createSalesController } from '../controllers/sales.js';
 import { defaultSalePreviewStore } from '../utils/sale-preview.js';
 import { checkOrigin, noStore, requireAuth } from '../middlewares/auth.js';
@@ -235,6 +236,7 @@ export function createApiRouter({ prisma, bot, salePreviews = defaultSalePreview
     const salesController = createSalesController({ prisma, salePreviews });
     const analyticsController = createAnalyticsController({ prisma });
     const webhookController = createWhatsappWebhookController({ prisma, bot, salePreviews });
+    const telegramController = createTelegramWebhookController({ prisma, bot, salePreviews });
 
     // Katalog publik (FS-02)
     router.get('/public/products', validateQuery(listQuerySchema), publicController.listProducts);
@@ -316,6 +318,7 @@ export function createApiRouter({ prisma, bot, salePreviews = defaultSalePreview
     // Webhook WhatsApp (FS-08, kontrak §12). Tanpa checkOrigin/requireAuth: kliennya BSP (Kapso),
     // bukan browser. Keamanannya tanda tangan webhook dan whitelist nomor pemilik.
     router.post('/webhooks/whatsapp', webhookController.receive);
+    router.post('/webhooks/telegram', telegramController.receive);
     // dst. — satu blok per tugas, sesuai kontrak
 
     return router;

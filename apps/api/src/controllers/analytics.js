@@ -14,7 +14,7 @@ function validationError(detail, path, message) {
 
 // Semua kolom dibaca sebagai teks lewat SQL, supaya tanggal dan rupiah keluar persis dalam format kontrak
 // dan updated_at selalu berformat RFC 3339 UTC.
-function readHistory(prisma, source, from, to) {
+export function readHistory(prisma, source, from, to) {
     return prisma.$queryRaw`
         SELECT to_char("date", 'YYYY-MM-DD') AS date, revenue::text AS revenue, is_dummy,
                revenue_definition::text AS revenue_definition
@@ -24,7 +24,7 @@ function readHistory(prisma, source, from, to) {
 
 // Penjualan bersih sesudah diskon item dan transaksi, sebelum modal (rumus itemNet di dashboard.js).
 // Koreksi memperbarui baris item di tempat, jadi yang terbaca selalu revisi yang berlaku.
-function readOperational(prisma, from, to) {
+export function readOperational(prisma, from, to) {
     return prisma.$queryRaw`
         SELECT to_char(t."date", 'YYYY-MM-DD') AS date,
                SUM(ti.quantity::bigint * COALESCE(ti.sale_price, 0)
