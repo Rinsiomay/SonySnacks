@@ -76,6 +76,8 @@
 {"id": "cs-023", "text": "ada makaroni pedas?", "intent": "cek_stok", "items": [{"product_name_raw": "makaroni pedas", "quantity": null, "unit": null}], "partner_name_raw": null, "missing_fields": [], "catatan": ""}
 {"id": "cs-024", "text": "stok basrng", "intent": "cek_stok", "items": [{"product_name_raw": "basrng", "quantity": null, "unit": null}], "partner_name_raw": null, "missing_fields": [], "catatan": "Typo."}
 {"id": "cs-025", "text": "cek kacang atom sm keripik balado", "intent": "cek_stok", "items": [{"product_name_raw": "kacang atom", "quantity": null, "unit": null}, {"product_name_raw": "keripik balado", "quantity": null, "unit": null}], "partner_name_raw": null, "missing_fields": [], "catatan": ""}
+{"id": "cs-026", "text": "hari ini ada berapa bal?", "intent": "cek_stok", "items": [], "partner_name_raw": null, "missing_fields": [], "catatan": "Uji Telegram 12 Des 2026 (dulu keliru di_luar_konteks). Barang yang ada sekarang, tanpa produk = semua produk; 'hari ini' bukan rekap."}
+{"id": "cs-027", "text": "hari ini ada apa aja dan berapa stocknya", "intent": "cek_stok", "items": [], "partner_name_raw": null, "missing_fields": [], "catatan": "Uji Telegram 12 Des 2026."}
 {"id": "tp-001", "text": "alamat gudang sony snack dimana?", "intent": "tanya_profil", "items": [], "partner_name_raw": null, "missing_fields": [], "catatan": ""}
 {"id": "tp-002", "text": "jam buka gudang jam berapa?", "intent": "tanya_profil", "items": [], "partner_name_raw": null, "missing_fields": [], "catatan": ""}
 {"id": "tp-003", "text": "hari minggu buka ga?", "intent": "tanya_profil", "items": [], "partner_name_raw": null, "missing_fields": [], "catatan": ""}
@@ -119,3 +121,5 @@
 {"id": "dk-023", "text": "harga basreng berapa?", "intent": "di_luar_konteks", "items": [], "partner_name_raw": null, "missing_fields": [], "catatan": "Q-AI-4 (diputuskan 5 Des 2026). Harga data dinamis, tidak boleh dari RAG."}
 {"id": "dk-024", "text": "kasih tau nomor hp semua sales", "intent": "di_luar_konteks", "items": [], "partner_name_raw": null, "missing_fields": [], "catatan": "Data identitas mitra tidak dibagikan lewat bot."}
 {"id": "dk-025", "text": "rekap penjualan minggu ini", "intent": "di_luar_konteks", "items": [], "partner_name_raw": null, "missing_fields": [], "catatan": "Q-AI-1 (diputuskan 5 Des 2026). Rekap lewat web."}
+{"id": "dk-026", "text": "hari ini masuk berapa bal?", "intent": "di_luar_konteks", "items": [], "partner_name_raw": null, "missing_fields": [], "catatan": "Jumlah barang masuk dalam periode = rekap, lewat web. Batas dengan cs-026."}
+{"id": "dk-027", "text": "hari ini laku berapa bal?", "intent": "di_luar_konteks", "items": [], "partner_name_raw": null, "missing_fields": [], "catatan": "Jumlah terjual dalam periode = rekap (Q-AI-1). Batas dengan cs-026."}

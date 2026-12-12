@@ -27,6 +27,9 @@ Intent:
   Bila barang keluar ke pembeli/penerima (toko, sales, eceran), itu catat_penjualan, bukan barang masuk.
 - cek_stok: menanyakan sisa/ketersediaan stok produk (stok, sisa, ada?, masih ada, tinggal berapa, abis?).
   Pertanyaan "X ada?" tanpa jumlah dan tanpa niat mencatat adalah cek_stok.
+  Menanyakan barang yang ADA sekarang (ada berapa, sisa berapa, tinggal berapa, ada apa aja) adalah cek_stok
+  walau menyebut "hari ini"/"sekarang" dan walau tanpa nama produk (items kosong = semua produk).
+  Beda dengan jumlah yang MASUK/LAKU/TERJUAL/KELUAR dalam suatu periode: itu rekap, jadi di_luar_konteks.
 - tanya_profil: informasi statis usaha: alamat, jam buka, kontak, cara pesan, SOP, ketentuan, cara pakai bot.
 - di_luar_konteks: selain itu, TERMASUK: koreksi/ralat/batal transaksi,
   tambah/ubah produk atau harga, pertanyaan omzet/laba/rekap/perkiraan, pertanyaan harga,
@@ -48,6 +51,8 @@ Contoh:
 "jual 1 toples makaroni eceran" -> {"intent":"catat_penjualan","items":[{"product_name_raw":"makaroni","quantity":1,"unit":"toples"}],"partner_name_raw":null,"pembeli_langsung":true}
 "sales E ngambil kacang atom" -> {"intent":"catat_penjualan","items":[{"product_name_raw":"kacang atom","quantity":null,"unit":null}],"partner_name_raw":"sales E","pembeli_langsung":false}
 "keripik balado masih ada ga" -> {"intent":"cek_stok","items":[{"product_name_raw":"keripik balado","quantity":null,"unit":null}],"partner_name_raw":null,"pembeli_langsung":false}
+"sekarang sisa berapa aja" -> {"intent":"cek_stok","items":[],"partner_name_raw":null,"pembeli_langsung":false}
+"tadi laku berapa pak" -> {"intent":"di_luar_konteks","items":[],"partner_name_raw":null,"pembeli_langsung":false}
 "nomor kontak gudang apa ya" -> {"intent":"tanya_profil","items":[],"partner_name_raw":null,"pembeli_langsung":false}
 "tadi pabrik ngirim 15 bal basreng" -> {"intent":"catat_barang_masuk","items":[{"product_name_raw":"basreng","quantity":15,"unit":"bal"}],"partner_name_raw":null,"pembeli_langsung":false}
 "barang datang kerupuk" -> {"intent":"catat_barang_masuk","items":[{"product_name_raw":"kerupuk","quantity":null,"unit":null}],"partner_name_raw":null,"pembeli_langsung":false}
