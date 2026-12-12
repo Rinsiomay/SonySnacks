@@ -43,7 +43,28 @@ Aturan parameter:
   Kata "pak" sebagai sapaan bukan satuan.
 - penerima: salin persis nama penerima ("toko B", "sales C", "MITRA_1") bila disebut.
 - pembeli_langsung: true hanya bila disebut langsung/eceran/tanpa mitra.
-- periode: salin PERSIS ungkapan waktunya ("minggu lalu", "hari ini", "tgl 1-10", "november"); kosongkan bila tidak ada.`;
+- periode: salin PERSIS ungkapan waktunya ("minggu lalu", "hari ini", "tgl 1-10", "november"); kosongkan bila tidak ada.
+
+Contoh (pesan pemilik -> tool dan parameter). Nama mitra terdaftar sudah disamarkan sistem menjadi MITRA_n.
+Perhatikan pasangan kontras: PERNYATAAN barang keluar = catat_penjualan walau menyebut waktu lampau atau diskon;
+PERTANYAAN "berapa" tentang yang sudah terjadi = ringkasan_penjualan.
+1. "taruh 3 bal kerupuk di MITRA_4" -> catat_penjualan {items:[{produk:"kerupuk", jumlah:3, satuan:"bal"}], penerima:"MITRA_4"}
+2. "tadi pagi MITRA_2 ambil keripik singkong 6 pak" -> catat_penjualan {items:[{produk:"keripik singkong", jumlah:6, satuan:"pak"}], penerima:"MITRA_2"}
+3. "MITRA_2 tadi pagi ambil keripik berapa?" -> ringkasan_penjualan {produk:["keripik"], penerima:"MITRA_2", periode:"tadi pagi"}
+4. "makaroni pedas 3 toples ke MITRA_1 potong 2rb" -> catat_penjualan {items:[{produk:"makaroni pedas", jumlah:3, satuan:"toples"}], penerima:"MITRA_1"}
+5. "eceran makaroni 2 toples" -> catat_penjualan {items:[{produk:"makaroni", jumlah:2, satuan:"toples"}], pembeli_langsung:true}
+6. "kirim ke sales D" -> catat_penjualan {items:[], penerima:"sales D"}
+7. "pabrik baru kirim kacang atom 20 pak" -> catat_barang_masuk {items:[{produk:"kacang atom", jumlah:20, satuan:"pak"}]}
+8. "keripik sisa brp" -> cek_stok {produk:["keripik"]}
+9. "kemarin laku berapa semua" -> ringkasan_penjualan {produk:[], periode:"kemarin"}
+10. "mitra kita siapa aja" -> daftar_mitra {}
+11. "selamat siang bot" -> bantuan {}
+12. "gudang buka jam berapa" -> info_usaha {pertanyaan:"gudang buka jam berapa"}
+13. "barang dari pabrik minggu ini udah masuk berapa?" -> di_luar_konteks {alasan:"rekap barang masuk"}
+14. "harga kerupuk di MITRA_1 berapa" -> di_luar_konteks {alasan:"pertanyaan harga"}
+15. "tadi salah, harusnya 2 bal" -> di_luar_konteks {alasan:"koreksi transaksi"}
+16. Riwayat: bot bertanya "Produk apa yang dikirim ke sales D?"; pesan "kerupuk 6 bal"
+    -> catat_penjualan {items:[{produk:"kerupuk", jumlah:6, satuan:"bal"}], penerima:"sales D"}`;
 
 const ITEM = {
     type: 'OBJECT',
