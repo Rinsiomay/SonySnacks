@@ -1,5 +1,7 @@
 import express from 'express';
+import swaggerUi from 'swagger-ui-express';
 import { createApiRouter } from './routes/api.js';
+import { buildOpenApi } from './docs/openapi.js';
 import { sendProblem } from './utils/problem.js';
 import { HttpException } from './exceptions/http-exception.js';
 
@@ -9,7 +11,18 @@ export function createApp({ prisma, bot, salePreviews }) {
     // Body mentah disimpan untuk verifikasi tanda tangan webhook (FS-08).
     app.use(express.json({ verify: (req, _res, buf) => { req.rawBody = buf; } }));
 
-    app.use('/api/v1', createApiRouter({ prisma, bot, salePreviews }));
+    const apiRouter = createApiRouter({ prisma, bot, salePreviews });
+    // Dokumentasi yang bisa dicoba langsung (Swagger UI), dibangkitkan dari router di atas.
+    // API_DOCS=off mematikannya (misalnya di produksi bila tidak ingin dibuka publik).
+    if (process.env.API_DOCS !== 'off') {
+        const { spec } = buildOpenApi(apiRouter);
+        app.get('/api/v1/openapi.json', (req, res) => res.json(spec));
+        app.use('/api/v1/docs', swaggerUi.serve, swaggerUi.setup(spec, {
+            customSiteTitle: 'Sony Snack API',
+            swaggerOptions: { withCredentials: true, persistAuthorization: true },
+        }));
+    }
+    app.use('/api/v1', apiRouter);
 
     app.use((req, res) => {
         sendProblem(res, {

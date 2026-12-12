@@ -16,3 +16,4 @@ export function requireIdempotencyKey(req, res, next) {
     req.idempotencyKey = value;
     return next();
 }
+requireIdempotencyKey.openapi = { idempotency: true };
