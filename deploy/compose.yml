@@ -12,10 +12,10 @@ services:
     environment:
       POSTGRES_USER: sonysnacks
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?isi POSTGRES_PASSWORD}
-      POSTGRES_DB: sonysnacks
+      POSTGRES_DB: ${POSTGRES_DB:-sonysnacks}
     volumes: [db-data:/var/lib/postgresql/data]
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U sonysnacks"]
+      test: ["CMD-SHELL", "pg_isready -U sonysnacks -d ${POSTGRES_DB:-sonysnacks}"]
       interval: 5s
       retries: 20
 
@@ -26,7 +26,7 @@ services:
       db: { condition: service_healthy }
     env_file: .env
     environment:
-      DATABASE_URL: postgresql://sonysnacks:${POSTGRES_PASSWORD}@db:5432/sonysnacks
+      DATABASE_URL: postgresql://sonysnacks:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-sonysnacks}
       ALLOWED_ORIGINS: https://${DOMAIN},http://localhost:${HTTP_PORT:-80}
       BOT_ENGINE: local
       AI_SERVICE_URL: http://ai-service:8001
@@ -59,9 +59,23 @@ services:
       ai-service: { condition: service_healthy }
     env_file: .env
     environment:
-      DATABASE_URL: postgresql://sonysnacks:${POSTGRES_PASSWORD}@db:5432/sonysnacks
+      DATABASE_URL: postgresql://sonysnacks:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-sonysnacks}
       AI_SERVICE_URL: http://ai-service:8001
     command: ["node", "scripts/forecast-job.mjs", "--daily"]
+
+  # Tanpa domain/HTTPS Telegram tidak bisa memanggil webhook. Profil ini mengambil update lewat getUpdates
+  # dan meneruskannya ke webhook api di jaringan internal (jalur kode yang sama). Nyalakan dengan
+  # --profile polling; matikan setelah webhook didaftarkan (bot Telegram hanya boleh punya satu penerima).
+  telegram-poller:
+    build: ../apps/api
+    profiles: [polling]
+    restart: unless-stopped
+    depends_on:
+      api: { condition: service_healthy }
+    env_file: .env
+    environment:
+      TELEGRAM_DEV_TARGET: http://api:3000/api/v1/webhooks/telegram
+    command: ["node", "scripts/telegram-dev-poll.mjs"]
 
   web:
     build:

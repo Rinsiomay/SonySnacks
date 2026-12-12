@@ -2,7 +2,8 @@
 // update lewat getUpdates lalu meneruskannya apa adanya ke POST /api/v1/webhooks/telegram milik api lokal,
 // lengkap dengan secret token. Jalur yang diuji sama persis dengan webhook di server.
 //   node --env-file=.env scripts/telegram-dev-poll.mjs
-// Di server (staging/produksi) jangan pakai ini; daftarkan webhook dengan setWebhook + secret_token.
+// Di server dengan domain, daftarkan webhook dengan setWebhook + secret_token. Staging tanpa domain memakai
+// skrip ini lewat service telegram-poller (deploy/compose.yml, --profile polling).
 const token = process.env.TELEGRAM_BOT_TOKEN;
 const secret = process.env.TELEGRAM_WEBHOOK_SECRET;
 const target = process.env.TELEGRAM_DEV_TARGET || `http://127.0.0.1:${process.env.PORT || 3000}/api/v1/webhooks/telegram`;
