@@ -114,13 +114,21 @@ const intentOk = results.filter((r) => r.res.intent === r.row.intent).length;
 const fullOk = results.filter((r) => r.wrong.length === 0).length;
 const wronglyWritten = results.filter((r) => WRITE.has(r.res.intent) && !WRITE.has(r.row.intent));
 const wronglyRefused = results.filter((r) => r.res.intent === 'di_luar_konteks' && r.row.intent !== 'di_luar_konteks');
-const perIntent = {};
-for (const r of results) {
-    const p = (perIntent[r.row.intent] ??= { n: 0, ok: 0 });
-    p.n += 1;
-    if (r.res.intent === r.row.intent) p.ok += 1;
-}
 const pct = (a, b) => `${((100 * a) / b).toFixed(1)}%`;
+// Precision, recall, dan F1 per intent (label = jawaban benar, prediksi = tool yang dipilih model).
+const labels = [...new Set(results.flatMap((r) => [r.row.intent, r.res.intent]))];
+const f1Rows = labels.map((label) => {
+    const tp = results.filter((r) => r.row.intent === label && r.res.intent === label).length;
+    const fp = results.filter((r) => r.row.intent !== label && r.res.intent === label).length;
+    const fn = results.filter((r) => r.row.intent === label && r.res.intent !== label).length;
+    const precision = tp + fp ? tp / (tp + fp) : 0;
+    const recall = tp + fn ? tp / (tp + fn) : 0;
+    const f1 = precision + recall ? (2 * precision * recall) / (precision + recall) : 0;
+    return { label, support: tp + fn, precision, recall, f1 };
+}).filter((r) => r.support > 0);
+const macroF1 = f1Rows.reduce((a, r) => a + r.f1, 0) / f1Rows.length;
+const weightedF1 = f1Rows.reduce((a, r) => a + r.f1 * r.support, 0) / total;
+const fx = (x) => x.toFixed(3);
 const report = [
     `# Hasil evaluasi penerjemah bot`,
     '',
@@ -132,9 +140,10 @@ const report = [
     `- Benar penuh (tool + produk + jumlah + penerima + data kurang): ${fullOk}/${total} (${pct(fullOk, total)})`,
     `- Salah catat (bukan pencatatan tapi dijadikan pencatatan): **${wronglyWritten.length}**`,
     `- Sah ditolak (bisa dilayani tapi dijawab di luar konteks): **${wronglyRefused.length}**`,
+    `- Macro F1: **${fx(macroF1)}**, weighted F1: ${fx(weightedF1)}`,
     '',
-    '| Intent | Benar |', '|---|---|',
-    ...Object.entries(perIntent).map(([k, v]) => `| ${k} | ${v.ok}/${v.n} (${pct(v.ok, v.n)}) |`),
+    '| Intent | Jumlah | Precision | Recall | F1 |', '|---|---:|---:|---:|---:|',
+    ...f1Rows.map((r) => `| ${r.label} | ${r.support} | ${fx(r.precision)} | ${fx(r.recall)} | ${fx(r.f1)} |`),
     '',
     '## Kesalahan', '',
     '| id | Pesan | Salah di | Label | Prediksi |', '|---|---|---|---|---|',
@@ -146,7 +155,8 @@ const report = [
 writeFileSync(here(modelArg ? `./hasil-eval-${modelArg}.md` : './hasil-eval.md'), report);
 
 console.log(`\nTool benar ${intentOk}/${total} (${pct(intentOk, total)}), benar penuh ${fullOk}/${total}, `
-    + `salah catat ${wronglyWritten.length}, sah ditolak ${wronglyRefused.length}. Laporan: eval/hasil-eval.md`);
+    + `macro F1 ${fx(macroF1)}, salah catat ${wronglyWritten.length}, sah ditolak ${wronglyRefused.length}. `
+    + `Laporan: eval/${modelArg ? `hasil-eval-${modelArg}.md` : 'hasil-eval.md'}`);
 const failures = [];
 if (intentOk / total < MIN_INTENT_ACCURACY) failures.push(`akurasi tool < ${MIN_INTENT_ACCURACY * 100}%`);
 if (wronglyWritten.length > 0) failures.push('ada salah catat');

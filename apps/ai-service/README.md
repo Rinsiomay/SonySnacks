@@ -70,6 +70,49 @@ Dikutip dari README DS §5 (test kronologis, tanpa kebocoran data masa depan). T
 - Titik evaluasinya sedikit (9 minggu, 7 bulan).
 - Kalender libur hanya sampai 30 Juni 2027 dan harus diperbarui sebelum itu; setelah tanggal itu, model membalas 422.
 
+### Teknik meningkatkan kinerja model
+
+Setiap teknik dibandingkan di Validation, atau di backtest bulanan untuk horizon bulanan. Test tidak dipakai
+untuk memilih. Rinciannya di README DS §5.
+
+| Teknik | Sebelum | Sesudah | Pengaruh |
+|---|---|---|---|
+| **Fitur eksogen kalender** (Ramadan, jendela Lebaran) | Stage 1 SARIMAX: MAE bulanan Rp 35,04 jt | Stage 2 SARIMAX + kalender: Rp 10,40 jt | Error bulanan turun **70%**. Penyumbang terbesar. |
+| **Model gabungan** 50% SARIMAX + 50% MA-56 kalender 4 fase per hari | SARIMAX + kalender: RMSE bulanan Rp 15,48 jt, error Ramadan 28,5% | Hybrid: RMSE Rp 11,84 jt, error Ramadan 15,6% | Error besar di bulan libur terpotong. MAE rata-rata hampir sama. |
+| **Penyetelan hyperparameter: grid order SARIMAX**, 4 kandidat, dipilih dengan MAE Validation | Terburuk (1,1,1)(1,0,1,7): Rp 2,54 jt | Tanpa kalender, terbaik (1,0,1)(1,1,1,7): **Rp 2,32 jt**. Dengan kalender, (0,1,1)(0,1,1,7) Rp 2,36 jt mengalahkan (1,0,1)(1,1,1,7) Rp 2,40 jt, jadi ini yang dipakai | Pemilihan order menurunkan MAE harian Validation sekitar **8,5%**. |
+| **Transformasi target** (5 varian: raw, sqrt, log1p median/smearing, sqrt bias-corrected) | | `Raw_Scaled_IDR` | MAE Validation selisih < 0,4% dari yang terbaik, tetapi RMSE terendah. Tanpa transformasi, total mingguan tidak bias saat dijumlahkan. |
+| **Penanganan data kosong** (*missing-aware* vs Kalman / STL / interpolasi linear) | Linear: MAE harian Test Rp 2,81 jt | *Missing-aware*: Rp 2,70 jt | Data kosong dibiarkan null, tidak diisi tebakan. |
+
+Di sisi bot, tuning-nya berupa aturan prompt dan pagar kode. Setiap perubahan diukur ulang dengan eval yang sama (§3).
+
+Grid order lengkap (MAE / RMSE harian Validation, n = 84, dihitung ulang dengan fungsi `run_experiments.py` milik DS):
+
+| Order SARIMAX | MAE (Rp) | RMSE (Rp) | WAPE |
+|---|---:|---:|---:|
+| **(1,0,1)(1,1,1,7)** | **2.322.601** | 3.012.458 | 32,10% |
+| (1,0,0)(1,1,1,7) | 2.323.554 | 2.988.342 | 32,11% |
+| (0,1,1)(0,1,1,7) | 2.436.122 | 3.074.027 | 33,67% |
+| (1,1,1)(1,0,1,7) | 2.537.873 | 3.173.312 | 35,08% |
+
+**Hasil yang tidak berhasil:**
+- ML tabular tidak lebih baik daripada SARIMAX di Test: Random Forest MAE Rp 2,93 jt, Ridge Rp 3,05 jt, HGBR Rp 2,99 jt, melawan SARIMAX Rp 2,70 jt.
+- Setelah jeda data panjang (Blok 3), model sederhana justru beradaptasi lebih cepat.
+
+### Pengujian dengan data uji yang disisihkan
+
+**Peramalan** (regresi, metrik MAE rupiah, dengan WAPE, RMSE, dan MdAPE sebagai pendamping):
+- Data dibagi kronologis: Train 2023-07-31 s.d. 2025-04-27, Validation s.d. 2025-07-20, Test 2025-07-21 s.d. 2025-10-12.
+- Test tidak dipakai untuk memilih model.
+- Hasil Hybrid di Test:
+  - harian: MAE Rp 2,76 jt;
+  - mingguan: MAE Rp 5,71 jt, WAPE 11,5%;
+  - bulanan (backtest *expanding window* 7 bulan 2025): MAE Rp 10,67 jt, WAPE 5,1%.
+- Interval 80% mingguan mencakup 7 dari 9 minggu Test.
+
+**Bot** (klasifikasi intent, metrik F1): lihat §3.
+- Gemini tidak dilatih dengan dataset ini, jadi semua 163 pesan adalah data uji.
+- Catatan jujur: aturan prompt dan pagar kode disusun sambil melihat kesalahan di dataset yang sama. Jadi angka ini paling tepat dibaca sebagai uji regresi (CI gagal bila turun), bukan perkiraan akurasi pada pesan yang benar-benar baru. Pesan sungguhan dari uji Telegram terus ditambahkan ke dataset.
+
 ### Serving
 
 ```
@@ -125,17 +168,26 @@ ada di [`app/llm.py`](app/llm.py).
 bersambung dan pesan dari uji Telegram. Jawaban model direkam supaya CI bisa memutarnya ulang tanpa jaringan.
 Laporan: [`apps/api/eval/hasil-eval.md`](../api/eval/hasil-eval.md).
 
-| Intent | Benar |
-|---|---|
-| catat_penjualan | 46/46 |
-| catat_barang_masuk | 16/16 |
-| cek_stok | 28/28 |
-| tanya_ringkasan | 23/23 |
-| tanya_profil | 19/19 |
-| bantuan | 7/7 |
-| daftar_mitra | 4/4 |
-| di_luar_konteks | 18/20 |
-| **Total** | **161/163 (98,8%)**, salah catat 0 |
+Metriknya klasifikasi: precision, recall, dan F1 per intent (label = jawaban benar, prediksi = tool yang dipilih).
+
+| Intent | Jumlah | Precision | Recall | F1 |
+|---|---:|---:|---:|---:|
+| catat_penjualan | 46 | 1,000 | 1,000 | 1,000 |
+| catat_barang_masuk | 16 | 1,000 | 1,000 | 1,000 |
+| cek_stok | 28 | 1,000 | 1,000 | 1,000 |
+| tanya_ringkasan | 23 | 0,958 | 1,000 | 0,979 |
+| tanya_profil | 19 | 1,000 | 1,000 | 1,000 |
+| bantuan | 7 | 1,000 | 1,000 | 1,000 |
+| di_luar_konteks | 20 | 1,000 | 0,900 | 0,947 |
+| daftar_mitra | 4 | 0,800 | 1,000 | 0,889 |
+| **Total** | **163** | | akurasi **98,8%** | **macro F1 0,977**, weighted F1 0,988 |
+
+Ada dua metrik keselamatan, dan keduanya **0**:
+- **Salah catat:** pesan yang bukan pencatatan tetapi dijadikan pencatatan.
+- **Sah ditolak:** pesan yang mestinya bisa dilayani tetapi ditolak.
+
+Untuk aplikasi ini, salah catat lebih berbahaya daripada salah intent biasa.
+CI gagal bila akurasi < 90%, ada salah catat, atau sah ditolak > 6.
 
 ### Perbandingan model LLM untuk bot (dataset 163 pesan yang sama)
 
