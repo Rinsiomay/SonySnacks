@@ -46,7 +46,7 @@ class InternalKeyError(Exception):
 
 
 def require_internal_key(x_internal_key: str = Header(default="")) -> None:
-    """Kontrak §12: hanya apps/api (atau bridge demo) yang membawa kunci bersama boleh memanggil.
+    """Kontrak §12: hanya apps/api (dan job perkiraannya) yang membawa kunci bersama boleh memanggil.
 
     Kunci server kosong berarti semua panggilan ditolak, bukan dibuka.
     """
