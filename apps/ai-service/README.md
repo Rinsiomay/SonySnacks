@@ -278,6 +278,13 @@ cd ../api && npm test               # termasuk job perkiraan, bot, webhook Teleg
 node eval/run-eval.mjs              # evaluasi bot dari rekaman (CI)
 ```
 
+CI GitHub Actions:
+- **`.github/workflows/ai-service.yml`:** pytest ai-service, setiap PR dan push ke `main` yang mengubah ai-service
+  atau model DS.
+- **`.github/workflows/api-bot.yml`:** tes api + eval bot dari rekaman pada setiap PR dan push ke `main`, ditambah
+  eval live ke Gemini setiap malam. Eval live dilewati dengan catatan bila secret `GEMINI_API_KEY` belum diisi
+  admin repo.
+
 ## 6. Sumber data, model, dan library
 
 | Item | Sumber | Dipakai untuk |
