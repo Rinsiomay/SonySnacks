@@ -6,10 +6,12 @@ Satu mesin menjalankan semuanya dengan Docker Compose:
 |---|---|---|
 | `db` | PostgreSQL 17 (volume `db-data`) | tidak |
 | `api` | `apps/api`, termasuk bot WhatsApp/Telegram dan penerjemah LLM (`src/bot/nlu`) | tidak |
+| `ai-service` | `apps/ai-service` (FastAPI): model peramalan DS di `POST /internal/forecast` | tidak (hanya jaringan internal) |
+| `forecast-job` | image api, `scripts/forecast-job.mjs --daily`: perkiraan omzet harian ke `revenue_forecasts` | tidak |
 | `web` | `apps/web` (Next.js) | tidak |
 | `caddy` | HTTPS otomatis; `/api/*` ke api, sisanya ke web | 80, 443 |
 
-Tidak ada lagi `apps/ai-service` terpisah: bot menerjemahkan pesan di dalam api (`BOT_ENGINE=local`).
+Bot menerjemahkan pesan di dalam api (`BOT_ENGINE=local`). ai-service melayani model AI Python (peramalan) untuk api dan job.
 
 ## Menjalankan
 

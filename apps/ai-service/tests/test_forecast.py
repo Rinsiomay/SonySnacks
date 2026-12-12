@@ -62,3 +62,27 @@ def test_input_salah_dijawab_422(client):
     res = post(client, {"as_of_date": "2025-10-12", "history": dup})
     assert res.status_code == 422 and res.json()["code"] == "FORECAST_INPUT_INVALID"
     assert post(client, {"as_of_date": "2025-10-12", "history": [{"date": "2025-10-12", "revenue": -5}]}).status_code == 422
+
+
+def test_tanpa_data_sama_sekali_insufficient_dengan_periode_benar(client):
+    hist = [{"date": date(2026, 12, d).isoformat(), "revenue": None} for d in range(1, 12)]
+    body = post(client, {"as_of_date": "2026-12-11", "history": hist}).json()
+    by_h = {f["horizon"]: f for f in body["forecasts"]}
+    assert (by_h["week"]["period_from"], by_h["week"]["period_to"]) == ("2026-12-14", "2026-12-20")
+    assert (by_h["month"]["period_from"], by_h["month"]["period_to"]) == ("2027-01-01", "2027-01-31")
+    assert all(f["status"] == "insufficient_data" and f["revenue"] is None for f in body["forecasts"])
+
+
+@pytest.mark.parametrize("as_of", ["2026-12-13", "2026-12-14", "2026-12-31", "2027-01-31", "2027-02-27"])
+def test_periode_sama_dengan_model_ds(as_of):
+    """_next_periods (jalur tanpa data) harus sama persis dengan periode yang dihitung model DS."""
+    from app.forecast import _ds_module, _next_periods
+    import pandas as pd
+
+    d = date.fromisoformat(as_of)
+    days = pd.date_range(end=as_of, periods=90, freq="D")
+    df = pd.DataFrame({"date": days, "revenue": [5_000_000.0] * len(days)})
+    records = _ds_module().generate_forecasts_for_date(daily_df=df, as_of_date=as_of)
+    ds = {r["horizon"]: (r["period_from"], r["period_to"]) for r in records}
+    ours = {h: (f.isoformat(), t.isoformat()) for h, (f, t) in _next_periods(d).items()}
+    assert ours == ds

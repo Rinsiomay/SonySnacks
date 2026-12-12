@@ -39,7 +39,9 @@ const fakePrisma = {
 const args = process.argv.slice(2);
 const record = args.includes('--record');
 const delay = Number(args[args.indexOf('--delay') + 1]) || 4000;
-const config = loadBotConfig();
+// --model X: ukur satu model saja (tanpa cadangan) untuk tabel perbandingan.
+const modelArg = args.includes('--model') ? args[args.indexOf('--model') + 1] : null;
+const config = loadBotConfig(modelArg ? { ...process.env, GEMINI_MODEL: modelArg, GEMINI_FALLBACK_MODEL: modelArg } : process.env);
 const fingerprint = createHash('sha256')
     .update(JSON.stringify({ SYSTEM_PROMPT, TOOLS, model: config.geminiModels[0] })).digest('hex').slice(0, 12);
 const recordingPath = here(`./recordings/${fingerprint}.json`);
@@ -55,7 +57,17 @@ const chooser = {
             return recording.calls[key];
         }
         if (recording.calls[key]) return recording.calls[key];
-        const result = await live.chooseTool(input);
+        // Kuota gratis per menit: 429 ditunggu lalu dicoba lagi, bukan dihitung sebagai jawaban salah.
+        let result;
+        for (let attempt = 0; ; attempt += 1) {
+            try {
+                result = await live.chooseTool(input);
+                break;
+            } catch (err) {
+                if (attempt >= 6 || !/429|503|timeout|ECONNABORTED/.test(err.message)) throw err;
+                await new Promise((r) => setTimeout(r, 20000 * (attempt + 1)));
+            }
+        }
         recording.calls[key] = result;
         writeFileSync(recordingPath, JSON.stringify({ fingerprint, model: config.geminiModels[0], calls: recording.calls }, null, 1));
         await new Promise((r) => setTimeout(r, delay));
@@ -131,7 +143,7 @@ const report = [
         + `${res.intent} ${JSON.stringify(res.items.map((i) => i.product_name_raw))} ${res.partner_name_raw ?? ''} |`),
     '',
 ].join('\n');
-writeFileSync(here('./hasil-eval.md'), report);
+writeFileSync(here(modelArg ? `./hasil-eval-${modelArg}.md` : './hasil-eval.md'), report);
 
 console.log(`\nTool benar ${intentOk}/${total} (${pct(intentOk, total)}), benar penuh ${fullOk}/${total}, `
     + `salah catat ${wronglyWritten.length}, sah ditolak ${wronglyRefused.length}. Laporan: eval/hasil-eval.md`);

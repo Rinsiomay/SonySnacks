@@ -34,11 +34,43 @@ def _ds_module():
         raise RuntimeError(f"Modul model DS tidak ditemukan di {DS_DIR}: {exc}") from exc
 
 
+def _next_periods(as_of: date) -> dict:
+    """Minggu kalender (Senin–Minggu) dan bulan kalender sesudah as_of, sama dengan predict_forecast.py."""
+    from datetime import timedelta
+
+    week_from = as_of + timedelta(days=7 - as_of.weekday())
+    month_from = (as_of.replace(day=1) + timedelta(days=32)).replace(day=1)
+    month_to = (month_from + timedelta(days=32)).replace(day=1) - timedelta(days=1)
+    return {"week": (week_from, week_from + timedelta(days=6)), "month": (month_from, month_to)}
+
+
+def _no_data(as_of: date, model: str) -> dict:
+    """Belum ada satu pun omzet teramati: model DS tidak dijalankan, hasilnya insufficient_data, bukan error."""
+    from datetime import datetime, timezone
+
+    reason = "Belum ada data omzet harian yang teramati; catat penjualan dulu."
+    now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    records = [
+        {"horizon": h, "period_from": f.isoformat(), "period_to": t.isoformat(), "revenue": None,
+         "status": "insufficient_data", "method": None, "reason": reason, "updated_at": now}
+        for h, (f, t) in _next_periods(as_of).items()
+    ]
+    intervals = [
+        {"horizon": r["horizon"], "period_from": r["period_from"], "period_to": r["period_to"], "status": r["status"],
+         "keyakinan": "rendah", "alasan_keyakinan": reason, "method": None}
+        for r in records
+    ]
+    return {"as_of_date": as_of.isoformat(), "model": model, "forecasts": records, "intervals": intervals,
+            "guidance": f"- {reason}\n"}
+
+
 def forecast(history: List[dict], as_of_date: date, model: str = "hybrid") -> dict:
     """history: [{"date": date, "revenue": int | None}], None = hari tanpa data (bukan nol)."""
     import pandas as pd
 
     ds = _ds_module()
+    if all(h["revenue"] is None for h in history):
+        return _no_data(as_of_date, model)
     df = pd.DataFrame(
         {
             "date": [h["date"] for h in history],
