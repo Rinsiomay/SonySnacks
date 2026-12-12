@@ -137,6 +137,21 @@ Laporan: [`apps/api/eval/hasil-eval.md`](../api/eval/hasil-eval.md).
 | di_luar_konteks | 18/20 |
 | **Total** | **161/163 (98,8%)**, salah catat 0 |
 
+### Perbandingan model LLM untuk bot (dataset 163 pesan yang sama)
+
+Setiap model diukur sendiri tanpa model cadangan (`node eval/run-eval.mjs --record --model <nama>`).
+
+| Model | Tool benar | Salah catat | Sah ditolak | Catatan |
+|---|---:|---:|---:|---|
+| `gemini-3.1-flash-lite` | **161/163 (98,8%)** | 0 | 0 | Salah di dk-012 dan dk-026. Laporan: [`hasil-eval-gemini-3.1-flash-lite.md`](../api/eval/hasil-eval-gemini-3.1-flash-lite.md) |
+| `gemini-3.5-flash-lite` (utama) | belum terukur penuh | | | Kuota gratis model ini habis saat pengukuran (429), sehingga 162 dari 163 jawaban di rekaman utama datang dari cadangan |
+| `gemini-3.5-flash` | 21/163 terekam | | | Pengukuran terhenti karena kuota harian; dilanjutkan dari rekaman |
+| `gemini-2.5-flash-lite` | tidak tersedia | | | API membalas 404, model sudah tidak dilayani |
+
+**Konfigurasi terpilih:** `gemini-3.5-flash-lite` sebagai utama dengan cadangan otomatis `gemini-3.1-flash-lite`.
+Model cadangan sudah terbukti mencapai 98,8% saat berjalan sendiri, jadi bot tetap akurat ketika model utama
+terkena batas kuota. Keduanya varian *lite*: cepat (sekitar 1 detik) dan masuk tier gratis.
+
 ### Uji pertanyaan di luar konteks (20 pertanyaan)
 
 18 ditolak dengan sopan: "Maaf, bot ini untuk cek stok, catat penjualan, catat barang masuk, dan rekap penjualan
