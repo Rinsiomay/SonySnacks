@@ -4,8 +4,11 @@ import { sendProblem } from '../utils/problem.js';
 // Hasil tervalidasi disimpan di req.validatedQuery / req.validatedParams —
 // req.query dan req.params tidak ditimpa (getter di Express, mode strict ESM).
 // Gagal → 422 VALIDATION_ERROR dengan daftar field (kontrak §1).
+// Skema ditempel di middleware (properti openapi) supaya src/docs/openapi.js membangkitkan dokumentasi
+// dari validasi yang benar-benar dipakai, bukan salinan yang bisa basi.
+const describeFor = (where, schema, mw) => Object.assign(mw, { openapi: { in: where, schema } });
 export function validateQuery(schema) {
-    return (req, res, next) => {
+    return describeFor('query', schema, (req, res, next) => {
         const { value, error } = schema.validate(req.query, {
             abortEarly: false,
             convert: true,
@@ -25,10 +28,10 @@ export function validateQuery(schema) {
         }
         req.validatedQuery = value;
         return next();
-    };
+    });
 }
 export function validateParams(schema) {
-    return (req, res, next) => {
+    return describeFor('path', schema, (req, res, next) => {
         const { value, error } = schema.validate(req.params, {
             abortEarly: false,
             convert: true,
@@ -47,10 +50,10 @@ export function validateParams(schema) {
         }
         req.validatedParams = value;
         return next();
-    };
+    });
 }
 export function validateBody(schema) {
-    return (req, res, next) => {
+    return describeFor('body', schema, (req, res, next) => {
         const { value, error } = schema.validate(req.body ?? {}, {
             abortEarly: false,
             convert: true,
@@ -70,5 +73,5 @@ export function validateBody(schema) {
         }
         req.validatedBody = value;
         return next();
-    };
+    });
 }

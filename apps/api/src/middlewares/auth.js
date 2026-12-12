@@ -27,7 +27,7 @@ export function checkOrigin(req, res, next) {
 
 // Pabrik middleware: Prisma disuntikkan, identitas selalu berasal dari sesi.
 export function requireAuth({ prisma }) {
-    return async (req, res, next) => {
+    return Object.assign(async (req, res, next) => {
         try {
             const token = readSessionToken(req);
             if (!token) {
@@ -54,5 +54,5 @@ export function requireAuth({ prisma }) {
         } catch (err) {
             return next(err);
         }
-    };
+    }, { openapi: { auth: true } });
 }

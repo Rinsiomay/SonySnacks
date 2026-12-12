@@ -7,8 +7,14 @@ Layanan FastAPI milik divisi Gen AI. Ada dua kemampuan AI yang dipakai aplikasi:
 | **Perkiraan omzet** minggu dan bulan berikutnya | Model deret waktu yang dilatih (SARIMAX + MA-56 kalender) | Dashboard Analitik, lewat job harian di apps/api | `POST /internal/forecast`, [`app/forecast.py`](app/forecast.py) |
 | **Bot pemilik** di Telegram/WhatsApp: catat penjualan dan barang masuk, cek stok, rekap per toko | Gen AI: Gemini *function calling* + pagar kode | Webhook di apps/api | [`apps/api/src/bot/nlu`](../api/src/bot/nlu), `POST /internal/interpret` (jalur lama) |
 
-Dokumentasi API yang bisa dicoba langsung (Swagger/OpenAPI): jalankan layanan lalu buka
-`http://127.0.0.1:8001/docs`. Skema mentah: `/openapi.json`.
+Dokumentasi API yang bisa dicoba langsung (Swagger/OpenAPI):
+- **ai-service (FastAPI):** jalankan layanan lalu buka `http://127.0.0.1:8001/docs`. Skema mentah ada di
+  `/openapi.json`.
+- **Backend (Express):** `http://localhost:3000/api/v1/docs`, berisi semua endpoint dashboard, katalog, dan
+  webhook bot. Di staging, alamatnya `https://<domain>/api/v1/docs` lewat Caddy.
+
+Di staging, ai-service sengaja tidak membuka port ke luar (hanya dipanggil api). Swagger-nya dibuka lewat
+terowongan SSM, atau dicoba lokal.
 
 ## 1. Masalah yang diselesaikan
 

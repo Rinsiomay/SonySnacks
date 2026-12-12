@@ -104,6 +104,21 @@ npm run dev      # mode pengembangan: nodemon, restart saat file berubah
 
 Server berjalan di `http://localhost:3000/api/v1` (port bisa diatur lewat `PORT` di `.env`, default 3000).
 
+### Dokumentasi API (Swagger)
+
+Buka `http://localhost:3000/api/v1/docs` untuk mencoba semua endpoint langsung dari browser. Spesifikasi
+OpenAPI 3.1 mentahnya ada di `/api/v1/openapi.json`.
+
+- Spesifikasi **dibangkitkan dari router dan validasi Joi yang dipasang** (`src/docs/openapi.js`). Path, method,
+  parameter, body, auth, dan header `Idempotency-Key` selalu sama dengan kode. Yang ditulis tangan hanya
+  ringkasan per route (`ROUTE_META`). `test/openapi.test.js` gagal bila ada route baru tanpa ringkasan.
+- **Route privat:** jalankan `POST /auth/login` dari halaman Swagger lebih dulu. Cookie sesi lalu dipakai
+  otomatis. Bila `ALLOWED_ORIGINS` diisi, tambahkan asal server ini (misalnya `http://localhost:3000`)
+  supaya permintaan yang mengubah data tidak ditolak `403`.
+- Bentuk respons lengkap tetap mengacu ke `docs/kontrak-api.md`.
+- Matikan dengan `API_DOCS=off` bila dokumentasi tidak boleh dibuka publik.
+- Layanan AI (FastAPI) punya Swagger sendiri di `/docs` milik `apps/ai-service`.
+
 ## Endpoint FS-03
 
 | Method | Route | Keterangan |
