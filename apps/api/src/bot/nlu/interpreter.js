@@ -30,7 +30,8 @@ export function maskPartners(texts, partners) {
     let masked = texts;
     for (const name of [...partners].sort((a, b) => b.length - a.length)) {
         if (name.trim().length < 3) continue;
-        const re = new RegExp(escapeRe(name), 'gi');
+        // Batas kata: "Toko A" tidak boleh menyamarkan "toko ambil".
+        const re = new RegExp(`(?<![\\p{L}\\p{N}])${escapeRe(name)}(?![\\p{L}\\p{N}])`, 'giu');
         if (!masked.some((t) => re.test(t))) continue;
         const token = `MITRA_${mapping.size + 1}`;
         masked = masked.map((t) => t.replace(re, token));
@@ -100,7 +101,10 @@ export function createLocalInterpreter({ prisma, chooser, historyLimit = 8 }) {
                 return { product_name_raw: name, product_id: product?.id ?? null, matched: Boolean(product), product };
             };
             const partnerArg = unmask(args.penerima, mapping);
-            const partner = said(partnerArg) ? partnerArg : null;
+            // Mitra terdaftar yang disebut di pesan SEKARANG (terdeteksi saat penyamaran, bukan oleh LLM).
+            // Bila LLM lupa mengisi penerima dan pesan menyebut tepat satu mitra, kode yang mengisinya.
+            const namedNow = [...new Set(masked.at(-1).match(/MITRA_\d+/g) ?? [])].map((t) => mapping.get(t));
+            const partner = said(partnerArg) ? partnerArg : (namedNow.length === 1 ? namedNow[0] : null);
 
             if (intent === 'cek_stok') {
                 const items = (args.produk ?? []).map(matchName).filter(Boolean)

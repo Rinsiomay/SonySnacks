@@ -32,7 +32,9 @@ for (;;) {
                 headers: { 'content-type': 'application/json', 'X-Telegram-Bot-Api-Secret-Token': secret },
                 body: JSON.stringify(update),
             });
-            console.log(`update ${update.update_id} -> ${res.status}`);
+            // chat_id dan nama depan ditampilkan supaya chat baru bisa didaftarkan ke TELEGRAM_OWNER_CHATS.
+            const chat = update.message?.chat;
+            console.log(`update ${update.update_id} chat_id=${chat?.id ?? '-'} (${chat?.first_name ?? '-'}) -> ${res.status}`);
         }
     } catch (err) {
         console.warn(`gagal: ${err.message}; coba lagi 3 detik`);

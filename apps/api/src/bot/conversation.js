@@ -161,6 +161,20 @@ function formatPeriod({ from, to }) {
 function formatSalesSummary({ period, partnerName, summary }) {
     const scope = partnerName ? ` untuk ${partnerName}` : '';
     if (summary.transactionCount === 0) return `Belum ada penjualan${scope} pada ${formatPeriod(period)}.`;
+    // Tanpa nama toko: dipecah per toko lalu total semua toko.
+    if (!partnerName && summary.partners.length > 1) {
+        const blocks = summary.partners.map((p) => [
+            `${p.name} (${p.transactionCount} transaksi): omzet ${rupiah(p.netSales)}, laba ${rupiah(p.profit)}`,
+            ...p.products.map((i) => `  - ${i.name} ${i.quantity} ${i.unit}`),
+        ].join('\n'));
+        return [
+            `Rekap penjualan semua toko, ${formatPeriod(period)}:`,
+            ...blocks,
+            `Total ${summary.transactionCount} transaksi: `
+                + summary.products.map((i) => `${i.name} ${i.quantity} ${i.unit}`).join(', ')
+                + `. Omzet ${rupiah(summary.netSales)}, laba ${rupiah(summary.profit)}.`,
+        ].join('\n');
+    }
     const lines = summary.products.map((p) => `- ${p.name}: ${p.quantity} ${p.unit}, `
         + `omzet ${rupiah(p.net_sales)}, laba ${rupiah(p.net_sales - p.cost_of_goods)}`);
     return [

@@ -63,3 +63,42 @@ test('katalog: nama resmi, alias kamus, typo satu kandidat; nama asing tidak dit
     assert.equal(c.match('seblak'), null);
     assert.equal(c.match(''), null);
 });
+
+test('summarizeSales: rincian per toko, filter produk hanya menghitung baris produk itu', async () => {
+    const { summarizeSales } = await import('../src/utils/sales-summary.js');
+    const line = (productId, productName, quantity, salePrice, purchasePrice) => ({
+        productId, productName, unit: 'bal', quantity, salePrice, purchasePrice, discountAmount: 0n, allocatedTransactionDiscount: 0n,
+    });
+    const rows = [
+        { partnerName: 'Toko A', items: [line('b', 'Basreng', 2, 14000n, 11000n), line('k', 'Kerupuk', 3, 10000n, 7000n)] },
+        { partnerName: 'Toko B', items: [line('b', 'Basreng', 5, 13500n, 11000n)] },
+        { partnerName: 'Toko A', items: [line('k', 'Kerupuk', 1, 10000n, 7000n)] },
+    ];
+    const prisma = { transaction: { findMany: async () => rows } };
+    const all = await summarizeSales(prisma, { fromDate: new Date(), toDate: new Date() });
+    assert.equal(all.netSales, 58000n + 67500n + 10000n);
+    assert.deepEqual(all.partners.map((p) => [p.name, p.transactionCount, p.netSales, p.profit]),
+        [['Toko A', 2, 68000n, 18000n], ['Toko B', 1, 67500n, 12500n]]);
+    const basreng = await summarizeSales(prisma, { fromDate: new Date(), toDate: new Date(), productIds: ['b'] });
+    assert.equal(basreng.transactionCount, 2);
+    assert.deepEqual(basreng.products.map((p) => [p.name, p.quantity]), [['Basreng', 7]]);
+});
+
+test('interpreter: mitra terdaftar di pesan sekarang mengisi penerima yang dilupakan LLM', async () => {
+    const { createLocalInterpreter } = await import('../src/bot/nlu/interpreter.js');
+    const prisma = {
+        product: { findMany: async () => [{ id: 'b', sku: 'SKU-0001', name: 'Basreng', unit: 'bal', stock: 9 }] },
+        partner: { findMany: async () => [{ name: 'Toko A' }, { name: 'Toko B' }, { name: 'Toko C' }] },
+    };
+    const sent = [];
+    const it = createLocalInterpreter({ prisma, chooser: { async chooseTool(input) {
+        sent.push(input.text);
+        return { name: 'ringkasan_penjualan', args: { produk: ['basreng'], periode: 'minggu ini' } };
+    } } });
+    const one = await it.interpret({ text: 'toko c minggu ini basreng berapa', business_date: '2026-12-12' });
+    assert.equal(sent[0], 'MITRA_1 minggu ini basreng berapa');
+    assert.equal(one.partner_name_raw, 'Toko C');
+    // Dua toko disebut: tidak ditebak.
+    const two = await it.interpret({ text: 'toko a sama toko b minggu ini basreng berapa', business_date: '2026-12-12' });
+    assert.equal(two.partner_name_raw, null);
+});

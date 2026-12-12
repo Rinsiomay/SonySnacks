@@ -108,9 +108,10 @@ test('nama mitra disamarkan ke LLM; produk dan mitra karangan LLM dibuang', asyn
         args: { items: [{ produk: 'seblak', jumlah: 3 }], penerima: 'toko Z' },
     });
     assert.equal(toolCalls[0].text, 'ambil kerupuk buat MITRA_1');
-    // "seblak" dan "toko Z" tidak ada di pesan: dibuang, jadi bot menanyakan produk dan penerima.
+    // "seblak" dan "toko Z" tidak ada di pesan: dibuang. Penerima diisi kode dari mitra terdaftar yang memang
+    // disebut di pesan, jadi bot hanya menanyakan produk.
     assert.match(reply, /produk apa/);
-    assert.match(reply, /ke siapa/);
+    assert.doesNotMatch(reply, /ke siapa/);
 });
 
 test('penjualan lewat Telegram tersimpan setelah YA; rekap bot sama dengan dashboard; riwayat dipakai', async () => {
