@@ -38,7 +38,21 @@ curl -s "https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/setWebhook" \
 
 - `TELEGRAM_OWNER_CHATS`: `chat_id:username` dipisah koma. Chat lain diabaikan tanpa balasan.
   `username` menunjuk akun admin yang tercatat sebagai pencatat transaksi dari bot.
-- Satu token bot hanya bisa punya satu penerima: webhook ini, atau `scripts/telegram-dev-poll.mjs` di laptop.
+- Satu token bot hanya bisa punya satu penerima: webhook ini, service `telegram-poller`, atau
+  `scripts/telegram-dev-poll.mjs` di laptop.
+
+### Staging tanpa domain
+
+Tanpa domain, Telegram tidak bisa memanggil webhook. Service `telegram-poller` (profil `polling`) mengambil
+update lewat `getUpdates` dan meneruskannya ke webhook api di jaringan internal, jadi kode yang diuji sama:
+
+```bash
+docker compose -f deploy/compose.yml --env-file deploy/.env --profile polling up -d
+```
+
+Port tidak perlu dibuka ke internet: bot, api, ai-service, dan job perkiraan hanya butuh koneksi keluar.
+Staging AWS (EC2 `sonysnacks-ai-staging`, Sydney) berjalan dengan cara ini. Kodenya ada di
+`/opt/sonysnacks/stack`, rahasianya di SSM Parameter Store `/sonysnacks/staging/*`, dan aksesnya hanya lewat SSM.
 
 WhatsApp (Kapso) memakai mekanisme yang sama di `/api/v1/webhooks/whatsapp`.
 
