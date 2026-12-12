@@ -1,0 +1,12 @@
+# {$DOMAIN} dengan nama domain sungguhan: Caddy mengambil sertifikat HTTPS otomatis (wajib untuk webhook
+# Telegram/WhatsApp). DOMAIN=localhost untuk mencoba di laptop.
+{$DOMAIN}, http://localhost {
+	encode gzip
+	# api langsung (termasuk /api/v1/webhooks/*); selain itu ke web.
+	handle /api/* {
+		reverse_proxy api:3000
+	}
+	handle {
+		reverse_proxy web:3000
+	}
+}
