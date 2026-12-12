@@ -102,3 +102,20 @@ test('interpreter: mitra terdaftar di pesan sekarang mengisi penerima yang dilup
     const two = await it.interpret({ text: 'toko a sama toko b minggu ini basreng berapa', business_date: '2026-12-12' });
     assert.equal(two.partner_name_raw, null);
 });
+
+test('interpreter: kata tanya dan nama toko yang disalin model sebagai produk dibuang (eval tr-018)', async () => {
+    const { createLocalInterpreter } = await import('../src/bot/nlu/interpreter.js');
+    const prisma = {
+        product: { findMany: async () => [{ id: 'b', sku: 'SKU-0001', name: 'Basreng', unit: 'bal', stock: 9 }] },
+        partner: { findMany: async () => [{ name: 'Toko C' }] },
+    };
+    const chooser = (name, args) => ({ async chooseTool() { return { name, args }; } });
+    const recap = await createLocalInterpreter({ prisma, chooser: chooser('ringkasan_penjualan',
+        { produk: ['basreng', 'berapa', 'Toko C'], penerima: 'Toko C', periode: 'minggu ini' }) })
+        .interpret({ text: 'toko c minggu ini basreng berapa', business_date: '2026-12-12' });
+    assert.deepEqual(recap.items.map((i) => i.product_name_raw), ['basreng']);
+    assert.equal(recap.partner_name_raw, 'Toko C');
+    const stock = await createLocalInterpreter({ prisma, chooser: chooser('cek_stok', { produk: ['stok', 'brp'] }) })
+        .interpret({ text: 'stok brp', business_date: '2026-12-12' });
+    assert.deepEqual(stock.items, []);
+});

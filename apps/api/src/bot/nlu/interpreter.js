@@ -48,6 +48,9 @@ function unmask(value, mapping) {
 const lower = (s) => String(s ?? '').toLowerCase();
 // Nama yang jelas penerima ("toko a", "sales B"): bila LLM menaruhnya sebagai produk, dipindah ke penerima.
 const RECIPIENT_RE = /^(toko|tk|sales|warung|agen|mitra)\b/i;
+// Kata tanya dan pengisi yang kadang ikut disalin model sebagai produk ("toko c basreng berapa").
+const NOT_PRODUCT = new Set(['berapa', 'brp', 'berapaan', 'apa', 'apa aja', 'apa saja', 'aja', 'saja', 'semua',
+    'semuanya', 'sisa', 'stok', 'stock', 'laku', 'terjual']);
 function cleanQuantity(q) {
     return typeof q === 'number' && Number.isFinite(q) ? q : null;
 }
@@ -96,8 +99,10 @@ export function createLocalInterpreter({ prisma, chooser, historyLimit = 8 }) {
                 const name = unmask(raw, mapping);
                 // Satuan bukan produk: "toko A ambil 5 bal" tidak menyebut produk.
                 // Nama yang tidak ada di percakapan adalah karangan LLM: dibuang, bukan "produk tidak dikenal".
-                if (!name || UNITS.includes(lower(name)) || !said(name)) return null;
+                if (!name || UNITS.includes(lower(name)) || NOT_PRODUCT.has(lower(name).trim()) || !said(name)) return null;
                 const product = catalog.match(name);
+                // Nama penerima ("toko C", "sales B") bukan produk; penerimanya sudah dibaca terpisah.
+                if (!product && RECIPIENT_RE.test(name)) return null;
                 return { product_name_raw: name, product_id: product?.id ?? null, matched: Boolean(product), product };
             };
             const partnerArg = unmask(args.penerima, mapping);
