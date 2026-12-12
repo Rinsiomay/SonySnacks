@@ -1,0 +1,130 @@
+// Penerjemah pesan di dalam api (menggantikan panggilan HTTP ke ai-service).
+// LLM memilih tool dan mengisi parameter; kode di sini memasang semua pagar:
+// - nama produk/penerima/periode yang tidak benar-benar ada di percakapan dibuang;
+// - produk dicocokkan ke katalog PostgreSQL lewat kamus (catalog.js), tidak pernah ditebak;
+// - missing_fields, mentioned_date, dan period dihitung dengan aturan (dates.js), bukan LLM;
+// - nama mitra terdaftar disamarkan (MITRA_n) sebelum teks dikirim ke LLM eksternal.
+// Bentuk hasil sama dengan kontrak §12 /internal/interpret, ditambah period untuk tanya_ringkasan.
+import { AiServiceError } from '../../clients/ai-service.js';
+import { createCatalog } from './catalog.js';
+import { findPeriod, mentionedDate } from './dates.js';
+import { LlmError, UNITS } from './llm.js';
+
+export const PROFILE_NOT_READY = 'Maaf, informasi profil usaha dan SOP belum tersedia di bot. '
+    + 'Silakan cek dashboard atau hubungi pengelola.';
+const TOOL_TO_INTENT = {
+    catat_penjualan: 'catat_penjualan',
+    catat_barang_masuk: 'catat_barang_masuk',
+    cek_stok: 'cek_stok',
+    ringkasan_penjualan: 'tanya_ringkasan',
+    info_usaha: 'tanya_profil',
+    di_luar_konteks: 'di_luar_konteks',
+};
+
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+export function maskPartners(texts, partners) {
+    const mapping = new Map(); // token -> nama
+    let masked = texts;
+    for (const name of [...partners].sort((a, b) => b.length - a.length)) {
+        if (name.trim().length < 3) continue;
+        const re = new RegExp(escapeRe(name), 'gi');
+        if (!masked.some((t) => re.test(t))) continue;
+        const token = `MITRA_${mapping.size + 1}`;
+        masked = masked.map((t) => t.replace(re, token));
+        mapping.set(token, name);
+    }
+    return { masked, mapping };
+}
+function unmask(value, mapping) {
+    if (typeof value !== 'string') return null;
+    let out = value;
+    for (const [token, name] of mapping) out = out.replaceAll(token, name);
+    return out.trim() || null;
+}
+const lower = (s) => String(s ?? '').toLowerCase();
+function cleanQuantity(q) {
+    return typeof q === 'number' && Number.isFinite(q) ? q : null;
+}
+
+export function createLocalInterpreter({ prisma, chooser, historyLimit = 8 }) {
+    async function loadCatalog() {
+        const [products, partners] = await Promise.all([
+            prisma.product.findMany({
+                where: { active: true },
+                select: { id: true, sku: true, name: true, unit: true, stock: true },
+                orderBy: [{ name: 'asc' }, { id: 'asc' }],
+            }),
+            prisma.partner.findMany({ where: { active: true }, select: { name: true } }),
+        ]);
+        return { catalog: createCatalog(products), partners: partners.map((p) => p.name) };
+    }
+
+    return {
+        // history: [{ role: 'user' | 'bot', text }] tanpa pesan sekarang. Melempar AiServiceError bila LLM gagal,
+        // supaya conversation.js membalas "Layanan AI belum tersedia" seperti sebelumnya.
+        async interpret({ text, business_date: businessDate, history = [] }) {
+            const recent = history.slice(-historyLimit);
+            const { catalog, partners } = await loadCatalog();
+            const { masked, mapping } = maskPartners([...recent.map((h) => h.text), text], partners);
+            let call;
+            try {
+                call = await chooser.chooseTool({
+                    history: recent.map((h, i) => ({ role: h.role, text: masked[i] })),
+                    text: masked.at(-1),
+                });
+            } catch (err) {
+                if (err instanceof LlmError) throw new AiServiceError(err.message, err);
+                throw err;
+            }
+            // Pagar "ada di percakapan": hanya kata dari pesan pemilik (bukan balasan bot) yang sah.
+            const ownerText = lower([...recent.filter((h) => h.role === 'user').map((h) => h.text), text].join('\n'));
+            const said = (value) => Boolean(value) && ownerText.includes(lower(value).trim());
+
+            const intent = TOOL_TO_INTENT[call.name] ?? 'di_luar_konteks';
+            const args = call.args ?? {};
+            const base = { intent, items: [], partner_name_raw: null, missing_fields: [], llm_model: call.model ?? null };
+            if (intent === 'di_luar_konteks') return base;
+            if (intent === 'tanya_profil') return { ...base, answer_text: PROFILE_NOT_READY };
+
+            const matchName = (raw) => {
+                const name = unmask(raw, mapping);
+                // Satuan bukan produk: "toko A ambil 5 bal" tidak menyebut produk.
+                // Nama yang tidak ada di percakapan adalah karangan LLM: dibuang, bukan "produk tidak dikenal".
+                if (!name || UNITS.includes(lower(name)) || !said(name)) return null;
+                const product = catalog.match(name);
+                return { product_name_raw: name, product_id: product?.id ?? null, matched: Boolean(product), product };
+            };
+            const partnerArg = unmask(args.penerima, mapping);
+            const partner = said(partnerArg) ? partnerArg : null;
+
+            if (intent === 'cek_stok') {
+                const items = (args.produk ?? []).map(matchName).filter(Boolean)
+                    .map(({ product, ...i }) => ({ ...i, stock: product?.stock ?? null }));
+                return { ...base, items };
+            }
+            if (intent === 'tanya_ringkasan') {
+                const items = (args.produk ?? []).map(matchName).filter(Boolean).map(({ product, ...i }) => i);
+                // Periode dari ungkapan yang disalin model (boleh dari riwayat, "kalau kerupuk?"), tetapi tanggalnya
+                // tetap dihitung aturan. Ungkapan yang tidak ada di percakapan diabaikan, pesan sekarang yang dibaca.
+                const phrase = said(args.periode) ? args.periode : text;
+                return { ...base, items, partner_name_raw: partner, period: findPeriod(phrase, businessDate) };
+            }
+            // catat_penjualan / catat_barang_masuk
+            const items = (args.items ?? []).map((entry) => {
+                const m = matchName(entry?.produk);
+                if (!m) return null;
+                const { product, ...item } = m;
+                return { ...item, quantity: cleanQuantity(entry.jumlah), unit: UNITS.includes(entry.satuan) ? entry.satuan : null };
+            }).filter(Boolean);
+            const missing = [];
+            if (items.length === 0) missing.push('produk');
+            // Tanpa produk, jumlah hanya dianggap ada bila pesan menyebut angka ("toko A ambil 5 bal").
+            if (items.some((i) => i.quantity === null) || (items.length === 0 && !/\d/.test(text))) missing.push('jumlah');
+            const result = { ...base, items, missing_fields: missing, mentioned_date: mentionedDate(text, businessDate) };
+            if (intent === 'catat_barang_masuk') return result;
+            if (!partner && args.pembeli_langsung !== true) missing.push('penerima');
+            return { ...result, partner_name_raw: partner };
+        },
+    };
+}

@@ -585,7 +585,7 @@ test('cek_stok memakai stok dari ai-service', async () => {
 test('di luar konteks, produk/mitra tidak dikenal, data kurang, dan stok kurang dibalas sopan tanpa menulis', async () => {
     const start = await counts();
     aiQueue.push({ status: 200, body: aiBody('di_luar_konteks') });
-    assert.match(await say('rekap minggu ini'), /hanya untuk cek stok, catat penjualan, dan catat barang masuk/);
+    assert.match(await say('rekap minggu ini'), /untuk cek stok, catat penjualan, catat barang masuk, dan rekap/);
 
     aiQueue.push({ status: 200, body: aiBody('catat_penjualan', {
         items: [aiItem(null, { matched: false, raw: 'seblak', quantity: 3 })],

@@ -2,9 +2,14 @@
 // draf penjualan per nomor pemilik dan id pesan yang sudah diproses, umur 10 menit
 // (masa berlaku preview kontrak §6). Hilang saat restart, hanya untuk satu proses.
 
-export function createBotMemory({ ttlMs = 600000, now = () => Date.now() } = {}) {
+// Riwayat percakapan: beberapa giliran terakhir per nomor (pesan pemilik dan balasan bot) supaya rujukan
+// seperti "itu" atau "kalau kerupuk?" bisa dipahami. Kedaluwarsa setelah historyTtlMs tanpa pesan baru.
+export function createBotMemory({
+    ttlMs = 600000, now = () => Date.now(), historyTtlMs = 1800000, historyTurns = 10,
+} = {}) {
     const seen = new Map(); // messageId -> waktu pertama diterima
     const drafts = new Map(); // sender -> draft
+    const histories = new Map(); // sender -> { at, turns: [{ role, text }] }
 
     function purgeSeen(current) {
         for (const [id, at] of seen) {
@@ -34,6 +39,18 @@ export function createBotMemory({ ttlMs = 600000, now = () => Date.now() } = {})
         },
         deleteDraft(sender) {
             drafts.delete(sender);
+        },
+        getHistory(sender) {
+            const h = histories.get(sender);
+            if (!h || now() - h.at > historyTtlMs) return [];
+            return [...h.turns];
+        },
+        pushTurn(sender, role, text) {
+            const current = now();
+            const h = histories.get(sender);
+            const turns = h && current - h.at <= historyTtlMs ? h.turns : [];
+            turns.push({ role, text: String(text) });
+            histories.set(sender, { at: current, turns: turns.slice(-historyTurns) });
         },
     };
 }
