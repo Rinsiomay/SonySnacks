@@ -117,7 +117,7 @@ export function validateForecastPayload(payload, todayYmd) {
   return { rows, errors };
 }
 
-async function writeForecasts(prisma, rows) {
+export async function writeForecasts(prisma, rows) {
   return prisma.$transaction(async (tx) => {
     // Tanpa unique key, kunci ini mencegah dua impor bersamaan membuat baris ganda.
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('revenue_forecasts_import'))`;

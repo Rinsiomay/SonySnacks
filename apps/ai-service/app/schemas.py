@@ -43,3 +43,53 @@ class InterpretResponse(BaseModel):
         default=None, description="Hanya untuk tanya_ringkasan: rentang yang ditanyakan, bawaan awal bulan s.d. hari ini.")
     mentioned_date: Optional[date] = Field(
         default=None, description="Tanggal yang disebut pesan (ISO), atau null bila pesan tidak menyebut tanggal.")
+
+
+# --- Peramalan omzet (POST /internal/forecast) ---------------------------------------------------
+
+class DailyRevenue(BaseModel):
+    date: date
+    # Rupiah; null = hari tanpa data (bukan nol). Model DS menangani hari kosong sendiri.
+    revenue: Optional[int] = Field(default=None, ge=0)
+
+
+class ForecastRequest(BaseModel):
+    as_of_date: date
+    model: Literal["hybrid", "sarimax"] = "hybrid"
+    # Cukup ±1 tahun ke belakang; batas atas mencegah payload raksasa.
+    history: List[DailyRevenue] = Field(min_length=1, max_length=4000)
+
+
+class ForecastRecord(BaseModel):
+    """Satu baris siap simpan ke revenue_forecasts (kontrak §9)."""
+    horizon: Literal["week", "month"]
+    period_from: date
+    period_to: date
+    revenue: Optional[int] = None
+    status: Literal["available", "insufficient_data"]
+    method: Optional[str] = None
+    reason: Optional[str] = None
+    updated_at: str
+
+
+class ForecastInterval(BaseModel):
+    horizon: Literal["week", "month"]
+    period_from: date
+    period_to: date
+    status: str
+    omzet_rendah: Optional[int] = None
+    omzet_tengah: Optional[int] = None
+    omzet_tinggi: Optional[int] = None
+    laba_perkiraan: Optional[int] = None
+    margin_asumsi_pct: Optional[float] = None
+    keyakinan: str
+    alasan_keyakinan: Optional[str] = None
+    method: Optional[str] = None
+
+
+class ForecastResponse(BaseModel):
+    as_of_date: date
+    model: Literal["hybrid", "sarimax"]
+    forecasts: List[ForecastRecord]
+    intervals: List[ForecastInterval]
+    guidance: str

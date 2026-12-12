@@ -11,10 +11,20 @@ from fastapi.responses import JSONResponse
 from .catalog import Catalog, db_catalog, fixture_catalog
 from .config import env
 from .llm import GeminiExtractor, LLMError
-from .schemas import InterpretRequest, InterpretResponse
+from .forecast import ForecastError, forecast
+from .schemas import ForecastRequest, ForecastResponse, InterpretRequest, InterpretResponse
 from .service import Extractor, interpret
 
-app = FastAPI(title="Sony Snack ai-service", version="0.1.0")
+app = FastAPI(
+    title="Sony Snack ai-service",
+    version="0.2.0",
+    description=(
+        "Layanan AI internal untuk apps/api. Semua endpoint /internal/* butuh header X-Internal-Key.\n\n"
+        "- `POST /internal/interpret`: pesan pemilik menjadi intent dan data terstruktur (Gemini).\n"
+        "- `POST /internal/forecast`: perkiraan omzet minggu dan bulan berikutnya "
+        "(model SARIMAX + MA-56 dari tim Data Science)."
+    ),
+)
 
 _extractor = None
 
@@ -75,6 +85,21 @@ async def llm_error_handler(_, exc: LLMError):
     )
 
 
+@app.exception_handler(ForecastError)
+async def forecast_error_handler(_, exc: ForecastError):
+    return JSONResponse(
+        status_code=422,
+        media_type="application/problem+json",
+        content={
+            "type": "about:blank",
+            "title": "Unprocessable Entity",
+            "status": 422,
+            "detail": str(exc),
+            "code": "FORECAST_INPUT_INVALID",
+        },
+    )
+
+
 @app.get("/health")
 def health():
     return {"status": "ok", "catalog": "database" if env("DATABASE_URL") else "contoh"}
@@ -88,3 +113,14 @@ def interpret_endpoint(
 ) -> InterpretResponse:
     return interpret(req.text, catalog, extractor, req.business_date,
                      summary_enabled=env("AI_INTENT_TANYA_RINGKASAN") == "1")
+
+
+@app.post("/internal/forecast", response_model=ForecastResponse, dependencies=[Depends(require_internal_key)])
+def forecast_endpoint(req: ForecastRequest) -> ForecastResponse:
+    """Perkiraan omzet minggu dan bulan kalender berikutnya sesudah as_of_date.
+
+    Data kurang (gerbang DS: >=14 hari teramati dari 28 hari terakhir, >=60 hari total) menghasilkan
+    status insufficient_data beserta alasannya, bukan angka tebakan.
+    """
+    history = [{"date": h.date, "revenue": h.revenue} for h in req.history]
+    return forecast(history, req.as_of_date, req.model)
