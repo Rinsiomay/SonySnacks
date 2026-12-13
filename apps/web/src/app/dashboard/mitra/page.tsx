@@ -4,10 +4,14 @@ import { redirect } from "next/navigation";
 import { AdminShell } from "@/components/features/navigation/admin-shell";
 import { partnersHref } from "@/components/features/navigation/navigation-link";
 import { PartnerDetail } from "@/components/features/partners/partner-detail";
-import { PartnerList } from "@/components/features/partners/partner-list";
+import { PartnerList, PartnersHeading } from "@/components/features/partners/partner-list";
 import { PartnerProfileEditor } from "@/components/features/partners/partner-profile-editor";
 import { partnerUrl, type PartnerView } from "@/components/features/partners/partner-url";
 import { PriceReferenceEditor } from "@/components/features/partners/price-reference-editor";
+import { PageData } from "@/components/shared/page-data";
+import { PageDataSnapshot } from "@/components/shared/page-data-cache";
+import { PageBackLink, PageHeader } from "@/components/shared/page-header";
+import { pageDataKey } from "@/lib/page-data-key";
 import { getAllPriceReferences, getPartner, getPartners } from "@/lib/partners";
 import { getActiveProducts } from "@/lib/products";
 import { getCurrentSession } from "@/lib/session";
@@ -37,10 +41,37 @@ export default async function PartnersPage({ searchParams }: { searchParams: Pro
   };
   if (params.demo !== undefined) redirect(partnerUrl({ ...query, partner: id, mode }));
 
-  const list = await getPartners(query);
+  const formView = mode === "tambah" || Boolean(id && (mode === "edit" || mode === "harga"));
+  const title = mode === "tambah" ? "Tambah Mitra"
+    : !id ? undefined
+      : mode === "edit" ? "Edit Mitra" : mode === "harga" ? "Kelola Harga Acuan" : "Detail Mitra";
+  const loading = id && mode === "harga" ? "Memuat harga acuan" : "Memuat data mitra";
+  const cacheKey = await pageDataKey(partnerUrl({ ...query, partner: id, mode }));
+  const heading = title ? (
+    <div className="grid gap-asah-5">
+      <PageBackLink href={partnerUrl({ ...query, partner: id && formView ? id : undefined })} label="Mitra" />
+      <PageHeader variant="plain" title={title} />
+    </div>
+  ) : <PartnersHeading />;
+
+  return (
+    <AdminShell name={session.name} currentHref={partnersHref} hideMobileNavigation={formView} mainClassName="gap-asah-14 py-asah-20">
+      <PageData cacheKey={cacheKey} heading={heading} loading={loading} readOnlyWhileRefreshing={formView}>
+        <PartnersData cacheKey={cacheKey} query={query} id={id} mode={mode} />
+      </PageData>
+    </AdminShell>
+  );
+}
+
+async function PartnersData({ cacheKey, query: requestedQuery, id, mode }: {
+  cacheKey: string;
+  query: PartnerView;
+  id?: string;
+  mode?: PartnerView["mode"];
+}) {
+  const list = await getPartners(requestedQuery);
   const lastPage = Math.max(1, Math.ceil(list.total / list.page_size));
-  query.page = Math.min(list.page, lastPage);
-  query.page_size = list.page_size;
+  const query = { ...requestedQuery, page: Math.min(list.page, lastPage), page_size: list.page_size };
 
   let screen;
   if (mode === "tambah") {
@@ -66,10 +97,5 @@ export default async function PartnersPage({ searchParams }: { searchParams: Pro
     screen = <PartnerList result={list} query={query} hasPartners={hasPartners} />;
   }
 
-  const formView = mode === "tambah" || Boolean(id && (mode === "edit" || mode === "harga"));
-  return (
-    <AdminShell name={session.name} currentHref={partnersHref} hideMobileNavigation={formView} mainClassName="gap-asah-14 py-asah-20">
-      {screen}
-    </AdminShell>
-  );
+  return <PageDataSnapshot cacheKey={cacheKey}>{screen}</PageDataSnapshot>;
 }

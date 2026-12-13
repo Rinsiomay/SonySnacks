@@ -45,7 +45,7 @@ export function PartnerList({ result, query, hasPartners }: { result: PartnerLis
 
   return (
     <>
-      <PageHeader variant="plain" breadcrumb={<span className="font-bold uppercase">Workspace inventori</span>} title="Mitra" description="Kelola toko dan sales yang bisa dipilih saat mencatat penjualan." />
+      <PartnersHeading />
       {hasPartners && (
         <Link href={addHref} className={buttonClassName({ className: "w-full min-[810px]:w-fit" })}>
           <Plus aria-hidden="true" size={17} /> Tambah mitra
@@ -113,5 +113,12 @@ export function PartnerList({ result, query, hasPartners }: { result: PartnerLis
         {total > page_size && <Pagination key={partnerUrl(query)} href={partnerUrl(query)} label="Paginasi mitra" page={page} lastPage={Math.ceil(total / page_size)} />}
       </section>
     </>
+  );
+}
+
+export function PartnersHeading() {
+  return (
+    <PageHeader variant="plain" breadcrumb={<span className="font-bold uppercase">Workspace inventori</span>}
+      title="Mitra" description="Kelola toko dan sales yang bisa dipilih saat mencatat penjualan." />
   );
 }

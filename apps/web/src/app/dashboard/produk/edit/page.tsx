@@ -4,9 +4,12 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 
 import { EditProductForm } from "@/components/features/inventory/edit-product-form";
+import { InventoryWizardShell } from "@/components/features/inventory/inventory-wizard-shell";
 import { productsUrl } from "@/components/features/inventory/product-url";
 import { buttonClassName } from "@/components/shared/button";
-import { SonySnackBrand } from "@/components/shared/sony-snack-brand";
+import { PageData } from "@/components/shared/page-data";
+import { PageDataSnapshot } from "@/components/shared/page-data-cache";
+import { pageDataKey } from "@/lib/page-data-key";
 import { getProduct, getProductOptions, type ProductQuery } from "@/lib/products";
 import { getCurrentSession } from "@/lib/session";
 
@@ -31,31 +34,50 @@ export default async function EditProductPage({ searchParams }: { searchParams: 
     page: Number.isSafeInteger(page) && page > 1 ? page : undefined,
     page_size: Number.isSafeInteger(pageSize) && pageSize > 0 && pageSize <= 100 ? pageSize : undefined,
   };
-  const product = await getProduct(first(params.product) ?? "");
+  const productId = first(params.product) ?? "";
+  if (!productId) redirect(productsUrl(query));
+  const fromDetail = first(params.from) === "detail";
+  const cacheKey = await pageDataKey("/dashboard/produk/edit", { query, productId, fromDetail });
+  const backHref = productsUrl({ ...query, product: fromDetail ? productId : undefined });
+  return (
+    <InventoryWizardShell name={session.name} editing>
+      <PageData cacheKey={cacheKey} heading={<EditProductHeading backHref={backHref} />} loading="Memuat data produk" readOnlyWhileRefreshing>
+        <EditProductData cacheKey={cacheKey} query={query} productId={productId} fromDetail={fromDetail} />
+      </PageData>
+    </InventoryWizardShell>
+  );
+}
+
+async function EditProductData({ cacheKey, query, productId, fromDetail }: {
+  cacheKey: string; query: ProductQuery; productId: string; fromDetail: boolean;
+}) {
+  const product = await getProduct(productId);
   if (!product) redirect(productsUrl(query));
   const categories = (await getProductOptions("category")).map(option => option.name);
   const detail = { ...query, product: product.id };
   const detailHref = productsUrl(detail);
-  const backHref = first(params.from) === "detail" ? detailHref : productsUrl(query);
+  const backHref = fromDetail ? detailHref : productsUrl(query);
 
   return (
-    <div className="min-h-dvh bg-asah-surface font-asah-sans text-asah-ink">
-      <header className="flex min-h-[72px] items-center justify-between gap-asah-12 bg-asah-ink px-asah-20 py-asah-10 text-asah-white min-[810px]:min-h-asah-64 min-[810px]:px-asah-32">
-        <SonySnackBrand variant="masthead" />
-        <p className="text-right text-xs font-medium wrap-break-word">{session.name}</p>
-      </header>
-      <main className="mx-auto grid w-full max-w-[944px] gap-asah-16 px-asah-20 pt-asah-20 pb-asah-24 min-[810px]:px-asah-24 min-[810px]:pt-asah-24 min-[810px]:pb-asah-32">
-        <Link href={backHref} className={buttonClassName({ variant: "ghost", className: "justify-self-start px-0! text-asah-action-strong!" })}>
-          <ArrowLeft aria-hidden="true" size={16} /> Kembali
-        </Link>
-        <div className="grid gap-asah-5">
-          <p className="text-asah-dashboard-kicker font-semibold tracking-[1.2px] text-asah-action-strong uppercase">Produk &amp; Stok</p>
-          <h1 className="text-asah-dashboard-heading font-bold tracking-tight min-[810px]:text-asah-dashboard-heading-desktop">Edit Produk</h1>
-          <p className="text-[13px] text-asah-text-secondary">{product.name} · SKU {product.sku}</p>
-        </div>
-        <EditProductForm key={product.id} product={product} categories={categories}
-          backHref={backHref} detailHref={detailHref} savedHref={productsUrl({ ...detail, edited: true })} />
-      </main>
-    </div>
+    <PageDataSnapshot cacheKey={cacheKey}>
+      <EditProductHeading backHref={backHref} description={`${product.name} · SKU ${product.sku}`} />
+      <EditProductForm key={product.id} product={product} categories={categories}
+        backHref={backHref} detailHref={detailHref} savedHref={productsUrl({ ...detail, edited: true })} />
+    </PageDataSnapshot>
+  );
+}
+
+function EditProductHeading({ backHref, description }: { backHref: string; description?: string }) {
+  return (
+    <>
+      <Link href={backHref} className={buttonClassName({ variant: "ghost", className: "justify-self-start px-0! text-asah-action-strong!" })}>
+        <ArrowLeft aria-hidden="true" size={16} /> Kembali
+      </Link>
+      <div className="grid gap-asah-5">
+        <p className="text-asah-dashboard-kicker font-semibold tracking-[1.2px] text-asah-action-strong uppercase">Produk &amp; Stok</p>
+        <h1 className="text-asah-dashboard-heading font-bold tracking-tight min-[810px]:text-asah-dashboard-heading-desktop">Edit Produk</h1>
+        {description && <p className="text-[13px] text-asah-text-secondary">{description}</p>}
+      </div>
+    </>
   );
 }

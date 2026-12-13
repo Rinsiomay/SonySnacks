@@ -1,5 +1,3 @@
-import { AdminShell } from "@/components/features/navigation/admin-shell";
-import { analyticsHref } from "@/components/features/navigation/navigation-link";
 import { PageHeader } from "@/components/shared/page-header";
 import { RevenueForecastPanel } from "@/components/shared/revenue-forecast";
 import { RevenueSimulationLabel } from "@/components/shared/revenue-simulation-label";
@@ -9,8 +7,18 @@ import type { ReportPeriod } from "@/lib/report-period";
 import { AnalyticsFilters } from "./analytics-filters";
 import { RevenueChart, RevenueTable } from "./revenue-trend";
 
-export function AnalyticsScreen({ name, dates, groupBy, result, validDates, error }: {
-  name: string;
+export function AnalyticsHeading() {
+  return (
+    <PageHeader
+      title="Analitik"
+      breadcrumb={<p className="font-bold uppercase">Workspace inventori</p>}
+      description="Pantau tren pendapatan penjualan dan perkiraan periode berikutnya."
+      variant="plain"
+    />
+  );
+}
+
+export function AnalyticsScreen({ dates, groupBy, result, validDates, error }: {
   dates: ReportPeriod;
   groupBy: AnalyticsGroup;
   result: AnalyticsResult;
@@ -18,14 +26,9 @@ export function AnalyticsScreen({ name, dates, groupBy, result, validDates, erro
   error?: string;
 }) {
   return (
-    <AdminShell name={name} currentHref={analyticsHref} mainClassName="gap-asah-16 py-asah-20">
+    <>
       <div className="space-y-asah-10">
-        <PageHeader
-          title="Analitik"
-          breadcrumb={<p className="font-bold uppercase">Workspace inventori</p>}
-          description="Pantau tren pendapatan penjualan dan perkiraan periode berikutnya."
-          variant="plain"
-        />
+        <AnalyticsHeading />
         {result.data_mode === "dummy" && <RevenueSimulationLabel />}
       </div>
       <div className="grid min-w-0 items-start gap-asah-16 min-[1100px]:grid-cols-[minmax(0,1fr)_290px]">
@@ -43,6 +46,6 @@ export function AnalyticsScreen({ name, dates, groupBy, result, validDates, erro
         </section>
         <RevenueForecastPanel forecasts={result.forecasts} />
       </div>
-    </AdminShell>
+    </>
   );
 }

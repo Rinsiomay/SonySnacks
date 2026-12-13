@@ -107,6 +107,9 @@ Pengelola masuk dengan username dan kata sandi. Dashboard membuka akses cepat ke
 
 - [ ] Kredensial yang benar membuka Dashboard. Kredensial salah menampilkan pesan di login. Kontrol tampil/sembunyikan kata sandi bekerja dan status menunggu terlihat saat permintaan berjalan.
 - [ ] Sesi yang tidak berlaku mengarahkan pengguna ke login dan akses API privat ditolak. Logout mengakhiri sesi server.
+- [ ] Pintasan **Tambah Produk** di Dashboard membuka wizard tambah produk yang juga bisa dibuka dari Produk & Stok.
+- [ ] Setelah sesi pengelola terverifikasi, judul dan navigasi sesuai layar tampil selama konten dimuat. Di desktop, sidebar tetap tersedia. Di HP, layar dengan navigasi bawah tetap menampilkannya. Wizard menampilkan header dan navigasi wizard.
+- [ ] Indikator memuat tampil di tengah area konten jika belum ada hasil. Saat layar dan filter yang sama dibuka ulang dalam sesi pada tab yang sama, hasil terakhir langsung tampil sambil mengambil data terbaru. Isian yang bergantung pada data terbaru dapat diedit setelah pembaruan selesai.
 - [ ] Ringkasan awal memakai awal bulan berjalan sampai hari ini dalam zona usaha. Masa tanpa penjualan menunjukkan omzet dan laba `Rp0`. Jumlah produk aktif tetap mengikuti data produk.
 - [ ] Aktivitas penjualan menunjukkan nomor, penerima, waktu, dan nilai penjualan setelah diskon. Barang masuk menunjukkan identitas produk dan jumlah bersatuan. Tautan riwayat dan analitik membuka tujuan yang sesuai.
 
@@ -191,6 +194,7 @@ Setiap stok keluar dalam alur gudang dicatat sebagai penjualan. Pengelola memili
 **Kriteria penerimaan**
 
 - [ ] Cabang mitra mewajibkan toko atau sales aktif. Cabang tanpa mitra menerima nama opsional dan tidak membuat data master baru. Nama kosong tampil sebagai **Pembeli langsung** di tampilan transaksi.
+- [ ] Pintasan **Catat Penjualan** pada daftar Produk & Stok membuka wizard yang sama dengan pintasan Dashboard.
 - [ ] Satu transaksi dapat memiliki item dengan sumber harga berbeda. Tampilkan sumber harga yang benar-benar dipakai. Bila harga tidak bisa ditentukan, tandai item yang perlu diisi sebelum lanjut.
 - [ ] Edit harga pada satu penjualan hanya mengubah harga transaksi tersebut. Jumlah, satuan, modal, harga jual, dan sumber harga tercatat per item.
 - [ ] Pratinjau menampilkan penerima, tanggal, produk, jumlah, stok sebelum dan sesudah, serta ringkasan angka. Kembali atau Ubah mempertahankan isian. Konfirmasi menyajikan nomor penjualan, total akhir, hasil stok aktual, dan tautan Lihat transaksi.
@@ -552,6 +556,29 @@ Papan di atas tersusun per fitur. Daftar ini memetakan pekerjaan layar web di da
 | Penyesuaian Stok (induk: Produk & Stok pada Detail Produk, pemicu: tombol Sesuaikan stok) | Wizard | Desktop/HP: Isi `TM2N0`/`D6LFy`, pilihan alasan `IDQde`/`AAGcS`, jumlah tidak valid `u8UBNq`/`Zox7x`, alasan wajib `HJobL`/`v72Aup`, tanpa perubahan `d4z23N`/`H7fLb3`, siap diperiksa `VnmRv`/`HPx2k`, Periksa `Day4r`/`D3hvT5`, stok berubah `FTrAB`/`r7CDW`, Berhasil `IPoOx`/`Q3g88k`. Indikator langkah bersama `eQ8Px` | FS-10 | Penyesuaian stok (§3), riwayat per produk (§7), mock `src/lib/products.ts` | Frontend data mock |
 | Catat Penjualan (induk: Dashboard, pemicu: tombol Catat penjualan) | Wizard | Desktop `pbjGZ`, HP `mPRt6`. Mitra desktop/HP `xxyQn`/`ngDCw`, `taWDd`/`B1lxo`, `CVrhE`/`lNrK6`. Tanpa mitra `ZpoDG`/`qtv6d`, `MJ3yH`/`V7hDq`, `s1LBJr`/`j2fVG`. Berhasil untuk kedua pembeli `gOlo3`/`XR7up`. Harga manual `u22RA`/`V6X6j`. Diskon item dan transaksi HP `y2wIu`, `z2jbcR`. Pesan stok kurang `kCLzC`. Peringatan, pemulihan pratinjau, dan varian field lain menyatu dalam langkah terkait. | FS-06 | Catat penjualan (§6) | Frontend data mock, draft PR |
 | Koreksi Transaksi (induk: Riwayat/detail transaksi, pemicu: aksi Koreksi) | Wizard | Desktop/HP pada `bgxA8`/`VdQ8C`: penjualan Ubah `cFWwr`/`mj5h7`, Periksa `CsG8N`/`psc8H`, Selesai `cZeW2`/`vdnI9`; barang masuk Ubah `ZPZtF`/`nA0TX`, Periksa `rSzEZ`/`g7SsG`, Selesai `RkAgS`/`j1FdO`; diskon item `ZWZPq`/`VBsoz`, diskon transaksi `rBkMV`/`t5D1O7`, jumlah tidak valid `wJFtX`/`AznSH`, tanpa perubahan `grOTL`/`C9CRP`, stok tidak cukup `Q9ZV9`/`WIn4m`, periksa ulang `p4o9Ui`/`hSMwY`, revisi berubah `r9EUjY`/`g5TcJb`. | FS-07 | Koreksi jumlah (§8), mock `src/lib/transaction-corrections.ts` | Frontend data mock |
+
+#### Keadaan memuat (FS-03)
+
+Acuan Pencil ada di halaman `O0x8KX` dengan komponen keadaan memuat `C6OQ0T`.
+
+| Layar | Desktop | HP |
+| --- | --- | --- |
+| Dashboard | `GRJtV` | `H5sOB` |
+| Produk & Stok | `wc3jY` | `pGcMD` |
+| Detail Produk | `TgsJJ` | `i11paB` |
+| Kelola pilihan produk | `skXSG` | `ZdrXj` |
+| Mitra | `q9XMos` | `PzlCU` |
+| Mitra saat kunjungan ulang | `UZB2x` | `weXsd` |
+| Detail Mitra | `k1edQx` | `RrvOr` |
+| Tambah Mitra | `dwi2A` | `V4vG66` |
+| Edit Mitra | `yVnwx` | `IQCuo` |
+| Kelola Harga Acuan | `NkUmd` | `e6iGuC` |
+| Analitik | `ZFiKj` | `JqBoH` |
+| Tambah Produk | `jiEAI` | `A74ct` |
+| Edit Produk | `v7Zlyv` | `g19lK` |
+| Barang Masuk | `AH3yH` | `pUgdD` |
+| Penyesuaian Stok | `V3xUUM` | `lPJQd` |
+| Catat Penjualan, langkah item | `gMlak` | `sQz2p` |
 
 Aturan eksekusi layar (ditetapkan ketua tim 6 Des 2026):
 
