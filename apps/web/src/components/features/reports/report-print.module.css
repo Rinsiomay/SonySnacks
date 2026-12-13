@@ -25,8 +25,7 @@
   line-height: 1.25;
 }
 
-.previewKicker,
-.noteKicker {
+.previewKicker {
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.09em;
@@ -34,18 +33,17 @@
 }
 
 .previewKicker { color: var(--color-asah-cream); }
-.noteKicker { color: var(--color-asah-action-strong); }
 .previewHint { font-size: 12px; }
 .toolbarActions { display: flex; gap: var(--spacing-asah-8); }
 
 .previewLayout {
   display: grid;
-  gap: var(--spacing-asah-16);
-  align-items: start;
   justify-content: center;
   grid-template-columns: minmax(0, 572px);
   padding: var(--spacing-asah-16);
 }
+
+.sheetColumn { min-width: 0; }
 
 .paperDetails {
   display: flex;
@@ -139,37 +137,6 @@
   font-size: 8pt;
 }
 
-.paginationNote {
-  padding: var(--spacing-asah-14);
-  border: 1px solid var(--color-asah-line);
-  border-radius: 16px;
-  background: var(--color-asah-white);
-  font-size: 13px;
-  line-height: 1.5;
-}
-
-.paginationNote h2 { margin-block: 4px; font-size: 16px; font-weight: 700; }
-
-.paginationExample {
-  display: grid;
-  gap: 6px;
-  margin-top: var(--spacing-asah-10);
-  padding: var(--spacing-asah-8);
-  border: 1px dashed var(--color-asah-muted);
-  border-radius: 8px;
-  font-size: 11px;
-}
-
-.paginationExample div {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) repeat(3, auto);
-  gap: 8px;
-  padding: 4px;
-  background: #f0f1f2;
-  font-weight: 650;
-  overflow-wrap: anywhere;
-}
-
 .measurement {
   position: fixed;
   width: 0;
@@ -181,8 +148,6 @@
 @media (min-width: 810px) {
   .toolbarInner { grid-template-columns: 1fr auto; padding-inline: var(--spacing-asah-28, 28px); }
   .previewHint { grid-column: 1 / -1; }
-  .previewLayout { grid-template-columns: minmax(0, 572px) minmax(220px, 300px); gap: var(--spacing-asah-20); }
-  .paginationNote { margin-top: 24px; }
 }
 
 @page sony-snack-report {
@@ -193,7 +158,6 @@
 @media print {
   .toolbar,
   .paperDetails,
-  .paginationNote,
   .measurement { display: none; }
 
   .preview { min-height: 0; background: white; }
