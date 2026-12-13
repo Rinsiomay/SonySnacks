@@ -8,6 +8,8 @@ import { loadSaleProducts, reviewSale, submitSale } from "@/app/dashboard/catat-
 import { Button, buttonClassName } from "@/components/shared/button";
 import { ProductPicker } from "@/components/shared/entity-picker";
 import { FeedbackState } from "@/components/shared/feedback-state";
+import { CenteredLoading } from "@/components/shared/page-data";
+import { useSaleProductSnapshots } from "@/components/shared/page-data-cache";
 import { WizardSteps } from "@/components/shared/wizard-steps";
 import { discountAmount, isDiscountWithinBase } from "@/lib/sale-calculation";
 import type { SaleBuyerDraft, SaleDraft, SalePreview, SaleProblem, SaleProductOption } from "@/lib/sales";
@@ -58,7 +60,13 @@ function makeDraft(buyer: SaleBuyerDraft, date: string, rows: ItemInput[], produ
   return { buyer, transaction_date: date, items, discount };
 }
 
-export function SalesWizard({ buyers, today, initialDate }: { buyers: BuyerOption[]; today: string; initialDate: string }) {
+export function SalesWizard({ buyers, today, initialDate, cacheKey }: {
+  buyers: BuyerOption[];
+  today: string;
+  initialDate: string;
+  cacheKey: string;
+}) {
+  const productSnapshots = useSaleProductSnapshots();
   const [step, setStep] = useState(0);
   const [fields, setFields] = useState<BuyerFields>({ kind: "partner", partnerId: "", name: "", date: initialDate });
   const [products, setProducts] = useState<SaleProductOption[]>([]);
@@ -117,12 +125,24 @@ export function SalesWizard({ buyers, today, initialDate }: { buyers: BuyerOptio
     event.preventDefault();
     if (busy || !isReceiptDate(fields.date, today)) return;
     clearMessages();
+    await loadItems();
+  }
+
+  async function loadItems() {
+    const productKey = JSON.stringify([cacheKey, buyer]);
+    const previous = productSnapshots?.get(productKey);
+    if (previous) {
+      setProducts(previous);
+      setStep(1);
+    }
     setBusy("products");
     try {
-      setProducts(await loadSaleProducts(buyer));
+      const latest = await loadSaleProducts(buyer);
+      productSnapshots?.set(productKey, latest);
+      setProducts(latest);
       setStep(1);
     } catch {
-      setFailure("Daftar produk belum dapat dimuat. Coba lagi.");
+      setFailure(previous ? "Daftar produk belum dapat diperbarui." : "Daftar produk belum dapat dimuat. Coba lagi.");
     } finally {
       setBusy(null);
     }
@@ -197,15 +217,7 @@ export function SalesWizard({ buyers, today, initialDate }: { buyers: BuyerOptio
   async function editItems() {
     cancelRefresh();
     setApproved(null);
-    setBusy("products");
-    try {
-      setProducts(await loadSaleProducts(buyer));
-      setStep(1);
-    } catch {
-      setFailure("Daftar produk belum dapat dimuat. Coba lagi.");
-    } finally {
-      setBusy(null);
-    }
+    await loadItems();
   }
 
   async function save() {
@@ -262,6 +274,14 @@ export function SalesWizard({ buyers, today, initialDate }: { buyers: BuyerOptio
     </>
   );
 
+  if (busy === "products" && step !== 1) return (
+    <>
+      <SaleHeading saving={false} />
+      <WizardSteps label="Langkah penjualan" steps={steps} current={1} />
+      <CenteredLoading title="Memuat daftar produk" className="min-h-[max(14rem,calc(100dvh-20rem))]" />
+    </>
+  );
+
   return (
     <>
       <SaleHeading saving={busy === "save" || pendingSave !== null} />
@@ -279,7 +299,7 @@ export function SalesWizard({ buyers, today, initialDate }: { buyers: BuyerOptio
               onChange={(patch) => { clearMessages(); setFields((current) => ({ ...current, ...patch })); }} />
             <div className={actionsStyle}>
               <Link href="/dashboard" className={buttonClassName({ variant: "secondary" })}><ArrowLeft size={16} aria-hidden="true" /> Kembali</Link>
-              <Button type="submit" disabled={disabled}>{busy ? "Memuat produk…" : "Lanjut"} <ArrowRight size={16} aria-hidden="true" /></Button>
+              <Button type="submit" disabled={disabled}>Lanjut <ArrowRight size={16} aria-hidden="true" /></Button>
             </div>
           </form>
         )}

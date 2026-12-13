@@ -1,9 +1,9 @@
 import { ArrowRight, CalendarDays, PackagePlus, Plus, Receipt } from "lucide-react";
 import Link from "next/link";
 
-import { stockReceiptUrl } from "@/components/features/inventory/product-url";
-import { historyHref } from "@/components/features/navigation/navigation-link";
-import { Button, buttonClassName } from "@/components/shared/button";
+import { addProductUrl, stockReceiptUrl } from "@/components/features/inventory/product-url";
+import { historyHref, salesHref } from "@/components/features/navigation/navigation-link";
+import { buttonClassName } from "@/components/shared/button";
 import { FeedbackState } from "@/components/shared/feedback-state";
 import type { DashboardOverview, DashboardTransactionRow } from "@/lib/dashboard";
 
@@ -28,7 +28,7 @@ const activityTimeFormat = new Intl.DateTimeFormat("id-ID", {
 
 const card = "min-w-0 rounded-2xl bg-asah-white p-asah-16 inset-ring inset-ring-asah-line min-[810px]:p-asah-20";
 const heading = "text-xl/6 font-bold";
-const quickAction = "min-h-asah-46 gap-asah-8 font-[650] disabled:opacity-100!";
+const quickAction = "min-h-asah-46 gap-asah-8 font-[650]";
 
 function formatRupiah(value: string) {
   return numberFormat.format(BigInt(value)).replace(/^(-?)/, "$1Rp");
@@ -37,7 +37,7 @@ function formatRupiah(value: string) {
 export function DashboardShortcuts() {
   return (
     <div role="group" aria-label="Aksi cepat" className="grid grid-cols-2 gap-asah-8 min-[810px]:flex min-[810px]:flex-wrap">
-      <Link href="/dashboard/catat-penjualan" className={buttonClassName({ size: "sm", className: `col-span-2 ${quickAction}` })}>
+      <Link href={salesHref} className={buttonClassName({ size: "sm", className: `col-span-2 ${quickAction}` })}>
         <Receipt aria-hidden="true" size={20} className="shrink-0" />
         Catat penjualan
       </Link>
@@ -45,10 +45,10 @@ export function DashboardShortcuts() {
         <PackagePlus aria-hidden="true" size={20} className="shrink-0" />
         Barang masuk
       </Link>
-      <Button size="sm" variant="secondary" disabled aria-disabled="true" className={`${quickAction} border-asah-line!`}>
+      <Link href={addProductUrl({})} className={buttonClassName({ size: "sm", variant: "secondary", className: `${quickAction} border-asah-line!` })}>
         <Plus aria-hidden="true" size={20} className="shrink-0" />
         Tambah produk
-      </Button>
+      </Link>
     </div>
   );
 }

@@ -1,7 +1,8 @@
 import { PackagePlus, Plus, Receipt, Search, Settings2, X } from "lucide-react";
 import Link from "next/link";
 
-import { Button, buttonClassName } from "@/components/shared/button";
+import { salesHref } from "@/components/features/navigation/navigation-link";
+import { buttonClassName } from "@/components/shared/button";
 import { FeedbackState } from "@/components/shared/feedback-state";
 import { PageHeader } from "@/components/shared/page-header";
 import type { ProductList, ProductQuery } from "@/lib/products";
@@ -13,6 +14,17 @@ import { ProductsPagination } from "./products-pagination";
 
 const columns = ["Foto & nama", "Kategori", "Stok", "Harga beli / satuan", "Aksi"];
 
+export function ProductsHeading() {
+  return (
+    <PageHeader
+      title="Produk & Stok"
+      breadcrumb={<p className="font-bold uppercase">Workspace inventori</p>}
+      description="Kelola produk, stok, dan harga beli per satuan."
+      variant="plain"
+    />
+  );
+}
+
 export function ProductsList({ result, query }: { result: ProductList; query: ProductQuery }) {
   const { data, options, total, page_size } = result;
   const { q = "", category = "" } = query;
@@ -21,12 +33,7 @@ export function ProductsList({ result, query }: { result: ProductList; query: Pr
 
   return (
     <>
-      <PageHeader
-        title="Produk & Stok"
-        breadcrumb={<p className="font-bold uppercase">Workspace inventori</p>}
-        description="Kelola produk, stok, dan harga beli per satuan."
-        variant="plain"
-      />
+      <ProductsHeading />
       <div className="grid grid-cols-2 gap-asah-8 min-[810px]:flex min-[810px]:flex-wrap">
         <Link href={addProductUrl(query)} className={buttonClassName({ className: "col-span-2" })}>
           <Plus aria-hidden="true" size={16} /> Tambah produk
@@ -34,9 +41,9 @@ export function ProductsList({ result, query }: { result: ProductList; query: Pr
         <Link href={stockReceiptUrl(query)} className={buttonClassName({ variant: "secondary", className: "border-asah-line!" })}>
           <PackagePlus aria-hidden="true" size={18} /> Barang masuk
         </Link>
-        <Button disabled variant="secondary" className="border-asah-line! disabled:opacity-100!">
+        <Link href={salesHref} className={buttonClassName({ variant: "secondary", className: "border-asah-line!" })}>
           <Receipt aria-hidden="true" size={18} /> Catat penjualan
-        </Button>
+        </Link>
         <Link href={productsUrl({ ...query, manage: true })} className={buttonClassName({ variant: "secondary", className: "col-span-2 border-asah-line!" })}>
           <Settings2 aria-hidden="true" size={16} /> Kelola pilihan produk
         </Link>

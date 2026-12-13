@@ -55,7 +55,7 @@ export function AdminShell({
         <SonySnackBrand variant="masthead" />
         <p className="min-w-0 text-right text-xs font-medium wrap-break-word">{name}</p>
       </header>
-      <main className={`grid min-w-0 content-start px-asah-20 min-[810px]:p-asah-32 ${mainClassName}`}>
+      <main className={`grid min-w-0 flex-1 content-start px-asah-20 has-[>[data-page-loading]]:content-stretch min-[810px]:p-asah-32 ${mainClassName}`}>
         {children}
       </main>
       {!hideMobileNavigation && (

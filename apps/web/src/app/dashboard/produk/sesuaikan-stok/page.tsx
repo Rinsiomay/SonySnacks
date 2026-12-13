@@ -1,10 +1,14 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 
+import { InventoryWizardShell } from "@/components/features/inventory/inventory-wizard-shell";
 import { productsUrl } from "@/components/features/inventory/product-url";
 import { StockAdjustmentWizard } from "@/components/features/inventory/stock-adjustment-wizard";
-import { SonySnackBrand } from "@/components/shared/sony-snack-brand";
-import { getProduct } from "@/lib/products";
+import { PageData } from "@/components/shared/page-data";
+import { PageDataSnapshot } from "@/components/shared/page-data-cache";
+import { PageBackLink, PageHeader } from "@/components/shared/page-header";
+import { pageDataKey } from "@/lib/page-data-key";
+import { getProduct, type ProductQuery } from "@/lib/products";
 import { getCurrentSession } from "@/lib/session";
 
 export const metadata: Metadata = { title: "Penyesuaian Stok | Sony Snack" };
@@ -25,24 +29,33 @@ export default async function StockAdjustmentPage({ searchParams }: { searchPara
     page: Number(first(params.page)),
     page_size: Number(first(params.page_size)),
   };
-  const product = await getProduct(first(params.product) ?? "");
+  const productId = first(params.product) ?? "";
+  if (!productId) redirect(productsUrl(query));
+  const cacheKey = await pageDataKey("/dashboard/produk/sesuaikan-stok", { query, productId });
+  const heading = (
+    <div className="grid gap-asah-5">
+      <PageBackLink href={productsUrl({ ...query, product: productId })} label="Detail Produk" />
+      <PageHeader variant="plain" title="Penyesuaian Stok" />
+    </div>
+  );
+  return (
+    <InventoryWizardShell name={session.name}>
+      <PageData cacheKey={cacheKey} heading={heading} loading="Memuat data produk" readOnlyWhileRefreshing>
+        <StockAdjustmentData cacheKey={cacheKey} query={query} productId={productId} />
+      </PageData>
+    </InventoryWizardShell>
+  );
+}
+
+async function StockAdjustmentData({ cacheKey, query, productId }: { cacheKey: string; query: ProductQuery; productId: string }) {
+  const product = await getProduct(productId);
   if (!product?.active) redirect(productsUrl(query));
   const { id, name, sku, stock, unit } = product;
   const backHref = productsUrl({ ...query, product: id });
 
   return (
-    <div className="min-h-dvh bg-asah-surface font-asah-sans text-asah-ink">
-      <header className="flex min-h-asah-64 items-center justify-between gap-asah-12 bg-asah-ink px-asah-20 py-asah-10 text-asah-white min-[810px]:px-asah-32">
-        <SonySnackBrand variant="masthead" />
-        <p className="text-right text-xs font-medium wrap-break-word">{session.name}</p>
-      </header>
-      <main className="mx-auto grid w-full max-w-[944px] gap-asah-16 px-asah-20 pt-asah-12 pb-asah-24 min-[810px]:px-asah-24 min-[810px]:pt-asah-20 min-[810px]:pb-asah-32">
-        <StockAdjustmentWizard
-          key={id}
-          product={{ id, name, sku, stock, unit }}
-          backHref={backHref}
-        />
-      </main>
-    </div>
+    <PageDataSnapshot cacheKey={cacheKey}>
+      <StockAdjustmentWizard key={id} product={{ id, name, sku, stock, unit }} backHref={backHref} />
+    </PageDataSnapshot>
   );
 }
