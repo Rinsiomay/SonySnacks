@@ -265,6 +265,7 @@ Pengelola memilih rentang tanggal bebas dan melihat jumlah transaksi, total penj
 - [ ] **Lihat transaksi** membuka riwayat dengan tanggal awal, tanggal akhir, dan jenis **Penjualan** yang sama. Koreksi yang sudah tersimpan tercermin di hasil rekap yang dimuat ulang.
 - [ ] Rentang tanpa penjualan menampilkan jumlah `0`, penjualan, modal dan laba `Rp0`, serta rincian kosong. Kontrak saat ini membolehkan cetak untuk rentang kosong.
 - [ ] **Cetak rekap** membuka pratinjau A4 potret dengan nama usaha, periode, tanggal cetak, angka ringkasan, rincian produk, dan nomor halaman. Hasil cetak memuat angka dan periode yang sedang ditinjau. Opsi simpan PDF mengikuti dukungan dialog cetak perangkat.
+- [ ] Di desktop dan HP, pratinjau menampilkan lembar A4 dalam satu kolom di tengah. Jumlah halaman tampil di atas lembar, dengan tombol **Kembali** dan **Cetak** di toolbar.
 - [ ] Pada laporan panjang, kepala tabel muncul lagi pada halaman berikutnya dan toolbar tidak ikut tercetak. Uji hasil cetak dari browser desktop dan pratinjau pada HP.
 
 **Rujukan** UI `REP-01–02`, `D-07`. API §9. ERD `transactions`, `transaction_items`.

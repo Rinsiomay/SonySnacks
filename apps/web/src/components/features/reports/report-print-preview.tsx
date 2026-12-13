@@ -146,16 +146,6 @@ export function ReportPrintPreview({ report, printedAt, onBack }: {
             </div>
           )}
         </div>
-        <aside className={styles.paginationNote}>
-          <p className={styles.noteKicker}>Aturan paginasi</p>
-          <h2>Jika tabel berlanjut</h2>
-          <p>Judul kolom yang sama diulang di bagian atas setiap halaman lanjutan.</p>
-          <div className={styles.paginationExample} aria-hidden="true">
-            <p>Halaman 2 · Ilustrasi</p>
-            <div>{columns.map(label => <span key={label}>{label}</span>)}</div>
-            <p>Baris produk berikutnya…</p>
-          </div>
-        </aside>
       </main>
 
       <div className={styles.measurement} ref={measure} aria-hidden="true">
