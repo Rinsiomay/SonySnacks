@@ -20,6 +20,10 @@ const choiceStyle = "min-h-11 rounded-lg border px-asah-10 py-asah-6 text-left t
 const stockText = (unit: string, { before, after }: { before: number; after: number }) => `${before} ${unit} → ${after} ${unit}`;
 const deductionText = (value: string | undefined) => value && value !== "0" ? `−${saleMoney(value)}` : saleMoney(value);
 
+function saleFieldError(problem: SaleProblem | null | undefined, pointer: string) {
+  return problem?.errors?.find(({ path }) => path === pointer || path.startsWith(pointer + "/"))?.message;
+}
+
 export type BuyerOption = { id: string; name: string; code: string };
 export type BuyerFields = { kind: "partner" | "direct"; partnerId: string; name: string; date: string };
 
@@ -61,13 +65,15 @@ export function SaleBuyerFields({ buyers, value, today, disabled, error, onChang
           <PartnerPicker label="Toko atau sales" fieldClassName={fieldStyle} disabled={disabled}
             options={buyers.map(({ id, name, code }) => ({ value: id, label: `${name} · ${code}` }))}
             placeholder="Pilih toko atau sales" value={value.partnerId}
-            error={error?.errors?.find(({ path }) => path === "/buyer/partner_id")?.message}
+            error={saleFieldError(error, "/buyer/partner_id")}
             onChange={(event) => onChange({ partnerId: event.target.value })} />
         ) : (
           <TextField label="Nama pembeli (opsional)" fieldClassName={fieldStyle} disabled={disabled}
+            error={saleFieldError(error, "/buyer/name")}
             placeholder="Masukkan nama pembeli" value={value.name} onChange={(event) => onChange({ name: event.target.value })} />
         )}
         <TextField label="Tanggal penjualan" type="date" max={today} required disabled={disabled}
+          error={saleFieldError(error, "/transaction_date")}
           fieldClassName={fieldStyle} value={value.date} onChange={(event) => onChange({ date: event.target.value })} />
       </div>
       <SaleNotice>{value.kind === "partner" ? "Untuk mitra terdaftar, harga otomatis memakai harga acuan jika tersedia. Jika belum ada, gunakan harga normal produk atau isi harga manual."
@@ -92,7 +98,8 @@ export function SaleItemFields({ row, product, index, problem, disabled, onChang
   onRemove: () => void;
 }) {
   const { quantity, price, source, line, quantityError, priceError, discountError } = readItem(row, product);
-  const error = (field: string) => problem?.errors?.find(({ path }) => path === `/items/${index}/${field}`)?.message;
+  const error = (field: string) => saleFieldError(problem, `/items/${index}/${field}`);
+  const productError = error("product_id") ?? error("price_mode");
   return (
     <SaleItem mode="edit" productName={product.name} unit={product.unit} quantity={quantity} quantityText={row.quantity}
       unitPrice={row.mode === "manual" ? row.price : price} subtotal={line ? String(line.gross) : null}
@@ -106,6 +113,7 @@ export function SaleItemFields({ row, product, index, problem, disabled, onChang
           <>{deductionText(String(line.itemDiscount))}<span className="block">Subtotal setelah diskon {saleMoney(line.base)}</span></>
         ) : undefined} error={error("discount") ?? discountError} />}
     >
+      {productError && <SaleNotice tone="error">{productError}</SaleNotice>}
       <div className={`${description} space-y-asah-5`}>
         <p>Stok <strong>{product.stock} {product.unit}</strong> · Satuan {product.unit}</p>
         <p>Harga beli tetap <strong>{saleMoney(product.purchase_price)}/{product.unit}</strong></p>
@@ -188,7 +196,7 @@ export function SaleConfirmation({ sale }: { sale: SaleDetail }) {
           <strong>{sale.number}</strong> · {sale.buyer.name} · {saleDate(sale.transaction_date)}.
           {" "}Total setelah diskon <strong>{saleMoney(sale.totals.net_sales)}</strong>. Stok sudah diperbarui.
         </p>
-        <Link href={transactionsUrl({ from: sale.transaction_date, to: sale.transaction_date, type: "penjualan" }, sale.id)} className={buttonClassName()}>
+        <Link href={transactionsUrl({ from: sale.transaction_date, to: sale.transaction_date, type: "penjualan" }, sale.id) + "&receipt=1"} className={buttonClassName()}>
           Lihat transaksi <ArrowRight size={16} aria-hidden="true" />
         </Link>
       </header>

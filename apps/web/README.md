@@ -52,26 +52,16 @@ Screenshot build produksi: login [1280 px](docs/fs-03/login-1280.png) dan [390 p
 
 ## Demo FS-06 · Catat Penjualan
 
-Masuk dengan sesi demo dan pilih **Catat penjualan** di Dashboard. **Kembali** pada langkah awal membatalkan wizard. Tautan **Dashboard** juga tersedia di konfirmasi, dan **Lihat transaksi** membuka detail penjualan yang baru disimpan.
+Jalankan Express dengan database lokal khusus demo sesuai [panduan API](../api/README.md). Terapkan migrasi dan jalankan seed di database tersebut. Atur `SONY_SNACK_API_ORIGIN` ke origin Express sebelum menjalankan atau membangun web.
 
-Untuk mengulang contoh TRX-025 dari kontrak §6, gunakan proses demo bersih. Jalankan dari `apps/web` di PowerShell.
+1. Masuk dengan akun admin hasil seed, lalu pilih **Catat penjualan**. Untuk skenario kontrak TRX-025, pilih mitra **MTR-0001** dan tanggal hari ini. Masukkan **Basreng** 5 bal dengan harga otomatis Rp14.000 dan diskon item Rp5.000, lalu **Kerupuk** 3 bal dengan harga normal Rp10.000.
+2. Di **Periksa & simpan**, pasang diskon transaksi 10%. Pratinjau dari API menampilkan penjualan bersih **Rp85.500**, modal **Rp76.000**, dan laba **Rp9.500**.
+3. Simpan dan buka **Lihat transaksi** untuk memeriksa detail yang tersimpan. Ikuti nomor dari server, misalnya `TRX-001` pada database seed baru. Cocokkan nomor itu di **Aktivitas terbaru** Dashboard dan periksa stok Basreng **50 → 45** serta Kerupuk **40 → 37**.
+4. Jika respons simpan putus, gunakan **Coba simpan ulang** di wizard. Web mengirim payload dan kunci yang sama agar Express dapat mengembalikan hasil simpan awal.
 
-```powershell
-npm run build
-$env:SONY_SNACK_SALES_QA = 'trx025'
-npm run start
-```
+Daftar Riwayat, Koreksi, Rekap, Cetak, dan riwayat penjualan di Detail Produk masih memakai data mock. Detail dari tautan **Lihat transaksi** di konfirmasi sudah membaca transaksi yang tersimpan di API.
 
-1. Pilih **Toko A** dan tanggal **30 Juni 2026**. Masukkan **Basreng** 5 bal dalam mode otomatis dengan diskon item **Rp5.000**, lalu **Kerupuk** 3 bal dengan opsi **Pakai harga normal**.
-2. Di **Periksa & simpan**, pilih persen. Coba **110%** untuk melihat kesalahan di editor, lalu ganti dengan **10%**. Cocokkan penjualan bersih **Rp85.500**, modal **Rp76.000**, dan laba **Rp9.500**.
-3. Simpan. Konfirmasi menampilkan **TRX-025**, stok Basreng **12 → 7** dan Kerupuk **8 → 5**. Buka **Lihat transaksi**. Cocokkan nomor tersebut di Riwayat, Rekap untuk 30 Juni 2026, dan Riwayat transaksi kedua produk. Aktivitas Dashboard mengurutkan berdasarkan waktu pencatatan.
-4. Untuk mencoba pembeli langsung, pilih **Tanpa mitra**, kosongkan nama, lalu gunakan harga manual Rp0 pada produk yang masih tersedia. Langkah Periksa menampilkan peringatan jual rugi dan penjualan nol. Untuk menguji stok, di dua jendela privat tinjau penjualan semua stok produk yang sama. Simpan dari satu jendela, lalu simpan dari jendela kedua dan periksa batas stok pada item.
-
-Mode fixture mengganti saldo dan harga contoh Basreng serta Kerupuk, lalu menyediakan nomor TRX-025 untuk penjualan pertama. Penjualan, stok, mutasi, dan hasil percobaan ulang tersimpan selama satu proses demo berjalan. Hentikan server dan jalankan `Remove-Item Env:SONY_SNACK_SALES_QA` untuk kembali ke data demo biasa. Analitik membaca penjualan dari catatan yang sama pada hari operasional dengan cakupan terverifikasi sesuai H-02.
-
-Uji modul dengan `node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/*.test.mjs`. Uji FS-06 mencakup laba **20 bal × Rp15.000**, pembagian diskon, dua sesi yang berebut stok, dan pengiriman ulang setelah respons hilang serta token awal kedaluwarsa.
-
-Screenshot Chrome build produksi di [folder bukti FS-06](docs/fs-06-catat-penjualan/). Alur utama tersedia di [1280 px](docs/fs-06-catat-penjualan/periksa-1280.png) dan [390 px](docs/fs-06-catat-penjualan/periksa-390.png).
+Jalankan `node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/*.test.mjs` dari `apps/web` untuk memeriksa payload, angka dari pratinjau, dan kunci pengiriman ulang. Referensi tampilan wizard tersedia di [1280 px](docs/fs-06-catat-penjualan/periksa-1280.png) dan [390 px](docs/fs-06-catat-penjualan/periksa-390.png).
 
 ## Demo FS-04
 

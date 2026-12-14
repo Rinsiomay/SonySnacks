@@ -12,7 +12,7 @@ registerHooks({
 });
 
 process.env.SONY_SNACK_SALES_QA = "trx025";
-const { previewSale, saveSale } = await import("../src/lib/sales.ts");
+const { previewSale, saveSale } = await import("../src/lib/mock-sales.ts");
 const { getProduct, createProduct, getProductStockMovements, getInventoryBusinessDate, saveStockReceipt } =
   await import("../src/lib/mock-inventory.ts");
 const { getTransaction, getTransactions } = await import("../src/lib/transactions.ts");
