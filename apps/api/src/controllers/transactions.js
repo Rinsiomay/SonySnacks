@@ -255,6 +255,7 @@ function buildCorrectionPlan(tx, payload) {
             item,
             qtyAfter,
             itemDiscountAfter,
+            reqIndex: reqItem ? reqItem.index : null,
         };
     });
 
@@ -274,14 +275,14 @@ function buildCorrectionPlan(tx, payload) {
     }
 
     const lineErrors = [];
-    const saleLines = nextItems.map(({ item, qtyAfter, itemDiscountAfter }, index) => {
+    const saleLines = nextItems.map(({ item, qtyAfter, itemDiscountAfter, reqIndex }, index) => {
         const line = calculateSaleLine({
             productId: item.productId,
             quantity: qtyAfter,
             salePrice: BigInt(item.salePrice ?? 0),
             purchasePrice: BigInt(item.purchasePrice ?? 0),
             discount: itemDiscountAfter,
-            index,
+            index: reqIndex ?? index,
         });
         if (line.error) lineErrors.push(line.error);
         return line;
