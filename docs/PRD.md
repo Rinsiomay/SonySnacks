@@ -96,8 +96,9 @@ Landing dan detail produk bisa dibuka tanpa akun. Landing memuat foto, nama, dan
 - [ ] Tautan Maps membuka lokasi Sony Snack. CTA WhatsApp membuka nomor usaha yang disetujui Sony. Pesan dari detail membawa nama produk yang benar.
 - [ ] Respons publik produk hanya berisi `id`, `name`, `description`, dan `photo_url`. Harga, modal, stok, status ketersediaan, dan data mitra/transaksi tidak dikirim ke browser publik. Produk aktif dengan stok nol masih dapat dipromosikan.
 - [ ] Untuk produk nonaktif atau ID yang tidak ditemukan, respons `404` ditangani dengan pesan yang memberi jalan kembali ke katalog.
+- [ ] Landing menampilkan animasi basreng mengikuti scroll dan memulai reff setelah pengguna mengaktifkan suara dan basreng pecah. Jika Kurangi Gerakan aktif atau WebGL gagal, landing menampilkan gambar statis, dengan katalog tetap bisa diakses.
 
-**Rujukan** UI `PUB-01–02`. API §2. Project Plan §D dan §F untuk alur dan skenario publik, dengan aturan visibilitas terbaru di atas. Detail tampilan untuk `404` memakai pola keadaan bersama dan masih perlu disiapkan oleh frontend.
+**Rujukan** Desain landing kontributor yang disetujui untuk FS-02. API §2. Project Plan §D dan §F untuk alur dan skenario publik, dengan aturan visibilitas terbaru di atas.
 
 ### FR-02 · Akses pengelola dan dashboard
 
@@ -517,7 +518,7 @@ Papan tugas resmi tim tinggal di bagian ini: kode tugas, pemilik, yang ditunggu,
 |---|---|---|---|---|
 | H-01 | Bekukan ERD dan kontrak API versi 1 dari UI Spec, termasuk kontrak Express ke FastAPI (Lampiran A) | Rindra (pemilik kontrak), semua divisi usul | - | Dokumen di repo, semua divisi menyatakan bisa mulai dari dokumen itu |
 | FS-01 | Database PostgreSQL + skema Prisma dari ERD + data seed sementara | Ridho | H-01 | Skema jalan dari ERD, seed terisi tanpa data identitas toko atau sales |
-| FS-02 | Katalog publik (alur bukti pertama, ujung ke ujung) | Rindra | FS-01 | Daftar produk tampil dari database lewat api, respons publik tanpa harga dan stok. Catatan urutan: desain landing page belum dibuat, jadi pengerjaan frontend dimulai dari setup, token, komponen, dan layar lain dulu; halaman katalog publik dikerjakan terakhir setelah desainnya ada. |
+| FS-02 | Katalog publik (alur bukti pertama, ujung ke ujung) | Rindra | FS-01 | Daftar produk tampil dari database lewat API. Respons publik tanpa harga dan stok. Landing memakai desain kontributor yang disetujui, termasuk animasi 3D dan audio opsional. |
 | FS-03 | Login pengelola dan dashboard privat | Ridho, Rizky | FS-01 | Sesi yang sah membuka dashboard, akses tanpa sesi ditolak |
 | FS-04 | Produk, stok, dan barang masuk | Ridho, Rizky | FS-03 | Tambah produk dan barang masuk mengubah stok dan tercatat di mutasi |
 | FS-10 | Kelola pilihan produk (kategori dan satuan tersimpan) dan penyesuaian stok | Ridho, Rizky (api), Rindra (web) | FS-03 | Kategori/satuan tersimpan dapat ditambah, terpakai di wizard dan filter setelah login ulang; penyesuaian stok tercatat sebagai transaksi jenis `penyesuaian_stok` dan tampil di riwayat produk (FR-19) |
@@ -543,7 +544,7 @@ Papan di atas tersusun per fitur. Daftar ini memetakan pekerjaan layar web di da
 
 | Layar | Jenis | Node desain | Melayani tugas | Sumber data (kontrak-api) | Status |
 | --- | --- | --- | --- | --- | --- |
-| Katalog publik | Utama (publik) | Belum ada desain, dikerjakan terakhir | FS-02 | `GET /public/products` (§2) | Belum mulai |
+| Landing dan detail katalog publik | Utama (publik) | Desain kontributor yang disetujui untuk desktop dan HP | FS-02 | Daftar dan detail produk publik, profil usaha (§2) | Frontend di draft PR. Kontak resmi menunggu profil usaha dari tim API. |
 | Login | Utama (publik) | `yZe0Z` (desktop), `TrFmx` (HP) | FS-03 | Bagian auth (§2), sesi mock `src/lib/session.ts` | Selesai (PR #10) |
 | Dashboard | Utama | `EgPOp` (desktop), `yslgb` (HP), `NZ8Ih` (menu HP) | FS-03 | `GET /dashboard/overview` (§3), mock `src/lib/dashboard.ts` | Selesai (PR #10, PR #11) |
 | Produk & Stok (termasuk Detail Produk dan bagian Kelola pilihan produk, menyatu di page yang sama) | Utama | Daftar `SQw7r`/`Nhj6b`, filter `tTitB`/`FjrCX` (HP juga `T4As2Z`), hasil kosong `YFfAd`/`atAf8`, paginasi tertutup/terbuka `ukLjh`/`Xcwd2` (desktop) dan `rBpOO`/`YZRNw` (HP). FS-10 (desktop/HP): pemicu Kelola `Z8set`/`wYGhD`, terisi `pRDwt`/`hO4Hf`, kosong `tEHhX`/`TOlU8`, tambah kategori `B0EAvY`/`FtoWE`, tambah satuan `xaesr`/`U00m5P`, duplikat `P4GROv`/`MvPAd`, terkunci `P2PrF`/`Jt4O2`, ubah nama `h7vcDD`/`mD2GU`, konfirmasi hapus `HF3xn`/`G90V8f`, Detail dengan riwayat `ykmXE`/`SZtuF` (asal `N9fsOW`/`a9dzy`), Detail tanpa riwayat `c4o8fw`/`tYgro` (asal `cMSqi`/`KjZ7g`) | FS-04, FS-10 | Produk, stok dan pilihan tersimpan (§3), riwayat per produk (§7), mock `src/lib/products.ts` | Frontend data mock |

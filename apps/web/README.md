@@ -8,7 +8,7 @@ npm ci
 npm run dev
 ```
 
-Buka [localhost:3000](http://localhost:3000) untuk melihat halaman awal Next.js. Halaman awal ini bisa dijalankan tanpa API atau database.
+Buka [localhost:3000](http://localhost:3000) untuk melihat landing Sony Snack. Katalog publik membaca data dari API. Gunakan mode review FS-02 di bawah untuk melihat katalog contoh tanpa backend.
 
 ```sh
 npm run lint
@@ -18,6 +18,25 @@ npm run build
 ## Logo web
 
 Logo Huruf Kenyal memakai [wordmark oranye](public/brand/sony-snack.svg) di header katalog dan [versi krem](public/brand/sony-snack-krem.svg) di sidebar dashboard desktop serta header dashboard HP. Favicon memakai huruf S dalam [format ICO](src/app/favicon.ico) dan [SVG](src/app/icon.svg).
+
+## Review lokal FS-02 · Katalog publik
+
+Jalankan dari `apps/web` di PowerShell.
+
+```powershell
+$env:SONY_SNACK_CATALOG_DEMO = '1'
+npm run dev -- --hostname 127.0.0.1
+```
+
+Mode ini memakai enam produk contoh saat `SONY_SNACK_API_ORIGIN` kosong. Pilih produk dari katalog untuk membuka dialog. Salin URL `/produk/[id]` dan buka di tab baru untuk melihat detail langsung. Coba ID yang tidak ditemukan untuk memeriksa tautan kembali ke katalog.
+
+Di HP, coba tautan **Lihat katalog** dari hero dan **Katalog** dari header, lalu pastikan judul katalog terlihat penuh. Coba juga masuk ke detail dengan Tab dan Enter, lalu tekan Escape untuk kembali ke kartu produk. Jika pengaturan Kurangi Gerakan aktif atau WebGL gagal, landing menampilkan satu frame basreng dari model 3D dengan akses langsung ke katalog. Tampilan statis melewati pemuatan tekstur 3D dan pemutaran lagu.
+
+Untuk menguji lagu asli dalam demo lokal, simpan file dari arsip di `public/landing/audio/lagu-pecah.m4a` dan set `SONY_SNACK_LANDING_AUDIO_SRC` ke `/landing/audio/lagu-pecah.m4a` sebelum menjalankan server. Ketuk **Aktifkan suara** sekali, lalu scroll hingga basreng pecah. Lagu mulai dari reff di detik ke-77 dengan volume yang naik bertahap. Di bagian penutup, volume turun mengikuti animasi basreng menyatu dan lagu dijeda setelah volumenya nol. Kalau browser menahan suara saat langsung scroll, ketuk tombol yang sama untuk memulai reff. File audio demo diabaikan Git. Untuk rilis publik, set sumber audio setelah izin penggunaan dan file rilis dikonfirmasi.
+
+Untuk menguji API, isi `SONY_SNACK_API_ORIGIN` dengan origin Express, misalnya `http://127.0.0.1:3001`, sebelum menjalankan mode pengembangan atau membuat build. Konfigurasi web meneruskan permintaan foto produk ke Express. Katalog membaca produk aktif, termasuk stok nol. WhatsApp dan Maps baru bisa dibuka setelah `GET /public/business-profile` menyediakan kontak resmi.
+
+Screenshot build produksi mencakup [landing desktop](docs/fs-02/landing-1440.png), [katalog di HP](docs/fs-02/katalog-390.png), dan [tampilan dengan Kurangi Gerakan](docs/fs-02/kurangi-gerakan-390.png).
 
 ## Demo FS-03
 
