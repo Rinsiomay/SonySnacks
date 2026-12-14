@@ -8,9 +8,13 @@ import { Button, buttonClassName } from "@/components/shared/button";
 import { TextField } from "@/components/shared/field";
 import { WizardSteps } from "@/components/shared/wizard-steps";
 import { isReceiptQuantity } from "@/lib/stock-receipt-input";
-import type { CorrectableTransaction, CorrectionDraft, CorrectionError, CorrectionPreview, CorrectionResult } from "@/lib/transaction-corrections";
+import {
+  commitTransactionCorrection, correctionDiscountFields, correctionItemId, previewTransactionCorrection,
+  transactionDiscountKey, type CorrectableTransaction, type CorrectionDiscountField, type CorrectionDraft,
+  type CorrectionError, type CorrectionPreview, type CorrectionResult,
+} from "@/lib/transaction-corrections";
 
-import { checkCorrection, saveCorrection } from "./transaction-correction-action";
+import { loadCorrectionStocks, loadCorrectionTransaction, refreshCorrectionViews } from "./transaction-correction-action";
 import { CorrectionMetric, CorrectionReview, CorrectionTotals, quantityText, SnapshotPrices } from "./transaction-correction-review";
 import { longDate, rupiah, transactionLabels } from "./transaction-display";
 
@@ -19,11 +23,10 @@ const card = "grid min-w-0 gap-asah-14 rounded-2xl border border-asah-line bg-as
 const footer = "flex flex-wrap items-center justify-between gap-asah-8 border-t border-asah-line pt-asah-12";
 const field = "border-0 bg-transparent p-0!";
 const secondary = "border-asah-line!";
-const orderDiscountKey = "transaction";
 
 type Values = Record<string, string>;
-type DiscountFields = Record<string, { max: string; original: string }>;
-type Review = { draft: CorrectionDraft; preview: CorrectionPreview; key: string };
+type DiscountFields = Record<string, CorrectionDiscountField>;
+type Review = { draft: CorrectionDraft; preview: CorrectionPreview; key?: string };
 type Notice = { title: string; body: string; tone: "error" | "warning" | "info" };
 const notices = {
   NO_CHANGES: { title: "Belum ada perubahan", body: "Ubah jumlah minimal satu item sebelum memeriksa dampak.", tone: "warning" },
@@ -31,12 +34,13 @@ const notices = {
   PREVIEW_EXPIRED: { title: "Periksa dampak terbaru", body: "Pratinjau ini sudah tidak berlaku. Periksa ulang stok dan nilai sebelum menyimpan.", tone: "warning" },
   VALIDATION_ERROR: { title: "Periksa jumlah baru", body: "Masukkan bilangan bulat lebih dari 0 untuk jumlah yang akan diubah.", tone: "error" },
   NOT_FOUND: { title: "Transaksi tidak tersedia", body: "Buka kembali transaksi dari Riwayat.", tone: "error" },
-  DISCOUNT_EXCEEDS_BASE: { title: "Sesuaikan potongan nominal", body: "Masukkan potongan baru sesuai batas yang ditampilkan, lalu periksa perubahan lagi.", tone: "warning" },
+  DISCOUNT_EXCEEDS_BASE: { title: "Sesuaikan potongan nominal", body: "Periksa potongan yang ditandai dan masukkan nominal baru.", tone: "warning" },
   DISCOUNT_NOT_ALLOWED: { title: "Periksa potongan nominal", body: "Dasar potongan sudah berubah. Penyesuaian lama dilepas. Periksa kembali perubahan.", tone: "warning" },
   STOCK_INSUFFICIENT: { title: "Stok tidak cukup", body: "Ubah jumlah, lalu periksa lagi.", tone: "error" },
   IDEMPOTENCY_KEY_REUSED: { title: "Periksa dampak terbaru", body: "Permintaan simpan sudah dipakai untuk perubahan lain. Periksa ulang sebelum menyimpan.", tone: "warning" },
+  IDEMPOTENCY_IN_PROGRESS: { title: "Koreksi sedang diproses", body: "Tekan Simpan koreksi untuk memeriksa hasil permintaan yang sama.", tone: "info" },
   REVISION_CONFLICT: { title: "Transaksi sudah diperbarui", body: "Bandingkan draf dengan jumlah terbaru, lalu periksa dampaknya lagi.", tone: "warning" },
-} satisfies Record<CorrectionError["code"], Notice>;
+} satisfies Record<string, Notice>;
 
 function initialQuantities(transaction: CorrectableTransaction): Values {
   return Object.fromEntries(transaction.items.map(item => [item.id, String(item.quantity)]));
@@ -61,11 +65,13 @@ function DiscountField({ label, details, value, onChange }: {
   const hint = useId();
   const digits = nominal(value);
   const error = !digits ? "Masukkan nominal rupiah berupa bilangan bulat mulai dari 0."
-    : BigInt(digits) > BigInt(details.max) ? `Potongan melebihi ${rupiah(details.max)}.` : undefined;
+    : details.max !== undefined && BigInt(digits) > BigInt(details.max) ? `Potongan melebihi ${rupiah(details.max)}.` : undefined;
   return <div className="grid gap-asah-4">
     <TextField label={`Potongan Rp baru · ${label}`} inputMode="numeric" autoComplete="off" leading="Rp" required
       value={value} onChange={event => onChange(event.target.value)} error={error} aria-describedby={hint} fieldClassName={field} />
-    <p id={hint} className="text-xs text-asah-text-secondary">Potongan lama {rupiah(details.original)} · Maksimal {rupiah(details.max)}</p>
+    <p id={hint} className="text-xs text-asah-text-secondary">
+      Potongan lama {rupiah(details.original)} · {details.max === undefined ? details.message : `Maksimal ${rupiah(details.max)}`}
+    </p>
   </div>;
 }
 
@@ -77,12 +83,14 @@ export function TransactionCorrectionWizard({ initialTransaction, backHref }: {
   const [fields, setFields] = useState<DiscountFields>({});
   const [discounts, setDiscounts] = useState<Values>({});
   const [touched, setTouched] = useState(false);
+  const [quantityErrors, setQuantityErrors] = useState<Values>({});
   const [review, setReview] = useState<Review>();
   const [saved, setSaved] = useState<CorrectionResult>();
   const [notice, setNotice] = useState<Notice>();
   const [recovery, setRecovery] = useState<"recheck" | "edit">();
   const [currentStocks, setCurrentStocks] = useState<Record<string, number>>();
   const [pending, setPending] = useState(false);
+  const [awaitingSave, setAwaitingSave] = useState(false);
   const busy = useRef(false);
   const region = useRef<HTMLElement>(null);
   const sale = transaction.type === "penjualan";
@@ -98,19 +106,20 @@ export function TransactionCorrectionWizard({ initialTransaction, backHref }: {
 
   function changeQuantity(id: string, value: string) {
     setQuantities(values => ({ ...values, [id]: value }));
-    setFields(current => without(current, id, orderDiscountKey));
-    setDiscounts(current => without(current, id, orderDiscountKey));
+    setFields(current => without(current, id, transactionDiscountKey));
+    setDiscounts(current => without(current, id, transactionDiscountKey));
+    setQuantityErrors(current => without(current, id));
     setNotice(undefined);
   }
 
   function changeItemDiscount(id: string, value: string) {
-    setFields(current => without(current, orderDiscountKey));
-    setDiscounts(current => ({ ...without(current, orderDiscountKey), [id]: value }));
+    setFields(current => without(current, transactionDiscountKey));
+    setDiscounts(current => ({ ...without(current, transactionDiscountKey), [id]: value }));
   }
 
-  function handleError(error: CorrectionError, draft: CorrectionDraft) {
-    if (error.code === "REVISION_CONFLICT" && error.transaction) {
-      const latest = error.transaction;
+  async function handleError(error: CorrectionError, draft: CorrectionDraft) {
+    const latest = error.code === "REVISION_CONFLICT" ? await loadCorrectionTransaction(transaction.id).catch(() => null) : null;
+    if (latest) {
       setQuantities(Object.fromEntries(latest.items.map(item => {
         const old = transaction.items.find(previous => previous.id === item.id);
         const attempted = draft.items.find(entry => entry.item_id === item.id);
@@ -120,23 +129,15 @@ export function TransactionCorrectionWizard({ initialTransaction, backHref }: {
       setReview(undefined);
       setFields({});
       setDiscounts({});
+      setQuantityErrors({});
       const items = latest.items.map(item => `${quantityText(item.quantity, item.unit)} ${item.name}`).join(", ");
-      show({ ...notices.REVISION_CONFLICT, body: `Revisi ${latest.revision} memuat ${items}. ${notices.REVISION_CONFLICT.body}` });
+      show({ title: "Transaksi sudah diperbarui", body: `Revisi ${latest.revision} memuat ${items}. Bandingkan jumlah lalu periksa lagi.`, tone: "warning" });
       return;
     }
 
     if (error.code === "DISCOUNT_EXCEEDS_BASE" && transaction.type === "penjualan") {
-      const additions: DiscountFields = {};
-      const initial: Values = {};
-      for (const field of error.errors ?? []) {
-        const index = field.path.match(/^\/items\/(\d+)\/discount$/)?.[1];
-        const key = field.path === "/discount" ? orderDiscountKey : draft.items[Number(index)]?.item_id;
-        const original = key === orderDiscountKey ? transaction.discount : transaction.items.find(item => item.id === key)?.discount;
-        if (key && original?.type === "rp" && field.max_discount !== undefined) {
-          additions[key] = { max: field.max_discount, original: original.value };
-          initial[key] = original.value;
-        }
-      }
+      const additions = correctionDiscountFields(transaction, draft, error);
+      const initial = Object.fromEntries(Object.entries(additions).map(([key, entry]) => [key, entry.original]));
       setFields(current => ({ ...current, ...additions }));
       setDiscounts(current => ({ ...initial, ...current }));
     }
@@ -144,9 +145,16 @@ export function TransactionCorrectionWizard({ initialTransaction, backHref }: {
       setFields({});
       setDiscounts({});
     }
-    const message = notices[error.code];
-    show(error.code === "STOCK_INSUFFICIENT" && error.errors?.length
-      ? { ...message, body: `${error.errors[0].message} ${message.body}` } : message);
+    setQuantityErrors(Object.fromEntries((error.errors ?? []).flatMap(({ path, message }) => {
+      const id = /^\/items\/\d+\/quantity$/.test(path) ? correctionItemId(path, draft) : undefined;
+      return id ? [[id, message]] : [];
+    })));
+    const notice = Object.hasOwn(notices, error.code) ? notices[error.code as keyof typeof notices] : undefined;
+    if (notice) {
+      show(error.code === "STOCK_INSUFFICIENT" && error.detail ? { ...notice, body: `${error.detail} ${notice.body}` } : notice);
+    } else {
+      show({ title: "Koreksi belum dapat diproses", body: error.detail ?? "Periksa kembali perubahan Anda.", tone: "error" });
+    }
   }
 
   function edit() {
@@ -169,7 +177,7 @@ export function TransactionCorrectionWizard({ initialTransaction, backHref }: {
     const nominalDiscounts: Record<string, { type: "rp"; value: string }> = {};
     for (const [key, { max }] of Object.entries(fields)) {
       const value = nominal(discounts[key] ?? "");
-      if (!value || BigInt(value) > BigInt(max)) {
+      if (!value || (max !== undefined && BigInt(value) > BigInt(max))) {
         show(notices.DISCOUNT_EXCEEDS_BASE);
         return;
       }
@@ -182,19 +190,24 @@ export function TransactionCorrectionWizard({ initialTransaction, backHref }: {
         const discount = nominalDiscounts[item.id];
         return quantity !== item.quantity || discount ? [{ item_id: item.id, quantity, discount }] : [];
       }),
-      discount: nominalDiscounts[orderDiscountKey],
+      discount: nominalDiscounts[transactionDiscountKey],
     };
+    if (!draft.items.length) {
+      show(notices.NO_CHANGES);
+      return;
+    }
     busy.current = true;
     setPending(true);
+    setQuantityErrors({});
     try {
-      const result = await checkCorrection(transaction.id, draft);
+      const result = await previewTransactionCorrection(transaction.id, draft);
       if ("code" in result) {
         if (review) setReview(undefined);
         setRecovery(undefined);
         setCurrentStocks(undefined);
-        handleError(result, draft);
+        await handleError(result, draft);
       } else {
-        setReview({ draft, preview: result, key: crypto.randomUUID() });
+        setReview({ draft, preview: result });
         setRecovery(undefined);
         setCurrentStocks(undefined);
         setNotice(undefined);
@@ -210,26 +223,36 @@ export function TransactionCorrectionWizard({ initialTransaction, backHref }: {
 
   async function save() {
     if (!review || busy.current || recovery) return;
+    const key = review.key ?? crypto.randomUUID();
+    setReview({ ...review, key });
     busy.current = true;
     setPending(true);
     try {
-      const result = await saveCorrection(transaction.id, { ...review.draft, preview_token: review.preview.preview_token }, review.key);
+      const result = await commitTransactionCorrection(transaction.id, { ...review.draft, preview_token: review.preview.preview_token }, key);
+      setAwaitingSave("code" in result && result.code === "IDEMPOTENCY_IN_PROGRESS");
       if (!("code" in result)) {
         setSaved(result);
         setNotice(undefined);
+        void refreshCorrectionViews().catch(() => undefined);
         focus("h2");
         return;
       }
       if (result.code === "PREVIEW_CHANGED" || result.code === "PREVIEW_EXPIRED" || result.code === "IDEMPOTENCY_KEY_REUSED") {
         setRecovery("recheck");
       } else if (result.code === "STOCK_INSUFFICIENT") {
-        setRecovery("edit");
-        if ("currentStocks" in result) setCurrentStocks(result.currentStocks);
-      } else {
+        const stocks = await loadCorrectionStocks(transaction.items.map(item => item.product_id)).catch(() => undefined);
+        if (stocks) {
+          setRecovery("edit");
+          setCurrentStocks(stocks);
+        } else {
+          setReview(undefined);
+        }
+      } else if (result.code !== "IDEMPOTENCY_IN_PROGRESS") {
         setReview(undefined);
       }
-      handleError(result, review.draft);
+      await handleError(result, review.draft);
     } catch {
+      setAwaitingSave(true);
       show({ title: "Simpanan belum dapat dikonfirmasi", body: "Tekan Simpan koreksi untuk mencoba lagi dengan perubahan yang sama.", tone: "error" });
     } finally {
       busy.current = false;
@@ -271,7 +294,7 @@ export function TransactionCorrectionWizard({ initialTransaction, backHref }: {
         {banner}
         <CorrectionReview transaction={transaction} preview={review.preview} currentStocks={currentStocks} />
         <div className={footer}>
-          <Button variant="secondary" className={secondary} onClick={edit} disabled={pending}><ArrowLeft aria-hidden="true" size={16} /> Kembali</Button>
+          <Button variant="secondary" className={secondary} onClick={edit} disabled={pending || awaitingSave}><ArrowLeft aria-hidden="true" size={16} /> Kembali</Button>
           {recovery === "recheck"
             ? <Button onClick={() => prepareReview()} disabled={pending}>{pending ? "Memeriksa…" : "Periksa ulang"}</Button>
             : <Button onClick={save} disabled={pending || recovery === "edit"}><Check aria-hidden="true" size={16} /> {pending ? "Menyimpan…" : "Simpan koreksi"}</Button>}
@@ -291,7 +314,7 @@ export function TransactionCorrectionWizard({ initialTransaction, backHref }: {
         <div className="grid min-w-0 gap-asah-10 min-[810px]:grid-cols-2">
           {transaction.items.map(item => {
             const value = quantities[item.id] ?? "";
-            const error = (touched || value !== "") && !validQuantity(value) ? "Jumlah harus berupa bilangan bulat lebih dari 0." : undefined;
+            const error = quantityErrors[item.id] ?? ((touched || value !== "") && !validQuantity(value) ? "Jumlah harus berupa bilangan bulat lebih dari 0." : undefined);
             return <fieldset key={item.id} disabled={pending} className="grid min-w-0 content-start gap-asah-8 rounded-xl border border-asah-line bg-asah-surface p-asah-12">
               <div className="space-y-asah-4">
                 <p className="text-sm font-bold wrap-anywhere">{item.name} · {item.sku}</p>
@@ -307,9 +330,9 @@ export function TransactionCorrectionWizard({ initialTransaction, backHref }: {
             </fieldset>;
           })}
         </div>
-        {fields[orderDiscountKey] && <fieldset disabled={pending} className="min-w-0 rounded-xl border border-asah-line bg-asah-surface p-asah-12">
-          <DiscountField label="Transaksi" details={fields[orderDiscountKey]} value={discounts[orderDiscountKey] ?? ""}
-            onChange={value => setDiscounts(current => ({ ...current, [orderDiscountKey]: value }))} />
+        {fields[transactionDiscountKey] && <fieldset disabled={pending} className="min-w-0 rounded-xl border border-asah-line bg-asah-surface p-asah-12">
+          <DiscountField label="Transaksi" details={fields[transactionDiscountKey]} value={discounts[transactionDiscountKey] ?? ""}
+            onChange={value => setDiscounts(current => ({ ...current, [transactionDiscountKey]: value }))} />
         </fieldset>}
         <div className={footer}>
           <Link href={backHref} className={buttonClassName({ variant: "secondary", className: secondary })}>Batal</Link>

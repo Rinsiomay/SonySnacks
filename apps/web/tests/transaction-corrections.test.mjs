@@ -11,8 +11,8 @@ registerHooks({
   },
 });
 
-const { previewTransactionCorrection: preview, commitTransactionCorrection: commit } = await import("../src/lib/transaction-corrections.ts");
-const { getTransactions, getTransaction } = await import("../src/lib/transactions.ts");
+const { previewTransactionCorrection: preview, commitTransactionCorrection: commit } = await import("../src/lib/mock-corrections.ts");
+const { getTransactions, getTransaction } = await import("../src/lib/mock-transactions.ts");
 const { createProduct, getInventoryBusinessDate, getProduct, getProductStockMovements, getStockReceipt,
   saveStockAdjustment, saveStockReceipt } = await import("../src/lib/mock-inventory.ts");
 const admin = { id: randomUUID(), name: "Admin demo" };

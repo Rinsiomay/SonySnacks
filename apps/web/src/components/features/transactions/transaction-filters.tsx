@@ -132,7 +132,7 @@ export function TransactionFilters({ query, products }: { query: TransactionQuer
         />
         <TextField
           ref={partnerInput} label="Cari nama mitra" name="partner_name" type="search" autoComplete="off" defaultValue={partner_name}
-          placeholder="Contoh: Toko A" leading={<Search size={16} />}
+          placeholder="Contoh: Toko A" maxLength={150} leading={<Search size={16} />}
           fieldClassName={fieldClassName + " col-span-full lg:col-span-1"} controlClassName={controlClassName}
           onChange={() => {
             window.clearTimeout(timer.current);

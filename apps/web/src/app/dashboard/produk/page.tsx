@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { redirect } from "next/navigation";
+import { redirect, unstable_rethrow } from "next/navigation";
 
 import { ProductDetail } from "@/components/features/inventory/product-detail";
 import { ProductOptionsPanel } from "@/components/features/inventory/product-options-panel";
@@ -7,13 +7,14 @@ import { ProductsHeading, ProductsList } from "@/components/features/inventory/p
 import { adjustStockUrl, editProductUrl, productsUrl, stockReceiptUrl } from "@/components/features/inventory/product-url";
 import { AdminShell } from "@/components/features/navigation/admin-shell";
 import { inventoryHref } from "@/components/features/navigation/navigation-link";
+import { FeedbackState } from "@/components/shared/feedback-state";
 import { PageData } from "@/components/shared/page-data";
 import { PageDataSnapshot } from "@/components/shared/page-data-cache";
 import { PageBackLink, PageHeader } from "@/components/shared/page-header";
 import { pageDataKey } from "@/lib/page-data-key";
-import { getProduct, getProductOptions, getProducts, type ProductQuery } from "@/lib/products";
+import { getAllProductStockMovements, getProduct, getProductOptions, getProducts, type ProductQuery } from "@/lib/products";
 import { getCurrentSession } from "@/lib/session";
-import { getTransaction, getTransactions } from "@/lib/transactions";
+import { getAllProductTransactions } from "@/lib/transactions";
 
 export const metadata: Metadata = { title: "Produk & Stok | Sony Snack" };
 
@@ -72,14 +73,17 @@ async function InventoryData({ cacheKey, query, productId, manage, edited }: {
   if (productId) {
     const product = await getProduct(productId);
     if (!product) redirect(productsUrl(listQuery));
-    // GET /transactions belum tersedia. Riwayat Detail Produk masih memakai fixture.
-    const historyQuery = { product_id: product.id };
-    const history = getTransactions(historyQuery);
-    const transactions = [...history.data];
-    const historyPages = Math.ceil(history.total / history.page_size);
-    for (let page = 2; page <= historyPages; page += 1) {
-      transactions.push(...getTransactions({ ...historyQuery, page, page_size: history.page_size }).data);
-    }
+    const history = await Promise.all([
+      getAllProductTransactions(product.id),
+      getAllProductStockMovements(product.id),
+    ]).catch(error => {
+      unstable_rethrow(error);
+      return null;
+    });
+    if (!history) return <FeedbackState state="error" title="Riwayat produk belum bisa dimuat"
+      action={{ label: "Coba lagi", href: productsUrl({ ...listQuery, product: product.id }) }} />;
+    const [transactions, movements] = history;
+    const latestMovements = new Map(movements.toReversed().map(move => [move.transaction_id, move]));
 
     return (
       <PageDataSnapshot cacheKey={cacheKey}>
@@ -87,9 +91,8 @@ async function InventoryData({ cacheKey, query, productId, manage, edited }: {
           product={product}
           transactions={transactions}
           stockChanges={Object.fromEntries(transactions.flatMap(row => {
-            const detail = row.type === "penjualan" ? null : getTransaction(row.id);
-            const change = detail?.items.find(item => item.product_id === product.id)?.stock_change;
-            return change && detail ? [[row.id, { ...change, corrected: detail.revision > 1 }] as const] : [];
+            const move = row.type === "penjualan" ? null : latestMovements.get(row.id);
+            return move ? [[row.id, { before: move.stock_before, after: move.stock_after, corrected: move.correction_id !== null }] as const] : [];
           }))}
           backHref={productsUrl(listQuery)}
           editHref={editProductUrl(product.id, listQuery, true)}

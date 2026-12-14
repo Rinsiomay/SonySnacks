@@ -59,7 +59,7 @@ Jalankan Express dengan database lokal khusus demo sesuai [panduan API](../api/R
 3. Simpan dan buka **Lihat transaksi** untuk memeriksa detail yang tersimpan. Ikuti nomor dari server, misalnya `TRX-001` pada database seed baru. Cocokkan nomor itu di **Aktivitas terbaru** Dashboard dan periksa stok Basreng **50 → 45** serta Kerupuk **40 → 37**.
 4. Jika respons simpan putus, gunakan **Coba simpan ulang** di wizard. Web mengirim payload dan kunci yang sama agar Express dapat mengembalikan hasil simpan awal.
 
-Daftar Riwayat, Koreksi, Rekap, Cetak, dan riwayat penjualan di Detail Produk masih memakai data mock. Detail dari tautan **Lihat transaksi** di konfirmasi sudah membaca transaksi yang tersimpan di API.
+**Lihat transaksi** di konfirmasi membuka detail penjualan di Riwayat. Penjualan tersimpan juga tersedia di riwayat Detail Produk dan Rekap pada tanggal transaksi.
 
 Jalankan `node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/*.test.mjs` dari `apps/web` untuk memeriksa payload, angka dari pratinjau, dan kunci pengiriman ulang. Referensi tampilan wizard tersedia di [1280 px](docs/fs-06-catat-penjualan/periksa-1280.png) dan [390 px](docs/fs-06-catat-penjualan/periksa-390.png).
 
@@ -74,7 +74,7 @@ Jalankan `node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/*.tes
 
 Daftar memuat 20 produk per halaman secara bawaan. Paginasi muncul bila jumlah hasil pencarian dan filter melebihi ukuran halaman. Jika ruang desktop terbatas, daftar nomor menampilkan halaman pertama, terakhir, dan nomor di sekitar halaman aktif. Nomor yang dilewati ditandai dengan elipsis dan tetap bisa dibuka lewat **Ke halaman**. Pencarian atau filter baru kembali ke halaman pertama.
 
-| Keadaan build produksi | Desktop | HP |
+| Referensi tampilan | Desktop | HP |
 | --- | --- | --- |
 | Daftar terisi | [1280 px](docs/fs-04/daftar-terisi-1280.png) | [390 px](docs/fs-04/daftar-terisi-390.png) |
 | Hasil kosong | [1280 px](docs/fs-04/hasil-kosong-1280.png) | [390 px](docs/fs-04/hasil-kosong-390.png) |
@@ -149,14 +149,13 @@ Penerimaan, stok, dan mutasi dicatat bersama di inventori akun demo dalam `src/l
 
 ## Demo FS-07 · Riwayat & Detail Transaksi
 
-1. Buka `/dashboard/riwayat` dari jendela privat untuk mengecek penjaga sesi. Setelah masuk, buka **Riwayat Transaksi** di sidebar desktop, **Riwayat** di navigasi HP, atau **Lihat riwayat transaksi** dari Dashboard.
-2. Buka rentang **28–30 Juni 2026** dan pilih **Penjualan**. Kedua tanggal batas ikut tampil. Filter **Basreng** atau **Kerupuk**. `TRX-025` muncul sekali dan detailnya tetap memuat kedua item. Cocokkan penjualan bersih **Rp85.500**, modal **Rp76.000**, dan laba **Rp9.500**. `TRX-024` menampilkan revisi terkini dengan **4 pak** dan nilai **Rp66.000**.
-3. Masukkan `tOkO a` di **Cari nama mitra** untuk memeriksa kecocokan snapshot. Masukkan `Pembeli langsung` untuk melihat **0 hasil**, lalu pilih **Reset filter**. Untuk menguji paginasi, buka `/dashboard/riwayat?page_size=2`, pindah halaman, buka detail, dan gunakan tautan kembali. Halaman dan filter dipulihkan.
-4. Dari Detail Produk **Basreng**, catat **Barang masuk** sebanyak **20 bal** dengan tanggal **30 Juni 2026**. Pada inventori awal, stok berubah dari **51 ke 71 bal**. Dari Detail Produk **Keripik Pisang**, catat penyesuaian dari **48 ke 45 pak** dengan alasan **Selisih hitung fisik**. Cocokkan nomor, jumlah, dan saldo di hasil wizard, Detail Produk, dan Riwayat. Buka lagi setelah masuk dari sesi lain pada proses demo yang sama.
+Siapkan Express dan database lokal dengan seed seperti pada demo FS-06. Simpan skenario TRX-025 untuk hari ini dan pakai nomor yang diberikan server.
 
-`src/lib/transactions.ts` menyediakan daftar dan detail sesuai kontrak §7. Produk memakai pembaca yang sama dengan filter `product_id`. Penjualan wizard masuk ke catatan inventori demo bersama fixture, barang masuk, stok awal, dan penyesuaian. **Koreksi transaksi** membuka wizard pada penjualan dan barang masuk. Pemilih foto opsional di Detail Barang Masuk hanya menyimpan pilihan file di kontrol browser selama detail terbuka.
+1. Buka **Riwayat Transaksi** dari Dashboard. Filter **Penjualan**, tanggal transaksi, dan produk **Basreng**. Penjualan muncul sekali. Detail menampilkan Basreng dan Kerupuk, bersih **Rp85.500**, modal **Rp76.000**, dan laba **Rp9.500**.
+2. Cari nama mitra dengan kapitalisasi yang berbeda untuk menguji snapshot. Coba hasil kosong dan **Reset filter**. Buka `/dashboard/riwayat?page_size=1` untuk menguji paginasi.
+3. Buka **Detail Produk** Basreng. Riwayat memakai `GET /transactions?product_id=…` dan menampilkan perubahan stok dari `matched_quantity`. Tombol **Detail transaksi** tetap membuka semua item. Saldo sebelum dan sesudah untuk Barang Masuk serta Penyesuaian Stok berasal dari ledger produk.
 
-Verifikasi dari `apps/web` dengan `npm run lint`, `npm run build`, dan `node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/*.test.mjs`. Jalankan `npm run start` untuk mencoba alur di build produksi.
+Verifikasi dari `apps/web` dengan `npm run lint`, `npm run build`, dan `node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/*.test.mjs`.
 
 | Keadaan build produksi | Desktop | HP |
 | --- | --- | --- |
@@ -168,14 +167,12 @@ Verifikasi dari `apps/web` dengan `npm run lint`, `npm run build`, dan `node --d
 
 ## Demo FS-07 · Koreksi Transaksi
 
-1. Dari Riwayat, buka `TRX-025`, tekan **Koreksi transaksi**, lalu ubah Basreng dari **5** menjadi **4 bal**. Pada **Periksa perubahan**, cocokkan penjualan bersih **Rp85.500 → Rp72.900**, modal **Rp76.000 → Rp65.000**, dan laba **Rp9.500 → Rp7.900**. Setelah **Simpan koreksi**, tekan **Lihat transaksi**. Nomor tetap `TRX-025` dan riwayat di Detail Produk Basreng menampilkan **−4 bal**. Pada inventori awal stok Basreng berubah **51 → 52 bal**.
-2. Buka `BM-018` dan ubah penerimaan Keripik Pisang dari **20** menjadi **18 pak**. Jika stok masih **48 pak**, setelah koreksi stok menjadi **46 pak**. Untuk menguji penolakan, biarkan langkah **Periksa dampak** terbuka. Pada tab lain, sesuaikan stok Keripik Pisang menjadi **1 pak** dari Detail Produk, lalu coba simpan koreksi. `BM-018` masih menampilkan penerimaan **20 pak**.
-3. Buka `TRX-026` dari daftar tanpa filter mitra dan ubah Basreng **5 → 4 bal**. Periksa perubahan untuk membuka potongan item. Masukkan **50.000**, lalu periksa lagi untuk membuka potongan transaksi. Masukkan **0** dan periksa kembali. Penjualan bersih menjadi **Rp36.000**.
-4. Coba jumlah **0** dan jumlah tanpa perubahan. Keduanya ditolak. Buka transaksi yang sama di dua tab dan siapkan dua draf, lalu simpan tab kedua. Tab pertama menunjukkan revisi terbaru dan mempertahankan jumlah yang sedang diedit. **Batal** mengembalikan detail beserta filter dan halaman asal.
+1. Dari detail penjualan tadi, pilih **Koreksi transaksi** dan ubah Basreng dari **5** ke **4 bal**. Pratinjau menampilkan bersih **Rp85.500 → Rp72.900**, modal **Rp76.000 → Rp65.000**, dan laba **Rp9.500 → Rp7.900**. Sesudah simpan, nomor transaksi tetap, stok bertambah 1, dan Riwayat Detail Produk menampilkan **−4 bal**.
+2. Catat Barang Masuk **20** untuk produk lain, lalu koreksi ke **18**. Stok berkurang 2. Untuk menguji penolakan, siapkan koreksi yang mengurangi 2, turunkan stok ke 1 dari tab lain, lalu coba simpan. Revisi dan jumlah tersimpan tetap.
+3. Siapkan koreksi transaksi yang sama di dua tab. Setelah satu tab berhasil, tab lain perlu memeriksa revisi terbaru. Jika respons simpan putus, gunakan **Simpan koreksi** lagi untuk mengirim payload dan kunci yang sama.
+4. Untuk menguji penyesuaian potongan, catat penjualan langsung berisi 5 bal Basreng dan 3 bal Kerupuk dengan harga normal hasil seed. Beri Basreng potongan Rp60.000 dan transaksi potongan Rp39.000. Koreksi Basreng ke 4 bal. Express mengembalikan `422 DISCOUNT_EXCEEDS_BASE` pada `/items/0/discount`, dan wizard menampilkan batas Rp56.000 di isian Basreng. Ubah potongan Basreng ke Rp50.000 dan periksa lagi. Respons 422 pada `/discount` membuka isian potongan transaksi dengan batas Rp36.000. Ubah potongan transaksi ke Rp30.000, periksa, lalu simpan. Detail transaksi menampilkan kedua potongan baru dan bersih Rp6.000. Stok Basreng bertambah satu dalam satu mutasi koreksi.
 
-Pratinjau demo berlaku **10 menit**. `src/lib/transaction-corrections.ts` menerapkan kontrak §8 sebagai mock di server Next.js. Revisi, stok, dan ledger tersedia pada proses demo yang sama. Restart server mengembalikan data contoh. Uji modul memeriksa mutasi awal, mutasi selisih, percobaan ulang simpan, dan data yang tetap saat koreksi ditolak.
-
-| Bukti build produksi | Desktop 1280 px | HP 390 px |
+| Referensi tampilan | Desktop 1280 px | HP 390 px |
 | --- | --- | --- |
 | Penjualan | [Ubah](docs/fs-07-koreksi-transaksi/penjualan-ubah-1280.png), [Periksa](docs/fs-07-koreksi-transaksi/penjualan-periksa-1280.png), [Selesai](docs/fs-07-koreksi-transaksi/penjualan-selesai-1280.png) | [Ubah](docs/fs-07-koreksi-transaksi/penjualan-ubah-390.png), [Periksa](docs/fs-07-koreksi-transaksi/penjualan-periksa-390.png), [Selesai](docs/fs-07-koreksi-transaksi/penjualan-selesai-390.png) |
 | Barang masuk | [Ubah](docs/fs-07-koreksi-transaksi/barang-masuk-ubah-1280.png), [Periksa](docs/fs-07-koreksi-transaksi/barang-masuk-periksa-1280.png), [Selesai](docs/fs-07-koreksi-transaksi/barang-masuk-selesai-1280.png) | [Ubah](docs/fs-07-koreksi-transaksi/barang-masuk-ubah-390.png), [Periksa](docs/fs-07-koreksi-transaksi/barang-masuk-periksa-390.png), [Selesai](docs/fs-07-koreksi-transaksi/barang-masuk-selesai-390.png) |
@@ -184,15 +181,11 @@ Pratinjau demo berlaku **10 menit**. `src/lib/transaction-corrections.ts` menera
 
 ## Demo FS-07 · Rekap & Cetak
 
-1. Jalankan `npm run build` dan `npm run start` dari `apps/web`, lalu masuk dengan sesi demo. Buka **Rekap Penjualan** dari sidebar desktop atau **Menu** di HP. Periode awal berjalan dari tanggal 1 bulan ini hingga hari ini di zona `Asia/Jakarta`.
-2. Pilih **29–30 Juni 2026**. Sebelum koreksi, rekap memuat **1 transaksi**, penjualan **Rp85.500**, modal **Rp76.000**, dan laba **Rp9.500**. Rincian **Basreng** (Rp58.500) dan **Kerupuk** (Rp27.000) berjumlah Rp85.500.
-3. Pilih **26 Juni 2026** pada kedua kolom tanggal. Penerimaan `BM-018` berada di luar perhitungan penjualan. Periksa **0 transaksi**, tiga nilai **Rp0**, dan rincian kosong. **Cetak rekap** tetap tersedia. Kosongkan salah satu tanggal atau isi tanggal akhir sebelum tanggal awal untuk menguji validasi dan status kedua tombol aksi.
-4. Pilih **30 Juni 2026** pada kedua kolom dan tekan **Lihat transaksi**. Riwayat menerima `from=2026-06-30&to=2026-06-30&type=penjualan`. Pada `TRX-025`, ubah Basreng dari **5** menjadi **4 bal**, simpan, lalu buka Detail Transaksi. Buka lagi rekap untuk tanggal yang sama. Hasilnya **1 transaksi**, penjualan **Rp72.900**, modal **Rp65.000**, dan laba **Rp7.900**. Rincian berjumlah **Rp45.900 + Rp27.000 = Rp72.900**.
-5. Buka **Cetak rekap** dan pilih **Cetak** untuk menyimpan sebagai PDF. Periksa nama **Sony Snack**, periode, tanggal cetak WIB, ringkasan, rincian produk, dan nomor halaman. **Kembali** memulihkan periode yang dipilih. Pada laporan panjang, kepala tabel berulang dan toolbar disembunyikan saat cetak.
+1. Buka **Rekap Penjualan** dan pilih tanggal penjualan. Sebelum koreksi, hasilnya **1 transaksi**, penjualan bersih **Rp85.500**, modal **Rp76.000**, dan laba **Rp9.500**. **Lihat transaksi** membawa periode yang sama dan filter Penjualan ke Riwayat.
+2. Setelah koreksi **5 → 4**, muat ulang periode yang sama. Rekap dari `GET /reports/sales-summary` menampilkan **1 transaksi**, penjualan **Rp72.900**, modal **Rp65.000**, dan laba **Rp7.900**. Nilai produk **Rp45.900 + Rp27.000** sesuai dengan total.
+3. Pilih **Cetak rekap**. Pratinjau A4 memakai periode dan angka yang sedang ditinjau. Pilih **Cetak** untuk membuka dialog sistem atau menyimpan PDF. Di rentang tanpa penjualan, rekap menampilkan **0 transaksi** dan **Rp0**. Pratinjau tetap dapat dicetak.
 
-Mock `src/lib/reports.ts` membentuk jawaban kontrak §9 dari catatan penjualan yang sama dengan Riwayat dan Detail, termasuk revisi terbaru. Pratinjau mempertahankan hasil rekap dan tanggal cetak saat dibuka. Untuk mengulang angka awal setelah menyimpan koreksi, mulai ulang proses server demo.
-
-| Bukti build produksi | Desktop 1280 px | HP 390 px |
+| Referensi tampilan | Desktop 1280 px | HP 390 px |
 | --- | --- | --- |
 | Rentang terisi | [Rekap](docs/fs-07-rekap-cetak/rekap-terisi-1280.png) | [Rekap](docs/fs-07-rekap-cetak/rekap-terisi-390.png) |
 | Rentang kosong | [Rekap](docs/fs-07-rekap-cetak/rekap-kosong-1280.png) | [Rekap](docs/fs-07-rekap-cetak/rekap-kosong-390.png), [Pratinjau](docs/fs-07-rekap-cetak/pratinjau-kosong-390.png) |

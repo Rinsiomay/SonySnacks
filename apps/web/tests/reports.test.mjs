@@ -13,10 +13,10 @@ registerHooks({
   },
 });
 
-const { getSalesSummary, summarizeSales } = await import("../src/lib/reports.ts");
+const { getSalesSummary, summarizeSales } = await import("../src/lib/mock-reports.ts");
 const { defaultReportPeriod, readReportPeriod } = await import("../src/lib/report-period.ts");
-const { getTransaction, getTransactions } = await import("../src/lib/transactions.ts");
-const { previewTransactionCorrection, commitTransactionCorrection } = await import("../src/lib/transaction-corrections.ts");
+const { getTransaction, getTransactions } = await import("../src/lib/mock-transactions.ts");
+const { previewTransactionCorrection, commitTransactionCorrection } = await import("../src/lib/mock-corrections.ts");
 const { getProduct } = await import("../src/lib/mock-inventory.ts");
 
 const day = { from: "2026-06-30", to: "2026-06-30" };

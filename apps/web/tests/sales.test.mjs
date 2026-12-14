@@ -15,10 +15,10 @@ process.env.SONY_SNACK_SALES_QA = "trx025";
 const { previewSale, saveSale } = await import("../src/lib/mock-sales.ts");
 const { getProduct, createProduct, getProductStockMovements, getInventoryBusinessDate, saveStockReceipt } =
   await import("../src/lib/mock-inventory.ts");
-const { getTransaction, getTransactions } = await import("../src/lib/transactions.ts");
-const { getSalesSummary } = await import("../src/lib/reports.ts");
+const { getTransaction, getTransactions } = await import("../src/lib/mock-transactions.ts");
+const { getSalesSummary } = await import("../src/lib/mock-reports.ts");
 const { getAnalytics } = await import("../src/lib/mock-analytics.ts");
-const { previewTransactionCorrection, commitTransactionCorrection } = await import("../src/lib/transaction-corrections.ts");
+const { previewTransactionCorrection, commitTransactionCorrection } = await import("../src/lib/mock-corrections.ts");
 
 const admin = { id: randomUUID(), name: "Admin demo" };
 const otherAdmin = { id: randomUUID(), name: "Admin kedua" };

@@ -1,9 +1,15 @@
 import type { Metadata } from "next";
-import { redirect } from "next/navigation";
+import { redirect, unstable_rethrow } from "next/navigation";
+import { Suspense } from "react";
 
+import { AdminShell } from "@/components/features/navigation/admin-shell";
+import { reportsHref } from "@/components/features/navigation/navigation-link";
 import { ReportScreen } from "@/components/features/reports/report-screen";
 import { firstParam, type HistorySearchParams } from "@/components/features/transactions/transaction-url";
-import { defaultReportPeriod, readReportPeriod } from "@/lib/report-period";
+import { FeedbackState } from "@/components/shared/feedback-state";
+import { CenteredLoading } from "@/components/shared/page-data";
+import { PageHeader } from "@/components/shared/page-header";
+import { defaultReportPeriod, readReportPeriod, type ReportPeriod } from "@/lib/report-period";
 import { getSalesSummary } from "@/lib/reports";
 import { getCurrentSession } from "@/lib/session";
 
@@ -19,5 +25,36 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
     : { from: firstParam(from) ?? "", to: firstParam(to) ?? "" };
   const period = readReportPeriod(dates.from, dates.to);
 
-  return <ReportScreen name={session.name} dates={dates} report={period ? getSalesSummary(period) : null} />;
+  if (!period) return <ReportScreen name={session.name} dates={dates} report={null} />;
+
+  return (
+    <Suspense fallback={<ReportFeedback name={session.name}><CenteredLoading title="Memuat rekap penjualan" /></ReportFeedback>}>
+      <ReportData name={session.name} period={period} />
+    </Suspense>
+  );
+}
+
+function ReportFeedback({ name, children }: { name: string; children: React.ReactNode }) {
+  return (
+    <AdminShell name={name} currentHref={reportsHref} mainClassName="gap-asah-14 py-asah-24 min-[810px]:gap-asah-20">
+      <PageHeader variant="plain" title="Rekap Penjualan" />
+      {children}
+    </AdminShell>
+  );
+}
+
+async function ReportData({ name, period }: { name: string; period: ReportPeriod }) {
+  const report = await getSalesSummary(period).catch(error => {
+    unstable_rethrow(error);
+    return null;
+  });
+  if (!report) {
+    return (
+      <ReportFeedback name={name}>
+        <FeedbackState state="error" title="Rekap penjualan belum bisa dimuat"
+          action={{ label: "Coba lagi", href: `${reportsHref}?${new URLSearchParams({ ...period })}` }} />
+      </ReportFeedback>
+    );
+  }
+  return <ReportScreen name={name} dates={period} report={report} />;
 }

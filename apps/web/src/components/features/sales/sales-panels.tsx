@@ -196,7 +196,7 @@ export function SaleConfirmation({ sale }: { sale: SaleDetail }) {
           <strong>{sale.number}</strong> · {sale.buyer.name} · {saleDate(sale.transaction_date)}.
           {" "}Total setelah diskon <strong>{saleMoney(sale.totals.net_sales)}</strong>. Stok sudah diperbarui.
         </p>
-        <Link href={transactionsUrl({ from: sale.transaction_date, to: sale.transaction_date, type: "penjualan" }, sale.id) + "&receipt=1"} className={buttonClassName()}>
+        <Link href={transactionsUrl({ from: sale.transaction_date, to: sale.transaction_date, type: "penjualan" }, sale.id)} className={buttonClassName()}>
           Lihat transaksi <ArrowRight size={16} aria-hidden="true" />
         </Link>
       </header>
