@@ -2,7 +2,7 @@ import { ChevronDown, CircleUserRound, Package } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
-import { SonySnackBrand } from "@/components/shared/sony-snack-brand";
+import { SonySnackWordmark } from "@/components/shared/sony-snack-wordmark";
 
 import { adminNavigationIcons, type AdminNavigationItem, type NavigationLink } from "./navigation-link";
 
@@ -39,7 +39,7 @@ export function AdminDesktopNavigation({
       ? "min-w-0 flex-col gap-asah-24 px-asah-16 py-asah-24"
       : "min-h-[72px] flex-wrap items-center gap-x-asah-20 gap-y-asah-4 rounded-2xl px-asah-20 py-asah-8"}`}>
       <Link href={homeHref} className={`inline-flex items-center gap-asah-8 rounded-lg ${sidebar ? "min-h-asah-40" : "min-h-asah-44 text-[15px] font-bold"} ${focusOnDark}`}>
-        {sidebar ? <SonySnackBrand variant="sidebar" /> : (
+        {sidebar ? <SonySnackWordmark onDark /> : (
           <>
             <Package aria-hidden="true" size={20} className="shrink-0 text-asah-cream" />
             Sony Snack Admin

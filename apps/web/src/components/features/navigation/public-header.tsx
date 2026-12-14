@@ -1,6 +1,8 @@
 import { MessageCircle, Package } from "lucide-react";
 import Link from "next/link";
 
+import { SonySnackWordmark } from "@/components/shared/sony-snack-wordmark";
+
 import type { NavigationLink } from "./navigation-link";
 
 export interface PublicHeaderProps {
@@ -28,8 +30,12 @@ export function PublicHeader({
         href={homeHref}
         className={`inline-flex min-h-[44px] min-w-0 basis-full items-center gap-asah-8 rounded-lg text-lg min-[640px]:basis-auto font-bold [overflow-wrap:anywhere] ${focus}`}
       >
-        <Package aria-hidden="true" size={21} className="shrink-0 text-asah-action-strong" />
-        {brandName}
+        {brandName === "Sony Snack" ? <SonySnackWordmark /> : (
+          <>
+            <Package aria-hidden="true" size={21} className="shrink-0 text-asah-action-strong" />
+            {brandName}
+          </>
+        )}
       </Link>
       <nav aria-label="Navigasi publik" className="mr-auto min-w-0 min-[640px]:mr-0 min-[640px]:ml-auto">
         <ul className="flex flex-wrap gap-x-asah-12 gap-y-asah-4 min-[640px]:gap-x-asah-24">

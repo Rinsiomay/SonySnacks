@@ -15,6 +15,10 @@ npm run lint
 npm run build
 ```
 
+## Logo web
+
+Logo Huruf Kenyal memakai [wordmark oranye](public/brand/sony-snack.svg) di header katalog dan [versi krem](public/brand/sony-snack-krem.svg) di sidebar dashboard desktop serta header dashboard HP. Favicon memakai huruf S dalam [format ICO](src/app/favicon.ico) dan [SVG](src/app/icon.svg).
+
 ## Demo FS-03
 
 1. Buka `/dashboard` di jendela privat. Halaman akan mengarahkan ke `/login`.
