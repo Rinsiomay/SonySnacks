@@ -3,7 +3,7 @@ interface ApiProblem {
   type?: string;
   title?: string;
   detail?: string;
-  errors?: { path: string; message: string; current_stock?: number }[];
+  errors?: { path: string; message: string; current_stock?: number; max_discount?: string }[];
 }
 
 export async function readApiProblem(response: Response): Promise<ApiProblem | null> {

@@ -1,9 +1,8 @@
 import "server-only";
 
-import type { CorrectionRecord } from "./transaction-corrections";
-
 import { createHash, randomUUID } from "node:crypto";
 
+import type { CorrectionRecord } from "./mock-corrections";
 import type { SaleDetail, TransactionRow } from "./transactions";
 import { parseProductPrice } from "./product-price";
 import { isSaleQa, saleQaBasrengId, saleQaKerupukId } from "./sales-qa";

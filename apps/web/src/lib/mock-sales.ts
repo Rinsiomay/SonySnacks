@@ -8,7 +8,8 @@ import { parseProductPrice } from "./product-price";
 import { calculateSaleAmounts, calculateSaleLine, discountAmount, isDiscountWithinBase, summarizeSale } from "./sale-calculation";
 import type { SaleDraft, SaleDraftItem, SaleFieldError, SalePreview, SaleProblem } from "./sales";
 import { isReceiptDate, isReceiptQuantity } from "./stock-receipt-input";
-import { getNextSaleNumber, type SaleDetail, type SaleItem } from "./transactions";
+import { getNextSaleNumber } from "./mock-transactions";
+import type { SaleDetail, SaleItem } from "./transactions";
 
 type PreviewData = Omit<SalePreview, "preview_token" | "expires_at">;
 type Admin = SaleDetail["recorded_by"];

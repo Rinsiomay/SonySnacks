@@ -117,8 +117,8 @@ test("perkiraan mengikuti tanggal WIB dan kalender berikutnya, terlepas dari ren
 
 test("koreksi mengganti pendapatan transaksi yang sama dalam seri operasional", async () => {
   const { getAnalytics, getAnalyticsContext } = await loadAnalytics();
-  const { getTransaction } = await import("../src/lib/transactions.ts");
-  const { previewTransactionCorrection, commitTransactionCorrection } = await import("../src/lib/transaction-corrections.ts");
+  const { getTransaction } = await import("../src/lib/mock-transactions.ts");
+  const { previewTransactionCorrection, commitTransactionCorrection } = await import("../src/lib/mock-corrections.ts");
   const sale = getTransaction("8c36ba0d-d5d5-4b55-b80f-ff601bf47025");
   const period = { from: sale.transaction_date, to: sale.transaction_date };
   const context = getAnalyticsContext(new Date("2026-07-02T01:00:00Z"), "");

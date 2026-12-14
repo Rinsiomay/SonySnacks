@@ -1,12 +1,13 @@
 import { ArrowRight, RotateCcw, Search } from "lucide-react";
 import Link from "next/link";
+import { unstable_rethrow } from "next/navigation";
 
 import { buttonClassName } from "@/components/shared/button";
 import type { PickerOption } from "@/components/shared/entity-picker";
 import { FeedbackState } from "@/components/shared/feedback-state";
 import { PageHeader } from "@/components/shared/page-header";
 import { Pagination } from "@/components/shared/pagination";
-import { getTransaction, type getTransactions, type TransactionQuery, type TransactionRow } from "@/lib/transactions";
+import { getTransaction, type TransactionListResult, type TransactionQuery, type TransactionRow } from "@/lib/transactions";
 
 import { amount, rupiah, shortDate, signedQuantity, transactionColors, transactionLabels } from "./transaction-display";
 import { TransactionFilters } from "./transaction-filters";
@@ -60,18 +61,21 @@ function DetailLink({ row, query }: { row: TransactionRow; query: TransactionQue
   );
 }
 
-export function TransactionList({ result, query, products }: {
-  result: ReturnType<typeof getTransactions>;
+export async function TransactionList({ result, query, products }: {
+  result: TransactionListResult;
   query: TransactionQuery;
   products: readonly PickerOption[];
 }) {
   const lastPage = Math.ceil(result.total / result.page_size);
-  const adjustments = new Map(result.data.flatMap(row => {
-    if (row.type !== "penyesuaian_stok") return [];
-    if (row.matched_quantity !== null) return [[row.id, row.matched_quantity] as const];
-    const item = getTransaction(row.id)?.items[0];
-    return item ? [[row.id, item.stock_change.after - item.stock_change.before] as const] : [];
-  }));
+  const adjustments = new Map(await Promise.all(result.data.filter(row => row.type === "penyesuaian_stok").map(async row => {
+    if (row.matched_quantity !== null) return [row.id, row.matched_quantity] as const;
+    const detail = await getTransaction(row.id).catch(error => {
+      unstable_rethrow(error);
+      return null;
+    });
+    const change = detail?.items[0]?.stock_change;
+    return [row.id, change ? change.after - change.before : undefined] as const;
+  })));
   return (
     <>
       <PageHeader

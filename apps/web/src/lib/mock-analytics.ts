@@ -3,7 +3,7 @@ import "server-only";
 import type { AnalyticsGroup, AnalyticsResult, RevenueForecast, RevenuePoint } from "./analytics";
 import { historicalDailyRevenue } from "./fixtures/historical-daily-revenue";
 import { defaultReportPeriod, type ReportPeriod } from "./report-period";
-import { getSalesForPeriod } from "./transactions";
+import { getSalesForPeriod } from "./mock-transactions";
 
 type Horizon = RevenueForecast["horizon"];
 type Source = RevenuePoint["source"];

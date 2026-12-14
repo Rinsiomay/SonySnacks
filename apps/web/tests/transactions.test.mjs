@@ -13,7 +13,7 @@ registerHooks({
   },
 });
 
-const { getTransactions, getTransaction } = await import("../src/lib/transactions.ts");
+const { getTransactions, getTransaction } = await import("../src/lib/mock-transactions.ts");
 const inventory = await import("../src/lib/mock-inventory.ts");
 const { getPartner, updatePartner } = await import("../src/lib/mock-partners.ts");
 const admin = { id: randomUUID(), name: "Admin demo" };

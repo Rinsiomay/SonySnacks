@@ -14,7 +14,7 @@ registerHooks({
 });
 
 const inventory = await import("../src/lib/mock-inventory.ts");
-const { getTransactions } = await import("../src/lib/transactions.ts");
+const { getTransactions } = await import("../src/lib/mock-transactions.ts");
 const admin = { id: randomUUID(), name: "Admin demo" };
 const productInput = { name: "Produk satuan dus", category: "Biskuit", unit: "dus", opening_stock: 0, purchase_price: "10000" };
 

@@ -1,11 +1,6 @@
 import "server-only";
 
-import { redirect } from "next/navigation";
-
-import { isAuthRequired } from "./api-problem";
 import { getAllPriceReferences, getPartners } from "./partners";
-import { fetchPrivateApi, getSessionToken } from "./private-api";
-import { uuidPattern } from "./product-paths";
 import type { Product } from "./product-types";
 import { getActiveProducts } from "./products";
 import type { SaleDetail, SaleItem } from "./transactions";
@@ -74,17 +69,4 @@ export async function getSaleProducts(buyer: SaleBuyerDraft): Promise<SaleProduc
   return products.map(({ id, name, sku, stock, unit, purchase_price, normal_sale_price }) => ({
     id, name, sku, stock, unit, purchase_price, normal_sale_price, reference_price: prices.get(id) ?? null,
   }));
-}
-
-export async function getBookedSale(id: string): Promise<SaleDetail | null> {
-  if (!uuidPattern.test(id)) return null;
-  const token = await getSessionToken();
-  if (!token) redirect("/login");
-
-  const response = await fetchPrivateApi(`/transactions/${id}`, token);
-  if (await isAuthRequired(response)) redirect("/login");
-  if (response.status === 404) return null;
-  if (!response.ok) throw new Error(`Sale detail request failed (${response.status}).`);
-  const sale: SaleDetail = await response.json();
-  return sale.type === "penjualan" ? sale : null;
 }

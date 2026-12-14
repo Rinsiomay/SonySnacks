@@ -84,3 +84,7 @@ export async function getProduct(id: string): Promise<Product | null> {
 export async function getProductStockMovements(id: string, pagination: Pagination = {}): Promise<PageResult<StockMovement>> {
   return readProductData(listPath(`${productPath(id)}/stock-movements`, pagination));
 }
+
+export async function getAllProductStockMovements(id: string): Promise<StockMovement[]> {
+  return readAllPages(`${productPath(id)}/stock-movements`);
+}
