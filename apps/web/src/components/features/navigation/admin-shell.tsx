@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 
 import { LogoutForm } from "@/components/features/auth/logout-form";
-import { SonySnackBrand } from "@/components/shared/sony-snack-brand";
+import { SonySnackWordmark } from "@/components/shared/sony-snack-wordmark";
 
 import { AdminDesktopNavigation } from "./admin-desktop-navigation";
 import { AdminMobileNavigation } from "./admin-mobile-navigation";
@@ -52,7 +52,7 @@ export function AdminShell({
         variant="sidebar"
       />
       <header className="flex min-h-18 items-center justify-between gap-asah-12 bg-asah-ink px-asah-20 py-asah-12 text-asah-white min-[810px]:hidden">
-        <SonySnackBrand variant="masthead" />
+        <SonySnackWordmark onDark />
         <p className="min-w-0 text-right text-xs font-medium wrap-break-word">{name}</p>
       </header>
       <main className={`grid min-w-0 flex-1 content-start px-asah-20 has-[>[data-page-loading]]:content-stretch min-[810px]:p-asah-32 ${mainClassName}`}>
