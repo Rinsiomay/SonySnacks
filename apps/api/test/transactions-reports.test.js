@@ -236,3 +236,40 @@ test('gerbang Q-03 & NO_CHANGES: tolak penyesuaian diskon saat diskon lama masih
     assert.equal(validQ03Res.status, 200, JSON.stringify(validQ03Body));
     assert.equal(validQ03Body.totals_after.net_sales, '10000');
 });
+
+test('koreksi diskon item lama melebihi subtotal baru ditolak 422 DISCOUNT_EXCEEDS_BASE dan diterima jika disesuaikan', async () => {
+    // 5 x Rp14.000 = Rp70.000, diskon item lama Rp60.000
+    const sale = await createSale([
+        { product_id: P['SKU-0002'], quantity: 1, price_mode: 'normal' },
+        { product_id: P['SKU-0001'], quantity: 5, price_mode: 'auto', discount: { type: 'rp', value: '60000' } },
+    ]);
+    const basrengItem = sale.items.find((it) => it.product_id === P['SKU-0001']);
+
+    // Koreksi 5 -> 4 (subtotal baru 56.000 < diskon lama 60.000) tanpa penyesuaian -> 422 DISCOUNT_EXCEEDS_BASE di /items/0/discount
+    const errRes = await reqJson('POST', `/transactions/${sale.id}/corrections/dry-run`, {
+        revision: 1,
+        items: [{ item_id: basrengItem.id, quantity: 4 }],
+    });
+    const errBody = await errRes.json();
+    assert.equal(errRes.status, 422, JSON.stringify(errBody));
+    assert.equal(errBody.code, 'DISCOUNT_EXCEEDS_BASE');
+    assert.equal(errBody.errors[0].path, '/items/0/discount');
+
+    // Koreksi yang sama dengan penyesuaian diskon -> dry-run 200 & commit 201
+    const dryPayload = {
+        revision: 1,
+        items: [{ item_id: basrengItem.id, quantity: 4, discount: { type: 'rp', value: '50000' } }],
+    };
+    const okDry = await reqJson('POST', `/transactions/${sale.id}/corrections/dry-run`, dryPayload);
+    const okDryBody = await okDry.json();
+    assert.equal(okDry.status, 200, JSON.stringify(okDryBody));
+    assert.equal(okDryBody.totals_after.net_sales, '16000'); // 10.000 (SKU-0002) + (56.000 - 50.000)
+
+    const okCommit = await reqJson('POST', `/transactions/${sale.id}/corrections/commit`, {
+        ...dryPayload,
+        preview_token: okDryBody.preview_token,
+    });
+    const okCommitBody = await okCommit.json();
+    assert.equal(okCommit.status, 201, JSON.stringify(okCommitBody));
+    assert.equal(okCommitBody.transaction.revision, 2);
+});
