@@ -4,7 +4,7 @@ import { ArrowLeft, ArrowRight, Check } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 
-import { loadSaleProducts, reviewSale, submitSale } from "@/app/dashboard/catat-penjualan/actions";
+import { loadSaleProducts, refreshSaleViews } from "@/app/dashboard/catat-penjualan/actions";
 import { Button, buttonClassName } from "@/components/shared/button";
 import { ProductPicker } from "@/components/shared/entity-picker";
 import { FeedbackState } from "@/components/shared/feedback-state";
@@ -12,6 +12,7 @@ import { CenteredLoading } from "@/components/shared/page-data";
 import { useSaleProductSnapshots } from "@/components/shared/page-data-cache";
 import { WizardSteps } from "@/components/shared/wizard-steps";
 import { discountAmount, isDiscountWithinBase } from "@/lib/sale-calculation";
+import { previewSale, saveSale } from "@/lib/sale-writes";
 import type { SaleBuyerDraft, SaleDraft, SalePreview, SaleProblem, SaleProductOption } from "@/lib/sales";
 import { isReceiptDate } from "@/lib/stock-receipt-input";
 import type { SaleDetail } from "@/lib/transactions";
@@ -28,7 +29,8 @@ const descriptions = [
   "Periksa harga yang dipakai, perubahan stok, dan total transaksi.",
 ];
 
-type ApprovedPreview = { preview: SalePreview; draft: SaleDraft; key: string };
+type ApprovedPreview = { preview: SalePreview; draft: SaleDraft };
+type SaveAttempt = ApprovedPreview & { key: string };
 
 function SaleHeading({ saving }: { saving: boolean }) {
   const navigation = { variant: "ghost", size: "sm", className: "min-h-9! justify-self-start px-0! text-asah-action-strong!" } as const;
@@ -74,7 +76,7 @@ export function SalesWizard({ buyers, today, initialDate, cacheKey }: {
   const [discount, setDiscount] = useState<DiscountValue>(emptyDiscount);
   const [base, setBase] = useState<SalePreview | null>(null);
   const [approved, setApproved] = useState<ApprovedPreview | null>(null);
-  const [pendingSave, setPendingSave] = useState<ApprovedPreview | null>(null);
+  const [pendingSave, setPendingSave] = useState<SaveAttempt | null>(null);
   const [sale, setSale] = useState<SaleDetail | null>(null);
   const [busy, setBusy] = useState<"products" | "review" | "save" | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -121,6 +123,16 @@ export function SalesWizard({ buyers, today, initialDate, cacheKey }: {
     requestAnimationFrame(() => document.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus());
   }
 
+  function showProblem(result: SaleProblem) {
+    const fields = result.errors?.map(({ path }) => path) ?? [];
+    if (fields.some(path => path === "/transaction_date" || path.startsWith("/buyer/"))) {
+      setStep(0);
+    } else if (fields.some(path => path.startsWith("/items/") && !path.endsWith("/quantity"))) {
+      setStep(1);
+    }
+    setProblem(result);
+  }
+
   async function goToItems(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy || !isReceiptDate(fields.date, today)) return;
@@ -150,14 +162,14 @@ export function SalesWizard({ buyers, today, initialDate, cacheKey }: {
 
   async function getPreview(draft: SaleDraft, id: number, approve = true): Promise<SalePreview | SaleProblem | null> {
     try {
-      const result = await reviewSale(draft);
+      const result = await previewSale(draft);
       if (id !== requestId.current) return null;
       if ("code" in result) {
-        setProblem(result);
+        showProblem(result);
         return result;
       }
       setBase(result);
-      if (approve) setApproved({ preview: result, draft, key: crypto.randomUUID() });
+      if (approve) setApproved({ preview: result, draft });
       return result;
     } catch {
       if (id === requestId.current) setFailure("Pratinjau belum dapat dimuat. Coba periksa ulang.");
@@ -221,16 +233,18 @@ export function SalesWizard({ buyers, today, initialDate, cacheKey }: {
   }
 
   async function save() {
-    const attempt = pendingSave ?? approved;
-    if (!attempt || submitting.current || refreshing || busy) return;
+    if (submitting.current || refreshing || busy) return;
+    const attempt = pendingSave ?? (approved && { ...approved, key: crypto.randomUUID() });
+    if (!attempt) return;
     submitting.current = true;
     setBusy("save");
     clearMessages();
     try {
-      const result = await submitSale({ ...attempt.draft, preview_token: attempt.preview.preview_token }, attempt.key);
+      const result = await saveSale({ ...attempt.draft, preview_token: attempt.preview.preview_token }, attempt.key);
       if (!("code" in result)) {
         setPendingSave(null);
         setSale(result);
+        void refreshSaleViews().catch(() => undefined);
         return;
       }
       if (result.code === "IDEMPOTENCY_IN_PROGRESS") {
@@ -246,7 +260,7 @@ export function SalesWizard({ buyers, today, initialDate, cacheKey }: {
           : "Harga atau proyeksi stok berubah. Periksa lagi angka terbaru sebelum menyimpan.");
         await getReview(attempt.draft, ++requestId.current);
       } else {
-        setProblem(result);
+        showProblem(result);
       }
     } catch {
       setPendingSave(attempt);
@@ -342,7 +356,8 @@ export function SalesWizard({ buyers, today, initialDate, cacheKey }: {
         {step === 2 && base && (
           <>
             <SaleReview current={approved?.preview ?? null} base={base} discount={discount} problem={problem}
-              discountError={transactionDiscountError(discount) ?? problem?.errors?.find(({ path }) => path === "/discount")?.message}
+              discountError={problem?.errors?.find(({ path }) => path === "/discount" || path.startsWith("/discount/"))?.message
+                ?? transactionDiscountError(discount)}
               disabled={disabled} onEdit={editItems} onDiscount={changeDiscount} />
             {refreshing && <p role="status" className="text-sm text-asah-text-secondary">Memperbarui pratinjau…</p>}
             {problem && !fieldProblem && !problem.errors?.some(({ path }) => path === "/discount" || path.endsWith("/quantity")) && (
