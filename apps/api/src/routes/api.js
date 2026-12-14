@@ -243,9 +243,9 @@ const correctionDryRunBodySchema = Joi.object({
     items: Joi.array().items(Joi.object({
         item_id: Joi.string().trim().guid().required(),
         quantity: Joi.number().integer().min(1).max(2147483647).required(),
-        discount: correctionDiscountSchema.allow(null),
+        discount: correctionDiscountSchema,
     })).min(1).required(),
-    discount: correctionDiscountSchema.allow(null),
+    discount: correctionDiscountSchema,
 });
 
 const correctionCommitBodySchema = correctionDryRunBodySchema.keys({

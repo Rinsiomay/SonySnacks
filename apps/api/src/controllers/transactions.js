@@ -66,7 +66,8 @@ function computeTxTotals(tx) {
     }
     return {
         gross_sales: gross.toString(),
-        item_discount_total: itemDiscountTotal.toString(),
+        item_discount: itemDiscountTotal.toString(),
+        after_item_discounts: (gross - itemDiscountTotal).toString(),
         transaction_discount: BigInt(tx.discountAmount ?? 0).toString(),
         net_sales: net.toString(),
         cost_of_goods: cost.toString(),
@@ -163,11 +164,18 @@ function buildCorrectionPlan(tx, payload) {
                 { path: `/items/${i}/item_id`, message: 'Item tidak termasuk dalam transaksi ini.' },
             ]);
         }
+        if (requestedItems.has(entry.item_id)) {
+            throw unprocessable('VALIDATION_ERROR', 'Item transaksi ganda.', [
+                { path: `/items/${i}/item_id`, message: 'item_id tidak boleh dikirim lebih dari sekali.' },
+            ]);
+        }
         requestedItems.set(entry.item_id, { ...entry, index: i });
     }
 
     const isSale = tx.type === 'penjualan';
-    const hasTxDiscountChange = isSale && payload.discount !== undefined;
+    const prevTxDiscount = toDiscount(tx.discountType, tx.discountValue);
+    const hasTxDiscountChange = isSale && payload.discount !== undefined
+        && JSON.stringify(payload.discount) !== JSON.stringify(prevTxDiscount);
 
     const changes = [];
     const nextItems = tx.items.map((item) => {
@@ -292,14 +300,17 @@ export function createTransactionsController({ prisma, previewStore = defaultSal
         async list(req, res, next) {
             try {
                 const { from, to, type, product_id: productId, partner_name: partnerName } = req.query;
+                if ((from && !to) || (!from && to) || (from && to && from > to)) {
+                    throw unprocessable('VALIDATION_ERROR', 'Rentang tanggal tidak valid.', [
+                        { path: '/from', message: 'from dan to harus berpasangan dengan format YYYY-MM-DD dan from <= to.' },
+                    ]);
+                }
                 const page = Number(req.query.page ?? 1);
                 const pageSize = Number(req.query.page_size ?? 20);
                 const where = {};
 
-                if (from || to) {
-                    where.date = {};
-                    if (from) where.date.gte = parseYmd(from);
-                    if (to) where.date.lte = parseYmd(to);
+                if (from && to) {
+                    where.date = { gte: parseYmd(from), lte: parseYmd(to) };
                 }
                 if (type) {
                     where.type = type;
@@ -315,12 +326,15 @@ export function createTransactionsController({ prisma, previewStore = defaultSal
                     prisma.transaction.count({ where }),
                     prisma.transaction.findMany({
                         where,
-                        orderBy: [{ date: 'desc' }, { createdAt: 'desc' }],
+                        orderBy: [{ date: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
                         skip: (page - 1) * pageSize,
                         take: pageSize,
                         include: {
                             items: {
-                                include: { product: { select: { id: true, sku: true, unit: true } } },
+                                include: {
+                                    product: { select: { id: true, sku: true, unit: true } },
+                                    stockMovements: { orderBy: { createdAt: 'asc' } },
+                                },
                             },
                         },
                     }),
@@ -333,7 +347,10 @@ export function createTransactionsController({ prisma, previewStore = defaultSal
                         if (matchedItem) {
                             if (tx.type === 'penjualan') matchedQuantity = -matchedItem.quantity;
                             else if (tx.type === 'barang_masuk') matchedQuantity = matchedItem.quantity;
-                            else matchedQuantity = matchedItem.quantity;
+                            else {
+                                const mov = matchedItem.stockMovements?.[matchedItem.stockMovements.length - 1];
+                                matchedQuantity = mov?.direction === 'out' ? -matchedItem.quantity : matchedItem.quantity;
+                            }
                         }
                     }
 
@@ -358,7 +375,7 @@ export function createTransactionsController({ prisma, previewStore = defaultSal
                     };
                 });
 
-                res.json({ items, page, page_size: pageSize, total });
+                res.json({ data: items, page, page_size: pageSize, total });
             } catch (err) {
                 next(err);
             }
@@ -450,6 +467,7 @@ export function createTransactionsController({ prisma, previewStore = defaultSal
                 const result = await prisma.$transaction(async (txClient) => {
                     await lockIdempotencyKey(txClient, { userId, operation: 'transaction_correction', requestKey: key });
 
+                    await txClient.$queryRaw`SELECT id FROM transactions WHERE id = ${req.params.id}::uuid FOR UPDATE`;
                     const tx = await txClient.transaction.findUnique({
                         where: { id: req.params.id },
                         include: {
@@ -460,7 +478,15 @@ export function createTransactionsController({ prisma, previewStore = defaultSal
                     });
                     if (!tx) throw notFound('Transaksi tidak ditemukan.');
 
+                    const productIds = [...new Set(tx.items.map((it) => it.productId))].sort();
+                    if (productIds.length > 0) {
+                        await txClient.$queryRaw`SELECT id FROM products WHERE id = ANY(${productIds}::uuid[]) ORDER BY id FOR UPDATE`;
+                    }
+
                     const plan = buildCorrectionPlan(tx, payload);
+                    if (preview.impactHash !== hashRequest(plan.changes)) {
+                        throw conflict('PREVIEW_CHANGED', 'Stok atau data transaksi berubah sejak pratinjau. Periksa kembali.');
+                    }
 
                     const correctionLog = await txClient.correctionLog.create({
                         data: {
