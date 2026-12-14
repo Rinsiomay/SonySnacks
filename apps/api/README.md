@@ -1,6 +1,6 @@
 # apps/api
 
-Backend Express Sony Snack. Isi saat ini: database (tugas FS-01) berupa skema Prisma dari `docs/erd.md`, migrasi, dan seed sementara; katalog publik (FS-02); login, sesi, dan dashboard privat (FS-03); produk, foto produk, barang masuk, dan mutasi stok (FS-04); mitra dan harga acuan (FS-05); pilihan produk dan penyesuaian stok (FS-10); skrip impor histori dan perkiraan dari Data Science dan endpoint tren-perkiraan `GET /analytics/trends-forecast` (FS-11); serta gerbang webhook bot WhatsApp lewat Kapso dengan penjualan dan barang masuk lewat bot (FS-08); dan catat penjualan dengan diskon dua tingkat dan laba (FS-06). Endpoint berikutnya menyusul di FS-07 dan seterusnya.
+Backend Express Sony Snack. Isi saat ini: database (tugas FS-01) berupa skema Prisma dari `docs/erd.md`, migrasi, dan seed sementara; katalog publik (FS-02); login, sesi, dan dashboard privat (FS-03); produk, foto produk, barang masuk, dan mutasi stok (FS-04); mitra dan harga acuan (FS-05); pilihan produk dan penyesuaian stok (FS-10); skrip impor histori dan perkiraan dari Data Science dan endpoint tren-perkiraan `GET /analytics/trends-forecast` (FS-11); serta gerbang webhook bot WhatsApp lewat Kapso dengan penjualan dan barang masuk lewat bot (FS-08); catat penjualan dengan diskon dua tingkat dan laba (FS-06); serta riwayat transaksi, koreksi jumlah, dan rekap penjualan (FS-07).
 
 ## Kebutuhan
 
@@ -182,6 +182,18 @@ Keduanya wajib sesi dan menolak Origin asing. Body `SaleDraft` (kontrak §6) div
 - Simpan (`bookSale` di `src/controllers/sales.js`) berjalan dalam satu transaksi database: kunci idempotensi, ulang hasil tersimpan bila key + isian sama (walau token sudah kedaluwarsa), cek token (`409 PREVIEW_EXPIRED`), draft harus sama dengan pratinjau, kunci mitra (`FOR SHARE`) lalu produk (`FOR UPDATE`, urutan ID), hitung ulang dan bandingkan dengan pratinjau (`409 PREVIEW_CHANGED` untuk perubahan harga, stok, status aktif, atau draft; stok kurang tetap `409 STOCK_INSUFFICIENT`), nomor `TRX-###` di bawah advisory lock, transaksi + item + satu mutasi `out` per item, stok baru, dan hasil idempotensi.
 - Dipakai ulang: `previewSale`/`bookSale` untuk bot (FS-08, `channel: "whatsapp"`, operasi `sales:whatsapp`, `requestKey` UUIDv5); fungsi murni `calculateSaleLine`, `calculateSale`, `allocateTransactionDiscount`, `discountAmount`, `discountError`, `saleWarnings` untuk koreksi (FS-07). Operasi idempotensi dashboard: `sales`.
 
+## Endpoint FS-07
+
+Semua endpoint di bawah wajib sesi (`401 AUTH_REQUIRED`), dan endpoint yang mengubah data (`POST`) menolak Origin asing (`403 FORBIDDEN`).
+
+| Method | Route | Keterangan |
+|---|---|---|
+| `GET` | `/transactions` | Daftar `TransactionRow` dengan filter `from`, `to`, `type`, `product_id`, `partner_name`, paginasi (`page`, `page_size`), dan `matched_quantity` (kontrak §7). |
+| `GET` | `/transactions/{id}` | `TransactionDetail` lengkap dengan mutasi stok awal & terbaru, diskon, total, dan `adjustment_reason` (kontrak §7). |
+| `POST` | `/transactions/{id}/corrections/dry-run` | Pratinjau koreksi jumlah/diskon, validasi revisi & stok, dan terbitkan `preview_token` (kontrak §8). |
+| `POST` | `/transactions/{id}/corrections/commit` | Wajib `Idempotency-Key` dan `preview_token`. Simpan koreksi secara atomik, buat `correction_logs` & `stock_movements`, naikkan `revision` (kontrak §8). |
+| `GET` | `/reports/sales-summary` | Rekap `transaction_count`, `net_sales`, `cost_of_goods`, `profit`, dan `products[]` berdasarkan `from` dan `to` (kontrak §9). |
+
 
 ## Endpoint FS-10
 
@@ -342,5 +354,5 @@ Kanal cadangan Telegram belum dibuat, menunggu keputusan kontrak (§12 baru mend
 
 - Aturan antara header dan item transaksi, misalnya item barang masuk tidak punya harga jual. Aturan ini divalidasi di kode simpan transaksi, di dalam transaksi database yang sama.
 - Pembuatan kode mitra. Seed memakai `MTR-0001` sebagai contoh. Nomor produk `SKU-####` dan barang masuk `BM-###` sudah final dan dibuat server (FS-04); nomor penyesuaian stok `PS-###` berurutan (FS-10). Nomor penjualan `TRX-###` berurutan dan dibuat server di bawah advisory lock (FS-06).
-- Riwayat transaksi per produk (`GET /transactions?product_id`) datang bersama FS-07. Ledger per mutasi sudah tersedia lewat `GET /products/{id}/stock-movements` (FS-04), dan penyesuaian sudah tampil di `recent_transactions` pada `GET /dashboard/overview`.
+- Riwayat transaksi per produk (`GET /transactions?product_id`) sudah tersedia pada FS-07. Ledger per mutasi juga tersedia lewat `GET /products/{id}/stock-movements` (FS-04), dan penyesuaian sudah tampil di `recent_transactions` pada `GET /dashboard/overview`.
 

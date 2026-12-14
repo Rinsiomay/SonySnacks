@@ -14,6 +14,8 @@ import { createPartnerController } from '../controllers/partners.js';
 import { createWhatsappWebhookController } from '../controllers/whatsapp-webhook.js';
 import { createTelegramWebhookController } from '../controllers/telegram-webhook.js';
 import { createSalesController } from '../controllers/sales.js';
+import { createTransactionsController } from '../controllers/transactions.js';
+import { createReportsController } from '../controllers/reports.js';
 import { defaultSalePreviewStore } from '../utils/sale-preview.js';
 import { checkOrigin, noStore, requireAuth } from '../middlewares/auth.js';
 import { requireIdempotencyKey } from '../middlewares/idempotency.js';
@@ -220,6 +222,41 @@ const saleBodySchema = saleDraftSchema.keys({
     preview_token: Joi.string().trim().guid().lowercase().required(),
 });
 
+// Riwayat, koreksi jumlah, dan rekap (FS-07).
+const transactionListQuerySchema = Joi.object({
+    from: Joi.string().pattern(/^\d{4}-\d{2}-\d{2}$/),
+    to: Joi.string().pattern(/^\d{4}-\d{2}-\d{2}$/),
+    type: Joi.string().valid('penjualan', 'barang_masuk', 'penyesuaian_stok'),
+    product_id: Joi.string().trim().guid(),
+    partner_name: Joi.string().trim().max(150),
+    page: Joi.number().integer().min(1).default(1),
+    page_size: Joi.number().integer().min(1).max(100).default(20),
+});
+
+const correctionDiscountSchema = Joi.object({
+    type: Joi.string().valid('rp').required(),
+    value: rupiahSchema.required(),
+});
+
+const correctionDryRunBodySchema = Joi.object({
+    revision: Joi.number().integer().min(1).required(),
+    items: Joi.array().items(Joi.object({
+        item_id: Joi.string().trim().guid().required(),
+        quantity: Joi.number().integer().min(1).max(2147483647).required(),
+        discount: correctionDiscountSchema,
+    })).min(1).required(),
+    discount: correctionDiscountSchema,
+});
+
+const correctionCommitBodySchema = correctionDryRunBodySchema.keys({
+    preview_token: Joi.string().trim().guid().lowercase().required(),
+});
+
+const salesSummaryQuerySchema = Joi.object({
+    from: Joi.string().pattern(/^\d{4}-\d{2}-\d{2}$/).required(),
+    to: Joi.string().pattern(/^\d{4}-\d{2}-\d{2}$/).required(),
+});
+
 // ---------- Deklarasi endpoint ----------
 
 export function createApiRouter({ prisma, bot, salePreviews = defaultSalePreviewStore }) {
@@ -234,6 +271,8 @@ export function createApiRouter({ prisma, bot, salePreviews = defaultSalePreview
     const stockInController = createStockInController({ prisma });
     const partnerController = createPartnerController({ prisma });
     const salesController = createSalesController({ prisma, salePreviews });
+    const transactionsController = createTransactionsController({ prisma, previewStore: salePreviews });
+    const reportsController = createReportsController({ prisma });
     const analyticsController = createAnalyticsController({ prisma });
     const webhookController = createWhatsappWebhookController({ prisma, bot, salePreviews });
     const telegramController = createTelegramWebhookController({ prisma, bot, salePreviews });
@@ -311,6 +350,20 @@ export function createApiRouter({ prisma, bot, salePreviews = defaultSalePreview
         validateBody(saleDraftSchema), salesController.preview);
     router.post('/sales', checkOrigin, noStore, requireAuth({ prisma }),
         requireIdempotencyKey, validateBody(saleBodySchema), salesController.create);
+
+    // Riwayat, koreksi jumlah, dan rekap (FS-07).
+    router.get('/transactions', noStore, requireAuth({ prisma }),
+        validateQuery(transactionListQuerySchema), transactionsController.list);
+    router.get('/transactions/:id', noStore, requireAuth({ prisma }),
+        validateParams(idParamSchema), transactionsController.detail);
+    router.post('/transactions/:id/corrections/dry-run', checkOrigin, noStore, requireAuth({ prisma }),
+        validateParams(idParamSchema), validateBody(correctionDryRunBodySchema),
+        transactionsController.dryRunCorrection);
+    router.post('/transactions/:id/corrections/commit', checkOrigin, noStore, requireAuth({ prisma }),
+        validateParams(idParamSchema), requireIdempotencyKey, validateBody(correctionCommitBodySchema),
+        transactionsController.commitCorrection);
+    router.get('/reports/sales-summary', noStore, requireAuth({ prisma }),
+        validateQuery(salesSummaryQuerySchema), reportsController.salesSummary);
     // Tren dan perkiraan pendapatan (FS-11).
     router.get('/analytics/trends-forecast', noStore, requireAuth({ prisma }),
         validateQuery(trendsForecastQuerySchema), analyticsController.trendsForecast);
