@@ -3,7 +3,7 @@ import Image from "next/image";
 import Link from "next/link";
 
 import { buttonClassName } from "@/components/shared/button";
-import { SonySnackBrand } from "@/components/shared/sony-snack-brand";
+import { SonySnackMark } from "@/components/shared/sony-snack-mark";
 import { PublicHeader } from "@/components/features/navigation/public-header";
 import type { PublicBusinessProfile, PublicProduct } from "@/lib/public-catalog";
 import { generalInquiryMessage, whatsappHref } from "@/lib/whatsapp-link";
@@ -224,7 +224,7 @@ export function LandingPage({ products, contact, demo, audioSrc }: LandingPagePr
       </main>
 
       <footer className={styles.footer}>
-        <SonySnackBrand variant="masthead" />
+        <SonySnackMark size={36} />
         <span className={styles.footerMuted}>
           <Store size={16} aria-hidden="true" /> Distributor makanan ringan
         </span>

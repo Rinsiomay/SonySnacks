@@ -17,7 +17,7 @@ npm run build
 
 ## Logo web
 
-Logo Huruf Kenyal memakai [wordmark oranye](public/brand/sony-snack.svg) di header katalog dan [versi krem](public/brand/sony-snack-krem.svg) di sidebar dashboard desktop serta header dashboard HP. Favicon memakai huruf S dalam [format ICO](src/app/favicon.ico) dan [SVG](src/app/icon.svg).
+Logo Huruf Kenyal memakai [wordmark oranye](public/brand/sony-snack.svg) di header katalog dan [versi krem](public/brand/sony-snack-krem.svg) di sidebar dashboard desktop serta header dashboard HP. Footer katalog, panel login, dan header wizard di area dashboard memakai ikon S dari [favicon SVG](src/app/icon.svg). Ikon tab juga tersedia dalam [format ICO](src/app/favicon.ico).
 
 ## Review lokal FS-02 · Katalog publik
 

@@ -5,7 +5,7 @@ import { redirect, unstable_rethrow } from "next/navigation";
 import { SalesWizard } from "@/components/features/sales/sales-wizard";
 import { FeedbackState } from "@/components/shared/feedback-state";
 import { CenteredLoading } from "@/components/shared/page-data";
-import { SonySnackBrand } from "@/components/shared/sony-snack-brand";
+import { SonySnackMark } from "@/components/shared/sony-snack-mark";
 import { pageDataKey } from "@/lib/page-data-key";
 import { getInventoryBusinessDate } from "@/lib/products";
 import { getSaleBuyers } from "@/lib/sales";
@@ -33,7 +33,7 @@ export default async function SalesPage() {
     <div className="min-h-dvh bg-asah-surface font-asah-sans text-asah-ink">
       <header className="bg-asah-ink text-asah-white">
         <div className="mx-auto flex min-h-asah-64 max-w-[1040px] items-center justify-between gap-asah-12 px-asah-20 min-[810px]:px-asah-32">
-          <SonySnackBrand variant="masthead" />
+          <SonySnackMark size={36} />
           <p className="text-right text-xs font-medium">{session.name}</p>
         </div>
       </header>

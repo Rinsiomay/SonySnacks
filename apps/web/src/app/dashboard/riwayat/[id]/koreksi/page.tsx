@@ -9,7 +9,7 @@ import { readTransactionQuery, transactionCorrectionUrl, transactionsUrl, type H
 import { buttonClassName } from "@/components/shared/button";
 import { FeedbackState } from "@/components/shared/feedback-state";
 import { CenteredLoading } from "@/components/shared/page-data";
-import { SonySnackBrand } from "@/components/shared/sony-snack-brand";
+import { SonySnackMark } from "@/components/shared/sony-snack-mark";
 import { getCurrentSession } from "@/lib/session";
 import { getTransaction, type TransactionQuery } from "@/lib/transactions";
 
@@ -27,7 +27,7 @@ export default async function TransactionCorrectionPage({ params, searchParams }
   return (
     <div className="min-h-dvh bg-asah-surface font-asah-sans text-asah-ink">
       <header className="flex min-h-asah-64 items-center justify-between gap-asah-12 bg-asah-ink px-asah-20 py-asah-10 text-asah-white min-[810px]:px-asah-32">
-        <SonySnackBrand variant="masthead" />
+        <SonySnackMark size={36} />
         <p className="min-w-0 text-right text-xs font-medium wrap-anywhere">{session.name}</p>
       </header>
       <main className="mx-auto grid w-full max-w-[944px] gap-asah-16 px-asah-20 pt-asah-12 pb-asah-24 min-[810px]:px-asah-24 min-[810px]:pt-asah-20 min-[810px]:pb-asah-32">
