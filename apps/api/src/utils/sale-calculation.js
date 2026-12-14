@@ -27,12 +27,13 @@ export function discountError(discount, amount, base, path) {
     };
 }
 
-export function calculateSaleLine({ productId, quantity, salePrice, purchasePrice, discount = null }) {
+export function calculateSaleLine({ productId, quantity, salePrice, purchasePrice, discount = null, index = 0 }) {
     const qty = BigInt(quantity);
     const gross = qty * BigInt(salePrice);
     const cost = qty * BigInt(purchasePrice);
     const itemDiscount = discountAmount(discount, gross);
-    return { productId, gross, cost, itemDiscount, base: gross - itemDiscount, discount };
+    const error = discountError(discount, itemDiscount, gross, `/items/${index}/discount`);
+    return { productId, gross, cost, itemDiscount, base: gross - itemDiscount, discount, error };
 }
 
 // Bagi potongan transaksi ke tiap baris sebanding basisnya: bulat ke bawah, sisa rupiah
