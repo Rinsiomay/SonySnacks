@@ -1,4 +1,4 @@
-import { ChevronDown, CircleUserRound, Package } from "lucide-react";
+import { ChevronDown, CircleUserRound } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 
@@ -39,12 +39,8 @@ export function AdminDesktopNavigation({
       ? "min-w-0 flex-col gap-asah-24 px-asah-16 py-asah-24"
       : "min-h-[72px] flex-wrap items-center gap-x-asah-20 gap-y-asah-4 rounded-2xl px-asah-20 py-asah-8"}`}>
       <Link href={homeHref} className={`inline-flex items-center gap-asah-8 rounded-lg ${sidebar ? "min-h-asah-40" : "min-h-asah-44 text-[15px] font-bold"} ${focusOnDark}`}>
-        {sidebar ? <SonySnackWordmark onDark /> : (
-          <>
-            <Package aria-hidden="true" size={20} className="shrink-0 text-asah-cream" />
-            Sony Snack Admin
-          </>
-        )}
+        <SonySnackWordmark onDark />
+        {!sidebar && <span>Admin</span>}
       </Link>
       {sidebar && workspaceLabel && (
         <p className="text-asah-dashboard-workspace font-[650] tracking-wider text-asah-cream uppercase">{workspaceLabel}</p>
