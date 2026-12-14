@@ -3,7 +3,6 @@ import { Package } from "lucide-react";
 const variants = {
   default: { label: "text-asah-label", mark: "size-asah-32" },
   masthead: { label: "text-lg/6", mark: "size-asah-36" },
-  sidebar: { label: "text-lg/6", mark: "size-asah-40" },
 };
 
 export function SonySnackBrand({ variant = "default" }: { variant?: keyof typeof variants }) {
