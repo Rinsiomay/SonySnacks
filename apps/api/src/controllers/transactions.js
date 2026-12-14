@@ -18,9 +18,25 @@ function notFound(detail) {
     return new HttpException({ status: 404, title: 'Not Found', code: 'NOT_FOUND', detail });
 }
 
+function toIntBigInt(value) {
+    const digits = String(value ?? '0').split('.')[0];
+    return BigInt(digits || '0');
+}
+
 function toDiscount(type, value) {
     if (!type || value === null || value === undefined) return null;
-    return { type, value: value.toString() };
+    const str = String(value);
+    return { type, value: type === 'rp' ? str.split('.')[0] : str };
+}
+
+function normalizeDiscount(discount) {
+    if (!discount) return null;
+    if (discount.type === 'rp' && toIntBigInt(discount.value) === 0n) return null;
+    if (discount.type === 'persen' && Number(discount.value) === 0) return null;
+    return {
+        type: discount.type,
+        value: discount.type === 'rp' ? String(discount.value).split('.')[0] : String(discount.value),
+    };
 }
 
 function formatBuyer(tx) {
@@ -87,9 +103,9 @@ function formatTransactionDetail(tx) {
         const base = {
             id: item.id,
             product_id: item.productId,
-            name: item.productName ?? item.product?.name ?? '',
-            sku: item.product?.sku ?? '',
-            unit: item.unit ?? item.product?.unit ?? '',
+            name: item.productName ?? item.product?.name,
+            sku: item.product?.sku,
+            unit: item.unit ?? item.product?.unit,
             quantity: item.quantity,
             purchase_price: (item.purchasePrice ?? 0).toString(),
             stock_change: latestMovement
@@ -131,7 +147,7 @@ function formatTransactionDetail(tx) {
         revision: tx.revision,
         buyer: formatBuyer(tx),
         source: tx.type === 'barang_masuk' ? (tx.stockInSource ?? null) : null,
-        channel: tx.channel ?? 'web',
+        channel: tx.channel ?? 'dashboard',
         note: tx.note ?? null,
         items,
         discount: isSale ? toDiscount(tx.discountType, tx.discountValue) : null,
@@ -173,22 +189,48 @@ function buildCorrectionPlan(tx, payload) {
     }
 
     const isSale = tx.type === 'penjualan';
-    const prevTxDiscount = toDiscount(tx.discountType, tx.discountValue);
+    if (!isSale && payload.discount !== undefined) {
+        throw unprocessable('VALIDATION_ERROR', 'Barang masuk tidak memiliki potongan transaksi.', [
+            { path: '/discount', message: 'Potongan transaksi hanya berlaku untuk penjualan.' },
+        ]);
+    }
+
+    const prevTxDiscount = normalizeDiscount(toDiscount(tx.discountType, tx.discountValue));
+    const reqTxDiscount = payload.discount !== undefined ? normalizeDiscount(payload.discount) : prevTxDiscount;
     const hasTxDiscountChange = isSale && payload.discount !== undefined
-        && JSON.stringify(payload.discount) !== JSON.stringify(prevTxDiscount);
+        && JSON.stringify(reqTxDiscount) !== JSON.stringify(prevTxDiscount);
 
     const changes = [];
     const nextItems = tx.items.map((item) => {
         const reqItem = requestedItems.get(item.id);
         const qtyBefore = item.quantity;
         const qtyAfter = reqItem ? reqItem.quantity : qtyBefore;
+
+        if (!isSale && reqItem?.discount !== undefined) {
+            throw unprocessable('VALIDATION_ERROR', 'Barang masuk tidak memiliki potongan item.', [
+                { path: `/items/${reqItem.index}/discount`, message: 'Potongan item hanya berlaku untuk penjualan.' },
+            ]);
+        }
+
+        const prevItemDiscount = normalizeDiscount(toDiscount(item.discountType, item.discountValue));
         const itemDiscountAfter = reqItem?.discount !== undefined
-            ? reqItem.discount
-            : toDiscount(item.discountType, item.discountValue);
+            ? normalizeDiscount(reqItem.discount)
+            : prevItemDiscount;
 
         const qtyChanged = qtyAfter !== qtyBefore;
         const discountChanged = reqItem?.discount !== undefined
-            && JSON.stringify(reqItem.discount) !== JSON.stringify(toDiscount(item.discountType, item.discountValue));
+            && JSON.stringify(itemDiscountAfter) !== JSON.stringify(prevItemDiscount);
+
+        // Gerbang Q-03: penyesuaian potongan item hanya boleh dikirim bila potongan sebelumnya 'rp' melebihi basis baru.
+        if (discountChanged) {
+            const newItemGross = BigInt(item.salePrice ?? 0) * BigInt(qtyAfter);
+            const prevExceedsNewBase = item.discountType === 'rp' && toIntBigInt(item.discountValue) > newItemGross;
+            if (!prevExceedsNewBase) {
+                throw unprocessable('DISCOUNT_NOT_ALLOWED', 'Penyesuaian potongan item tidak diizinkan.', [
+                    { path: `/items/${reqItem.index}/discount`, message: 'Potongan item hanya dapat disesuaikan bila potongan sebelumnya melebihi basis baru.' },
+                ]);
+            }
+        }
 
         if (qtyChanged || discountChanged) {
             const stockDelta = isSale ? (qtyBefore - qtyAfter) : (qtyAfter - qtyBefore);
@@ -231,10 +273,6 @@ function buildCorrectionPlan(tx, payload) {
         };
     }
 
-    const txDiscountAfter = payload.discount !== undefined
-        ? payload.discount
-        : toDiscount(tx.discountType, tx.discountValue);
-
     const lineErrors = [];
     const saleLines = nextItems.map(({ item, qtyAfter, itemDiscountAfter }, index) => {
         const line = calculateSaleLine({
@@ -253,6 +291,18 @@ function buildCorrectionPlan(tx, payload) {
         throw unprocessable('DISCOUNT_EXCEEDS_BASE', 'Potongan melebihi basis perhitungan.', lineErrors);
     }
 
+    // Gerbang Q-03: penyesuaian potongan transaksi hanya boleh dikirim bila potongan sebelumnya 'rp' melebihi subtotal baru.
+    if (hasTxDiscountChange) {
+        const newAfterItemDiscounts = saleLines.reduce((sum, line) => sum + line.base, 0n);
+        const prevExceedsNewSubtotal = tx.discountType === 'rp' && toIntBigInt(tx.discountValue) > newAfterItemDiscounts;
+        if (!prevExceedsNewSubtotal) {
+            throw unprocessable('DISCOUNT_NOT_ALLOWED', 'Penyesuaian potongan transaksi tidak diizinkan.', [
+                { path: '/discount', message: 'Potongan transaksi hanya dapat disesuaikan bila potongan sebelumnya melebihi subtotal baru.' },
+            ]);
+        }
+    }
+
+    const txDiscountAfter = reqTxDiscount;
     const calcResult = calculateSale(saleLines, txDiscountAfter);
     if (calcResult.error) {
         throw unprocessable('DISCOUNT_EXCEEDS_BASE', 'Potongan transaksi melebihi subtotal.', [calcResult.error]);
@@ -260,10 +310,26 @@ function buildCorrectionPlan(tx, payload) {
 
     const itemsBefore = tx.items.map((item) => {
         const a = computeItemAmounts(item);
+        const movements = item.stockMovements ?? [];
+        const originalMovement = movements.find((m) => m.correctionLogId === null) ?? movements[0] ?? null;
+        const latestMovement = movements[movements.length - 1] ?? null;
         return {
-            item_id: item.id,
+            id: item.id,
             product_id: item.productId,
+            name: item.productName ?? item.product?.name,
+            sku: item.product?.sku,
+            unit: item.unit ?? item.product?.unit,
             quantity: item.quantity,
+            purchase_price: (item.purchasePrice ?? 0).toString(),
+            stock_change: latestMovement
+                ? { before: latestMovement.stockBefore, after: latestMovement.stockAfter }
+                : null,
+            original_stock_change: originalMovement
+                ? { before: originalMovement.stockBefore, after: originalMovement.stockAfter }
+                : null,
+            sale_price: (item.salePrice ?? 0).toString(),
+            price_source: item.priceSource ?? 'manual',
+            discount: toDiscount(item.discountType, item.discountValue),
             gross_sales: a.gross.toString(),
             item_discount: a.itemDiscount.toString(),
             allocated_transaction_discount: a.allocatedTxDiscount.toString(),
@@ -273,17 +339,27 @@ function buildCorrectionPlan(tx, payload) {
         };
     });
 
-    const itemsAfter = calcResult.items.map((calcItem, idx) => ({
-        item_id: tx.items[idx].id,
-        product_id: calcItem.product_id,
-        quantity: calcItem.quantity,
-        gross_sales: calcItem.gross_sales,
-        item_discount: calcItem.item_discount,
-        allocated_transaction_discount: calcItem.allocated_transaction_discount,
-        net_sales: calcItem.net_sales,
-        cost_of_goods: calcItem.cost_of_goods,
-        profit: calcItem.profit,
-    }));
+    const itemsAfter = calcResult.items.map((calcItem, idx) => {
+        const orig = nextItems[idx].item;
+        const qtyAfter = nextItems[idx].qtyAfter;
+        const itemDiscountAfter = nextItems[idx].itemDiscountAfter;
+        const change = changes.find((c) => c.item_id === orig.id);
+        const beforeRow = itemsBefore[idx];
+        return {
+            ...beforeRow,
+            quantity: qtyAfter,
+            discount: itemDiscountAfter,
+            stock_change: change && change.stock_delta !== 0
+                ? { before: change.stock_before, after: change.stock_after }
+                : beforeRow.stock_change,
+            gross_sales: calcItem.gross_sales,
+            item_discount: calcItem.item_discount,
+            allocated_transaction_discount: calcItem.allocated_transaction_discount,
+            net_sales: calcItem.net_sales,
+            cost_of_goods: calcItem.cost_of_goods,
+            profit: calcItem.profit,
+        };
+    });
 
     return {
         changes,
@@ -300,18 +376,22 @@ export function createTransactionsController({ prisma, previewStore = defaultSal
         async list(req, res, next) {
             try {
                 const { from, to, type, product_id: productId, partner_name: partnerName } = req.query;
-                if ((from && !to) || (!from && to) || (from && to && from > to)) {
-                    throw unprocessable('VALIDATION_ERROR', 'Rentang tanggal tidak valid.', [
-                        { path: '/from', message: 'from dan to harus berpasangan dengan format YYYY-MM-DD dan from <= to.' },
-                    ]);
-                }
-                const page = Number(req.query.page ?? 1);
-                const pageSize = Number(req.query.page_size ?? 20);
                 const where = {};
 
-                if (from && to) {
-                    where.date = { gte: parseYmd(from), lte: parseYmd(to) };
+                if (from || to) {
+                    const fromDate = from ? parseYmd(from) : null;
+                    const toDate = to ? parseYmd(to) : null;
+                    if (!fromDate || !toDate || from > to) {
+                        throw unprocessable('VALIDATION_ERROR', 'Rentang tanggal tidak valid.', [
+                            { path: '/from', message: 'from dan to harus berpasangan dengan tanggal valid (YYYY-MM-DD) dan from <= to.' },
+                        ]);
+                    }
+                    where.date = { gte: fromDate, lte: toDate };
                 }
+
+                const page = Number(req.query.page ?? 1);
+                const pageSize = Number(req.query.page_size ?? 20);
+
                 if (type) {
                     where.type = type;
                 }
@@ -331,9 +411,10 @@ export function createTransactionsController({ prisma, previewStore = defaultSal
                         take: pageSize,
                         include: {
                             items: {
+                                orderBy: { id: 'asc' },
                                 include: {
                                     product: { select: { id: true, sku: true, unit: true } },
-                                    stockMovements: { orderBy: { createdAt: 'asc' } },
+                                    stockMovements: { orderBy: { sequence: 'asc' } },
                                 },
                             },
                         },
@@ -364,9 +445,9 @@ export function createTransactionsController({ prisma, previewStore = defaultSal
                         product_summary: tx.items.map((it) => ({
                             product_id: it.productId,
                             name: it.productName,
-                            sku: it.product?.sku ?? '',
+                            sku: it.product?.sku,
                             quantity: it.quantity,
-                            unit: it.unit ?? it.product?.unit ?? '',
+                            unit: it.unit ?? it.product?.unit,
                         })),
                         buyer: formatBuyer(tx),
                         source: tx.type === 'barang_masuk' ? (tx.stockInSource ?? null) : null,
@@ -388,9 +469,10 @@ export function createTransactionsController({ prisma, previewStore = defaultSal
                     include: {
                         recorder: { select: { id: true, name: true } },
                         items: {
+                            orderBy: { id: 'asc' },
                             include: {
                                 product: { select: { id: true, name: true, sku: true, unit: true, stock: true } },
-                                stockMovements: { orderBy: { createdAt: 'asc' } },
+                                stockMovements: { orderBy: { sequence: 'asc' } },
                             },
                         },
                     },
@@ -408,7 +490,11 @@ export function createTransactionsController({ prisma, previewStore = defaultSal
                     where: { id: req.params.id },
                     include: {
                         items: {
-                            include: { product: { select: { id: true, name: true, stock: true } } },
+                            orderBy: { id: 'asc' },
+                            include: {
+                                product: { select: { id: true, name: true, sku: true, unit: true, stock: true } },
+                                stockMovements: { orderBy: { sequence: 'asc' } },
+                            },
                         },
                     },
                 });
@@ -459,7 +545,6 @@ export function createTransactionsController({ prisma, previewStore = defaultSal
                 if (!preview) {
                     throw conflict('PREVIEW_EXPIRED', 'Pratinjau kedaluwarsa. Periksa ulang sebelum menyimpan.');
                 }
-                previewStore.remove(previewToken);
                 if (preview.draftHash !== payloadHash) {
                     throw conflict('PREVIEW_CHANGED', 'Data koreksi berubah dari pratinjau. Periksa kembali.');
                 }
@@ -467,21 +552,31 @@ export function createTransactionsController({ prisma, previewStore = defaultSal
                 const result = await prisma.$transaction(async (txClient) => {
                     await lockIdempotencyKey(txClient, { userId, operation: 'transaction_correction', requestKey: key });
 
+                    // Kunci baris transaksi dulu, lalu kunci seluruh produk terkait secara terurut ID sebelum membaca stok.
                     await txClient.$queryRaw`SELECT id FROM transactions WHERE id = ${req.params.id}::uuid FOR UPDATE`;
+                    const txMeta = await txClient.transaction.findUnique({
+                        where: { id: req.params.id },
+                        select: { id: true, items: { select: { productId: true } } },
+                    });
+                    if (!txMeta) throw notFound('Transaksi tidak ditemukan.');
+
+                    const productIds = [...new Set(txMeta.items.map((it) => it.productId))].sort();
+                    if (productIds.length > 0) {
+                        await txClient.$queryRaw`SELECT id FROM products WHERE id = ANY(${productIds}::uuid[]) ORDER BY id FOR UPDATE`;
+                    }
+
                     const tx = await txClient.transaction.findUnique({
                         where: { id: req.params.id },
                         include: {
                             items: {
-                                include: { product: { select: { id: true, name: true, stock: true } } },
+                                orderBy: { id: 'asc' },
+                                include: {
+                                    product: { select: { id: true, name: true, sku: true, unit: true, stock: true } },
+                                    stockMovements: { orderBy: { sequence: 'asc' } },
+                                },
                             },
                         },
                     });
-                    if (!tx) throw notFound('Transaksi tidak ditemukan.');
-
-                    const productIds = [...new Set(tx.items.map((it) => it.productId))].sort();
-                    if (productIds.length > 0) {
-                        await txClient.$queryRaw`SELECT id FROM products WHERE id = ANY(${productIds}::uuid[]) ORDER BY id FOR UPDATE`;
-                    }
 
                     const plan = buildCorrectionPlan(tx, payload);
                     if (preview.impactHash !== hashRequest(plan.changes)) {
@@ -563,9 +658,10 @@ export function createTransactionsController({ prisma, previewStore = defaultSal
                         include: {
                             recorder: { select: { id: true, name: true } },
                             items: {
+                                orderBy: { id: 'asc' },
                                 include: {
                                     product: { select: { id: true, name: true, sku: true, unit: true, stock: true } },
-                                    stockMovements: { orderBy: { createdAt: 'asc' } },
+                                    stockMovements: { orderBy: { sequence: 'asc' } },
                                 },
                             },
                         },
@@ -589,6 +685,7 @@ export function createTransactionsController({ prisma, previewStore = defaultSal
                     return body;
                 });
 
+                previewStore.remove(previewToken);
                 res.status(201).json(result);
             } catch (err) {
                 next(err);
