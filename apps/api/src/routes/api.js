@@ -13,6 +13,7 @@ import { receivePhoto } from '../middlewares/photo-upload.js';
 import { createPartnerController } from '../controllers/partners.js';
 import { createWhatsappWebhookController } from '../controllers/whatsapp-webhook.js';
 import { createTelegramWebhookController } from '../controllers/telegram-webhook.js';
+import { createWahaWebhookController } from '../controllers/waha-webhook.js';
 import { createSalesController } from '../controllers/sales.js';
 import { createTransactionsController } from '../controllers/transactions.js';
 import { createReportsController } from '../controllers/reports.js';
@@ -276,6 +277,7 @@ export function createApiRouter({ prisma, bot, salePreviews = defaultSalePreview
     const analyticsController = createAnalyticsController({ prisma });
     const webhookController = createWhatsappWebhookController({ prisma, bot, salePreviews });
     const telegramController = createTelegramWebhookController({ prisma, bot, salePreviews });
+    const wahaController = createWahaWebhookController({ prisma, bot, salePreviews });
 
     // Katalog publik (FS-02)
     router.get('/public/products', validateQuery(listQuerySchema), publicController.listProducts);
@@ -372,6 +374,8 @@ export function createApiRouter({ prisma, bot, salePreviews = defaultSalePreview
     // bukan browser. Keamanannya tanda tangan webhook dan whitelist nomor pemilik.
     router.post('/webhooks/whatsapp', webhookController.receive);
     router.post('/webhooks/telegram', telegramController.receive);
+    // WAHA (jalur produksi). Kliennya WAHA, bukan browser: tanpa checkOrigin/requireAuth, dijaga X-Webhook-Hmac.
+    router.post('/webhooks/waha', wahaController.receive);
     // dst. — satu blok per tugas, sesuai kontrak
 
     return router;

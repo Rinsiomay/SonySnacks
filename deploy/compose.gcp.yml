@@ -1,0 +1,119 @@
+# Produksi di satu VM Google Compute Engine: api (termasuk bot), ai-service, WAHA, dan Caddy.
+# Database tetap Supabase (tidak ada service db di sini), frontend tetap Vercel.
+#   sudo install -d -m 700 /etc/sonysnacks && sudo cp deploy/gcp.env.example /etc/sonysnacks/prod.env   # isi, chmod 600
+#   docker compose -f deploy/compose.gcp.yml --env-file /etc/sonysnacks/prod.env up -d --build
+# Hanya Caddy yang membuka port ke internet (80/443). Langkah lengkap: deploy/RUNBOOK-GCP.md.
+# Berkas rahasia disimpan DI LUAR repo; jangan membuat deploy/.env untuk produksi.
+name: sonysnacks-gcp
+# Log semua service hanya stdout (json-file) di disk VM, rotasi 10 MB x 5 berkas. Berkas log dihapus saat
+# `docker compose down` atau container dibuat ulang; ekspor dulu dengan `docker compose logs` (RUNBOOK-GCP.md langkah 17).
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "5" }
+services:
+  # Migrasi TIDAK dijalankan saat start (CMD image menjalankan prisma migrate deploy, user api_app tidak punya
+  # hak skema). Migrasi dijalankan sengaja lewat jalur aman di RUNBOOK-GCP.md. Jalankan tepat satu container api:
+  # draf bot dan status pengiriman webhook ada di memori proses.
+  api:
+    build: ../apps/api
+    restart: unless-stopped
+    command: ["node", "src/server.js"]
+    environment:
+      NODE_ENV: production
+      PORT: "3000"
+      DATABASE_URL: ${DATABASE_URL:?isi DATABASE_URL (Supabase Session pooler, user api_app)}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:?isi ALLOWED_ORIGINS (URL produksi Vercel; tambahkan https://SITE_ADDRESS dengan koma bila perlu)}
+      SESSION_COOKIE_SAMESITE: ${SESSION_COOKIE_SAMESITE:-lax}
+      CORS_ALLOW_CREDENTIALS: ${CORS_ALLOW_CREDENTIALS:-false}
+      # Satu hop: Caddy. Tanpa ini pembatas login melihat semua klien sebagai IP container Caddy.
+      TRUST_PROXY: "1"
+      API_DOCS: ${API_DOCS:-admin}
+      OPERATIONAL_START_DATE: ${OPERATIONAL_START_DATE:-}
+      BOT_ENGINE: ${BOT_ENGINE:-local}
+      AI_SERVICE_URL: http://ai-service:8001
+      AI_SERVICE_INTERNAL_KEY: ${AI_SERVICE_INTERNAL_KEY:?isi AI_SERVICE_INTERNAL_KEY}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
+      GEMINI_FALLBACK_MODEL: ${GEMINI_FALLBACK_MODEL:-gemini-3.1-flash-lite}
+      WHATSAPP_OWNER_NUMBERS: ${WHATSAPP_OWNER_NUMBERS:?isi WHATSAPP_OWNER_NUMBERS (nomor:username)}
+      WAHA_BASE_URL: http://waha:3000
+      WAHA_API_KEY: ${WAHA_API_KEY:?isi WAHA_API_KEY (kunci polos)}
+      WAHA_SESSION: ${WAHA_SESSION:-default}
+      WAHA_WEBHOOK_HMAC_KEY: ${WAHA_WEBHOOK_HMAC_KEY:?isi WAHA_WEBHOOK_HMAC_KEY}
+      UPLOAD_DIR: /data/uploads
+    volumes: [uploads:/data/uploads]
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/healthz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      retries: 12
+    logging: *logging
+  # FastAPI: hanya bisa dicapai dari jaringan compose (tanpa port ke luar), wajib X-Internal-Key.
+  # Dibangun dari akar repo (Dockerfile butuh data-science/ untuk model peramalan), jalan sebagai uvicorn port 8001.
+  ai-service:
+    build:
+      context: ..
+      dockerfile: apps/ai-service/Dockerfile
+    restart: unless-stopped
+    environment:
+      AI_SERVICE_INTERNAL_KEY: ${AI_SERVICE_INTERNAL_KEY:?isi AI_SERVICE_INTERNAL_KEY}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
+      # Kosong = katalog contoh. Bila diisi, pakai user Supabase yang hanya punya SELECT (ai_readonly).
+      DATABASE_URL: ${AI_DATABASE_URL:-}
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8001/health')"]
+      interval: 10s
+      retries: 12
+    logging: *logging
+  # WAHA (edisi gratis, tanpa lisensi). Engine GOWS (tanpa browser). Tidak ada port publik dan dashboard
+  # hanya di jaringan compose (tanpa port terbuka). Untuk memindai QR pakai compose.gcp.qr.yml (sementara).
+  # Webhook diatur lewat env global: semua pesan 'message' dikirim ke api dengan tanda tangan HMAC-SHA512.
+  waha:
+    image: ${WAHA_IMAGE:-devlikeapro/waha:gows}
+    restart: unless-stopped
+    environment:
+      WHATSAPP_DEFAULT_ENGINE: ${WAHA_ENGINE:-GOWS}
+      # WAHA menyimpan hash; api mengirim kunci polos di header X-Api-Key.
+      WAHA_API_KEY: sha512:${WAHA_API_KEY_SHA512:?isi WAHA_API_KEY_SHA512 (sha512 dari WAHA_API_KEY)}
+      WAHA_DASHBOARD_ENABLED: "true"
+      WAHA_DASHBOARD_USERNAME: ${WAHA_DASHBOARD_USERNAME:?isi WAHA_DASHBOARD_USERNAME}
+      WAHA_DASHBOARD_PASSWORD: ${WAHA_DASHBOARD_PASSWORD:?isi WAHA_DASHBOARD_PASSWORD}
+      WHATSAPP_SWAGGER_ENABLED: "true"
+      WHATSAPP_SWAGGER_USERNAME: ${WAHA_DASHBOARD_USERNAME}
+      WHATSAPP_SWAGGER_PASSWORD: ${WAHA_DASHBOARD_PASSWORD}
+      WHATSAPP_START_SESSION: ${WAHA_SESSION:-default}
+      WHATSAPP_RESTART_ALL_SESSIONS: "True"
+      WHATSAPP_HOOK_URL: http://api:3000/api/v1/webhooks/waha
+      WHATSAPP_HOOK_EVENTS: message
+      WHATSAPP_HOOK_HMAC_KEY: ${WAHA_WEBHOOK_HMAC_KEY:?isi WAHA_WEBHOOK_HMAC_KEY}
+      WHATSAPP_HOOK_RETRIES_POLICY: constant
+      WHATSAPP_HOOK_RETRIES_DELAY_SECONDS: "2"
+      WHATSAPP_HOOK_RETRIES_ATTEMPTS: "3"
+      WAHA_EVENTS_DOWNLOAD_MEDIA: "false"
+      WAHA_API_DOWNLOAD_MEDIA: "false"
+      WAHA_PRINT_QR: "False"
+      TZ: Asia/Jakarta
+    volumes:
+      # Sesi WhatsApp (login QR) bertahan lewat restart dan rebuild karena ada di volume bernama di disk VM.
+      - waha-sessions:/app/.sessions
+    logging: *logging
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      api: { condition: service_healthy }
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:?isi SITE_ADDRESS (mis. namakamu.duckdns.org atau 34-128-1-2.sslip.io)}
+      ACME_CA: ${ACME_CA:-https://acme-v02.api.letsencrypt.org/directory}
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./Caddyfile.gcp:/etc/caddy/Caddyfile:ro
+      # Sertifikat harus bertahan: penerbitan ulang menghabiskan batas laju Let's Encrypt.
+      - caddy-data:/data
+      - caddy-config:/config
+    logging: *logging
+volumes:
+  uploads:
+  waha-sessions:
+  caddy-data:
+  caddy-config:

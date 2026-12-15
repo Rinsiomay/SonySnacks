@@ -1,6 +1,6 @@
 # apps/api
 
-Backend Express Sony Snack. Isi saat ini: database (tugas FS-01) berupa skema Prisma dari `docs/erd.md`, migrasi, dan seed sementara; katalog publik (FS-02); login, sesi, dan dashboard privat (FS-03); produk, foto produk, barang masuk, dan mutasi stok (FS-04); mitra dan harga acuan (FS-05); pilihan produk dan penyesuaian stok (FS-10); skrip impor histori dan perkiraan dari Data Science dan endpoint tren-perkiraan `GET /analytics/trends-forecast` (FS-11); serta gerbang webhook bot WhatsApp (FS-08; Kapso resmi dinyatakan tidak dapat dipakai pada 15 Desember 2026, WAHA jalur produksi dengan format di kontrak §12 dan adaptornya masuk tugas deploy H-05) dengan penjualan dan barang masuk lewat bot; catat penjualan dengan diskon dua tingkat dan laba (FS-06); serta riwayat transaksi, koreksi jumlah, dan rekap penjualan (FS-07).
+Backend Express Sony Snack. Isi saat ini: database (tugas FS-01) berupa skema Prisma dari `docs/erd.md`, migrasi, dan seed sementara; katalog publik (FS-02); login, sesi, dan dashboard privat (FS-03); produk, foto produk, barang masuk, dan mutasi stok (FS-04); mitra dan harga acuan (FS-05); pilihan produk dan penyesuaian stok (FS-10); skrip impor histori dan perkiraan dari Data Science dan endpoint tren-perkiraan `GET /analytics/trends-forecast` (FS-11); serta gerbang webhook bot WhatsApp (FS-08; Kapso resmi dinyatakan tidak dapat dipakai pada 15 Desember 2026, WAHA jalur produksi lewat POST /webhooks/waha, tugas H-05) dengan penjualan dan barang masuk lewat bot; catat penjualan dengan diskon dua tingkat dan laba (FS-06); serta riwayat transaksi, koreksi jumlah, dan rekap penjualan (FS-07).
 
 ## Kebutuhan
 
@@ -116,7 +116,7 @@ OpenAPI 3.1 mentahnya ada di `/api/v1/openapi.json`.
   otomatis. Bila `ALLOWED_ORIGINS` diisi, tambahkan asal server ini (misalnya `http://localhost:3000`)
   supaya permintaan yang mengubah data tidak ditolak `403`.
 - Bentuk respons lengkap tetap mengacu ke `docs/kontrak-api.md`.
-- Matikan dengan `API_DOCS=off` bila dokumentasi tidak boleh dibuka publik.
+- `API_DOCS` mengatur akses: `off` = tidak dipasang (404), `admin` = hanya sesi admin yang sah (401 tanpa sesi), `open` = terbuka. Kosong = `admin` bila `NODE_ENV=production`, selain itu `open`. Dibuktikan `test/docs-protection.test.js`.
 - Layanan AI (FastAPI) punya Swagger sendiri di `/docs` milik `apps/ai-service`.
 
 ## Endpoint FS-03
@@ -250,7 +250,60 @@ Nilai `OPERATIONAL_START_DATE`, `ANALYTICS_DATA_MODE`, atau `OPERATIONAL_UNVERIF
 
 ## Webhook WhatsApp (FS-08)
 
-Jalur produksi WhatsApp adalah WAHA di `POST /webhooks/waha` sejak Kapso resmi dinyatakan tidak dapat dipakai pada 15 Desember 2026; formatnya di kontrak §12 dan adaptornya masuk tugas deploy H-05. Telegram adalah fallback terakhir. Bagian di bawah ini mendokumentasikan adaptor Kapso lama yang masih ada di kode dan tidak dipakai di produksi.
+### WAHA (jalur produksi)
+
+Sejak Kapso resmi dinyatakan tidak dapat dipakai (15 Desember 2026), WhatsApp produksi lewat WAHA. Telegram adalah fallback terakhir. Alamat lengkapnya `POST /api/v1/webhooks/waha` (format di kontrak §12 "Format WAHA"). Endpoint ini tidak memakai sesi atau pemeriksaan Origin karena kliennya WAHA, bukan browser. Percakapan, konfirmasi YA, dan pembukuan memakai inti yang sama dengan kanal lain (`src/bot/conversation.js`). Urutan pemeriksaan:
+
+1. `X-Webhook-Hmac` harus sama dengan HMAC-SHA512 heksadesimal (128 karakter) atas body mentah memakai `WAHA_WEBHOOK_HMAC_KEY`, dibandingkan constant-time. Header hilang, tanda tangan salah bentuk atau salah, atau kunci belum diisi: `403 FORBIDDEN`, tidak diteruskan ke mana pun. Body yang bukan JSON sah ditolak `400` oleh parser sebelum sampai ke gerbang ini.
+2. Hanya event `message` dari orang lain dengan `session` yang cocok dengan `WAHA_SESSION` yang diproses. Sesi hilang atau berbeda, event lain, `fromMe`, grup (`@g.us`), status (`status@broadcast`), saluran, dan isi kosong dijawab `200` lalu diabaikan.
+3. Nomor pengirim diambil dari `from` berbentuk `nomor@c.us`. Bila `from` berbentuk `...@lid` (id tersamar WhatsApp), nomornya dicari lewat `GET {WAHA_BASE_URL}/api/{sesi}/lids/{lid}` (dengan `X-Api-Key`). Bila WAHA tidak mengenal nomornya atau pencarian gagal, pesan dibuang tanpa balasan dan log hanya mencatat `[waha] pengirim @lid tidak bisa dipetakan ke nomor`.
+4. Nomor harus ada di `WHATSAPP_OWNER_NUMBERS` (daftar yang sama dengan jalur lama, format `nomor:username`). Di luar whitelist: `200`, dibuang, tanpa penerjemah, tanpa balasan, tanpa tulis DB.
+5. Media dengan caption dari pemilik mendapat arahan mengirim ulang sebagai teks. Caption tidak diteruskan ke penerjemah. Penjualan dan barang masuk baru tersimpan setelah pemilik membalas YA.
+6. Balasan dikirim `POST {WAHA_BASE_URL}/api/sendText` dengan header `X-Api-Key` dan body `{ session, chatId, text }`, `chatId` sama dengan `from` yang diterima.
+
+Pengiriman ulang dengan `payload.id` yang sama berbagi satu hasil selama pesan sedang diproses. Jika pemrosesan melempar galat atau pengiriman balasan gagal, API mengembalikan `500` agar WAHA mencoba kembali. Jika pemrosesan sudah berhasil, percobaan berikutnya mengirim ulang balasan yang sama dan tidak menjalankan pembukuan lagi. API mengabaikan id yang sudah selesai dan menyimpan status pengiriman selama 10 menit di memori proses. Status hilang saat API restart. Log webhook tidak memuat nomor, chat id, atau isi pesan.
+
+| Variabel | Fungsi |
+|---|---|
+| `WAHA_WEBHOOK_HMAC_KEY` | Kunci bersama HMAC-SHA512; sama dengan `WHATSAPP_HOOK_HMAC_KEY` di WAHA. Kosong berarti semua permintaan ditolak. |
+| `WAHA_BASE_URL` | Alamat WAHA dari sisi api. Bawaan `http://127.0.0.1:3000`. |
+| `WAHA_API_KEY` | API key WAHA yang dikirim di header `X-Api-Key` (kunci polos; di WAHA boleh disimpan sebagai `sha512:...`). |
+| `WAHA_SESSION` | Nama sesi WAHA. Bawaan `default`. |
+| `WHATSAPP_OWNER_NUMBERS` | Whitelist nomor pemilik (`nomor` atau `nomor:username`). |
+
+Belum terbukti sampai ada sesi WAHA sungguhan: apakah engine yang dipakai mengirim `@lid` dan apakah `pn` terisi.
+
+#### Mencoba WAHA di lokal
+
+Pakai nomor UJI, bukan nomor pemilik. Contoh ini memakai api di port 3001 dan WAHA di port 3000 laptop (Docker Desktop, tanpa HTTPS).
+
+1. Di `apps/api/.env`: `PORT=3001`, `WAHA_WEBHOOK_HMAC_KEY=kunci-hmac-lokal`, `WAHA_BASE_URL=http://localhost:3000`, `WAHA_API_KEY=kunci-waha-lokal`, `WAHA_SESSION=default`, `WHATSAPP_OWNER_NUMBERS=<nomor-uji-tanpa-plus>:admin`, `GEMINI_API_KEY` bila ingin penerjemah sungguhan. Jalankan `npm run dev`.
+2. Jalankan WAHA di laptop (ganti tag image bila perlu):
+
+    ```
+    docker run -d --name waha-lokal -p 3000:3000 \
+      -e WAHA_API_KEY=kunci-waha-lokal \
+      -e WHATSAPP_START_SESSION=default \
+      -e WHATSAPP_HOOK_URL=http://host.docker.internal:3001/api/v1/webhooks/waha \
+      -e WHATSAPP_HOOK_EVENTS=message \
+      -e WHATSAPP_HOOK_HMAC_KEY=kunci-hmac-lokal \
+      devlikeapro/waha
+    ```
+
+    Di Linux tambahkan `--add-host=host.docker.internal:host-gateway`. Buka dasbor `http://localhost:3000`, pindai QR dengan nomor uji, lalu kirim pesan ke nomor itu dari nomor pemilik yang ada di whitelist.
+3. Tanpa WAHA, tanda tangan dapat dibuat sendiri:
+
+    ```
+    node -e "const c=require('crypto');const b=JSON.stringify({event:'message',session:'default',payload:{id:'tes-1',from:'6280000000001@c.us',fromMe:false,body:'stok basreng'}});const s=c.createHmac('sha512','kunci-hmac-lokal').update(b).digest('hex');require('fs').writeFileSync('waha.json',b);console.log(s)"
+    curl -X POST http://localhost:3001/api/v1/webhooks/waha -H "Content-Type: application/json" -H "X-Webhook-Hmac: <hasil di atas>" --data-binary "@waha.json"
+    ```
+
+    Jawaban `200` berarti diterima. Balasan dikirim ke `WAHA_BASE_URL`, jadi tanpa WAHA jalan hanya tercatat `[waha] balasan gagal dikirim` di log.
+4. Sebelum pindah ke VM: keluarkan sesi laptop (`POST /api/sessions/logout` dengan body `{"name":"default"}`, atau tombol Logout di dasbor), lalu hapus perangkat tertaut di WhatsApp ponsel bila logout gagal. Satu nomor hanya boleh punya sesi di satu tempat.
+
+### Kapso (tidak dipakai di produksi)
+
+Bagian di bawah ini mendokumentasikan adaptor Kapso lama yang masih ada di kode.
 
 `POST /webhooks/whatsapp` menerima webhook dari Kapso (BSP resmi, instant setup dengan nomor uji). Endpoint ini tidak memakai sesi atau pemeriksaan Origin karena kliennya Kapso, bukan browser. Urutan pemeriksaan (kontrak §12):
 
@@ -316,6 +369,27 @@ Variabel lingkungan (contoh di `.env.example`, isi aslinya hanya di `.env`):
 Kanal Telegram adalah fallback terakhir bila WhatsApp tidak dapat dipakai sama sekali (kontrak §12).
 
 
+## Produksi (H-05)
+
+Hosting produksi: backend, bot, ai-service, dan WAHA di satu VM Google Cloud (`deploy/compose.gcp.yml`), database Supabase, frontend Vercel. Langkah lengkap ada di `deploy/RUNBOOK-GCP.md`.
+
+| Variabel | Fungsi |
+|---|---|
+| `NODE_ENV=production` | Cookie sesi bertanda `Secure`; Swagger bawaan hanya untuk sesi admin. |
+| `API_DOCS` | `off`, `admin`, atau `open` (lihat Dokumentasi API di atas). Di produksi biarkan `admin` atau `off`. |
+| `ALLOWED_ORIGINS` | Wajib berisi URL produksi Vercel. Vercel meneruskan `/api/v1` lewat rewrite (`SONY_SNACK_API_ORIGIN` di `apps/web`), tetapi header `Origin` pada POST dari browser tetap URL Vercel, jadi tanpa itu permintaan ubah data ditolak `403`. Dibaca sekali saat start. |
+| `SESSION_COOKIE_SAMESITE` | `lax` (bawaan, sesuai kontrak dan NFR-04), `strict`, atau `none` (otomatis `Secure`). Nilai lain jatuh ke `lax`. |
+| `CORS_ALLOW_CREDENTIALS` | `true` menambah header CORS dengan kredensial hanya untuk origin di `ALLOWED_ORIGINS` (tanpa wildcard), termasuk balasan preflight `OPTIONS` 204. Bawaan mati. Perlu hanya bila browser memanggil backend langsung dari origin lain (bersama `SESSION_COOKIE_SAMESITE=none`); dengan rewrite Vercel tidak perlu. |
+| `TRUST_PROXY` | Jumlah hop reverse proxy tepercaya di depan api (produksi GCP: `1`, yaitu Caddy; sudah diset di `deploy/compose.gcp.yml`). Bila aktif, `req.ip` dan kunci pembatas login memakai IP klien dari `X-Forwarded-For`; tanpa ini semua klien tampak berasal dari IP Caddy dan berbagi satu batas. Kosong atau `false` = mati (bawaan): `X-Forwarded-For` diabaikan. Jangan diaktifkan bila api bisa dijangkau langsung tanpa proxy, karena klien bisa memalsukan header itu. |
+
+Pemeriksaan kesehatan tersedia tanpa sesi di luar `/api/v1`. `GET /healthz` mengembalikan `200 {"status":"ok"}` tanpa mengakses database. `GET /readyz` mengembalikan `200` bila probe `SELECT 1` berhasil atau `503 {"status":"unavailable"}` bila gagal. API menyimpan hasil probe selama lima detik dan memakai satu probe untuk permintaan yang datang bersamaan. Kedua endpoint mengirim `Cache-Control: no-store` dan diteruskan oleh Caddy.
+
+Database produksi:
+
+- Pakai Supabase **Session pooler** dengan user terbatas `api_app` (bukan `postgres` atau superuser). Ambil connection string dari dashboard Supabase (Connect); bentuk user di pooler biasanya `api_app.<project-ref>`, jangan ditebak.
+- Isinya (`DATABASE_URL`) disimpan di `/etc/sonysnacks/prod.env` pada VM, di luar repo, `chmod 600`. Jangan ditaruh di repo, `.env` repo, atau log.
+- `api_app` tidak punya hak skema, sehingga compose produksi **tidak** menjalankan `prisma migrate deploy` saat start (berbeda dari `CMD` Dockerfile dan staging). Migrasi dijalankan sengaja oleh Ridho lewat jalur di "Database bersama" di atas.
+- Jalankan tepat satu container `api`: draf konfirmasi dan daftar pesan terlihat bot ada di memori proses.
 ## Skrip
 
 | Skrip | Fungsi |
