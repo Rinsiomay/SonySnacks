@@ -44,6 +44,9 @@ export function createBotMemory({
             if (!h || now() - h.at > historyTtlMs) return [];
             return [...h.turns];
         },
+        clearHistory(sender) {
+            histories.delete(sender);
+        },
         rememberUserMessage(sender, text) {
             const current = now();
             const h = histories.get(sender);

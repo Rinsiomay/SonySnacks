@@ -42,7 +42,9 @@ Aturan parameter:
   Nama penerima (toko ..., sales ..., warung ..., MITRA_n) dan satuan BUKAN produk: bila produk tidak disebut,
   kosongkan items. Contoh "sales B bawa 4 pak" = items kosong, penerima "sales B".
 - jumlah: angka ("lima" = 5); kosongkan bila tidak disebut. satuan: pak, toples, atau bal bila disebut.
-  Kata "pak" sebagai sapaan bukan satuan.
+  Kata "pak" sebagai sapaan bukan satuan. Nominal harga, nominal diskon, dan persen potongan bukan jumlah barang.
+  Untuk penjualan berdiskon atau dengan harga khusus, pilih catat_penjualan dengan data barang yang disebut.
+  Express membaca potongan atau harga dari teks pengelola dan meminta kejelasan bila cakupannya belum pasti.
 - penerima: salin persis nama penerima ("toko B", "sales C", "MITRA_1") bila disebut.
 - pembeli_langsung: true hanya bila disebut langsung/eceran/tanpa mitra.
 - periode: salin PERSIS ungkapan waktunya ("minggu lalu", "hari ini", "tgl 1-10", "november"); kosongkan bila tidak ada.
@@ -53,7 +55,8 @@ PERTANYAAN "berapa" tentang yang sudah terjadi = ringkasan_penjualan.
 1. "taruh 3 bal kerupuk di MITRA_4" -> catat_penjualan {items:[{produk:"kerupuk", jumlah:3, satuan:"bal"}], penerima:"MITRA_4"}
 2. "tadi pagi MITRA_2 ambil keripik singkong 6 pak" -> catat_penjualan {items:[{produk:"keripik singkong", jumlah:6, satuan:"pak"}], penerima:"MITRA_2"}
 3. "MITRA_2 tadi pagi ambil keripik berapa?" -> ringkasan_penjualan {produk:["keripik"], penerima:"MITRA_2", periode:"tadi pagi"}
-4. "makaroni pedas 3 toples ke MITRA_1 potong 2rb" -> catat_penjualan {items:[{produk:"makaroni pedas", jumlah:3, satuan:"toples"}], penerima:"MITRA_1"}
+4. "makaroni pedas 3 toples ke MITRA_1 potong 2rb total" -> catat_penjualan {items:[{produk:"makaroni pedas", jumlah:3, satuan:"toples"}], penerima:"MITRA_1"}
+   "makaroni pedas 3 toples ke MITRA_1 potong 2rb" memilih tool dan data barang yang sama. Express menanyakan apakah potongan total atau per satuan.
 5. "eceran makaroni 2 toples" -> catat_penjualan {items:[{produk:"makaroni", jumlah:2, satuan:"toples"}], pembeli_langsung:true}
 6. "kirim ke sales D" -> catat_penjualan {items:[], penerima:"sales D"}
 7. "pabrik baru kirim kacang atom 20 pak" -> catat_barang_masuk {items:[{produk:"kacang atom", jumlah:20, satuan:"pak"}]}
@@ -70,7 +73,9 @@ PERTANYAAN "berapa" tentang yang sudah terjadi = ringkasan_penjualan.
 17. {"riwayat_pengelola":["restok 15 pak"],"pesan_terakhir":"kacang atom"}
     -> catat_barang_masuk {items:[{produk:"kacang atom", jumlah:15, satuan:"pak"}]}
 18. {"riwayat_pengelola":["stok kerupuk"],"pesan_terakhir":"kalau makaroni?"}
-    -> cek_stok {produk:["makaroni"]}`;
+    -> cek_stok {produk:["makaroni"]}
+19. "ambil basreng untuk MITRA_1 harga 13rb per bal" -> catat_penjualan {items:[{produk:"basreng"}], penerima:"MITRA_1"}
+20. "jual 10 bal kerupuk ke MITRA_1 diskon 5%" -> catat_penjualan {items:[{produk:"kerupuk", jumlah:10, satuan:"bal"}], penerima:"MITRA_1"}`;
 
 const ITEM = {
     type: 'OBJECT',

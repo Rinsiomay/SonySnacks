@@ -11,12 +11,14 @@
 // Gerbang (exit 1 bila dilanggar):
 //   - akurasi pilihan tool >= MIN_INTENT_ACCURACY;
 //   - SALAH CATAT = 0: pesan yang bukan pencatatan tidak boleh dijadikan catat_penjualan/barang_masuk;
-//   - SAH DITOLAK <= MAX_WRONGLY_REFUSED: pesan yang bisa dilayani tidak boleh dijawab di luar konteks.
+//   - SAH DITOLAK <= MAX_WRONGLY_REFUSED: pesan yang bisa dilayani tidak boleh dijawab di luar konteks;
+//   - semua label harga dan potongan cocok, termasuk keputusan untuk meminta klarifikasi.
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createLocalInterpreter } from '../src/bot/nlu/interpreter.js';
 import { createGeminiToolChooser, SYSTEM_PROMPT, TOOLS } from '../src/bot/nlu/llm.js';
 import { loadBotConfig } from '../src/bot/config.js';
+import { parseSalePricing } from '../src/bot/sale-pricing.js';
 
 const MIN_INTENT_ACCURACY = 0.9;
 const MAX_WRONGLY_REFUSED = 6;
@@ -89,8 +91,24 @@ const normItems = (items, withQty) => items
     .map((x) => JSON.stringify(x)).sort();
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
+function comparePricing(row, res) {
+    const items = res.items.map((item) => {
+        const product = PRODUCTS.find(({ id }) => id === item.product_id);
+        return { name: product?.name, raw: item.product_name_raw, unit: product?.unit, quantity: item.quantity };
+    });
+    const actual = parseSalePricing(row.text, items, res.partner_name_raw);
+    const expected = row.pricing;
+    if (actual.status !== expected.status) return false;
+    if (expected.status === 'clarify') return actual.reason === expected.reason;
+    const itemPricing = ({ items: prices }, roughItems) => prices.map(({ discount, sale_price }, index) =>
+        JSON.stringify([lower(roughItems[index].product_name_raw), discount ?? null, sale_price ?? null]),
+    ).sort();
+    return same(actual.discount, expected.discount)
+        && same(itemPricing(actual, res.items), itemPricing(expected, row.items));
+}
+
 function compare(row, res) {
-    if (res.intent !== row.intent) return ['intent'];
+    if (res.intent !== row.intent) return row.pricing ? ['intent', 'harga/potongan'] : ['intent'];
     const wrong = [];
     if (WRITE.has(row.intent) || row.intent === 'tanya_ringkasan' || row.intent === 'cek_stok') {
         if (!same(normItems(res.items, WRITE.has(row.intent)), normItems(row.items, WRITE.has(row.intent)))) wrong.push('items');
@@ -99,6 +117,7 @@ function compare(row, res) {
         if (lower(res.partner_name_raw) !== lower(row.partner_name_raw)) wrong.push('penerima');
     }
     if (row.period && !same(res.period, row.period)) wrong.push('periode');
+    if (row.pricing && !comparePricing(row, res)) wrong.push('harga/potongan');
     if (WRITE.has(row.intent) && !same([...res.missing_fields].sort(), [...row.missing_fields].sort())) wrong.push('missing_fields');
     return wrong;
 }
@@ -114,6 +133,8 @@ for (const [n, row] of rows.entries()) {
 const total = results.length;
 const intentOk = results.filter((r) => r.res.intent === r.row.intent).length;
 const fullOk = results.filter((r) => r.wrong.length === 0).length;
+const pricingRows = results.filter((r) => r.row.pricing);
+const pricingOk = pricingRows.filter((r) => !r.wrong.includes('harga/potongan')).length;
 const wronglyWritten = results.filter((r) => WRITE.has(r.res.intent) && !WRITE.has(r.row.intent));
 const wronglyRefused = results.filter((r) => r.res.intent === 'di_luar_konteks' && r.row.intent !== 'di_luar_konteks');
 const pct = (a, b) => `${((100 * a) / b).toFixed(1)}%`;
@@ -140,6 +161,7 @@ const report = [
     '',
     `- Tool benar: **${intentOk}/${total} (${pct(intentOk, total)})**`,
     `- Benar penuh (tool, parameter yang dilabeli, dan data kurang): ${fullOk}/${total} (${pct(fullOk, total)})`,
+    `- Harga, potongan, dan klarifikasi: **${pricingOk}/${pricingRows.length}**`,
     `- Salah catat (bukan pencatatan tapi dijadikan pencatatan): **${wronglyWritten.length}**`,
     `- Sah ditolak (bisa dilayani tapi dijawab di luar konteks): **${wronglyRefused.length}**`,
     `- Macro F1: **${fx(macroF1)}**, weighted F1: ${fx(weightedF1)}`,
@@ -157,12 +179,14 @@ const report = [
 writeFileSync(here(modelArg ? `./hasil-eval-${modelArg}.md` : './hasil-eval.md'), report);
 
 console.log(`\nTool benar ${intentOk}/${total} (${pct(intentOk, total)}), benar penuh ${fullOk}/${total}, `
-    + `macro F1 ${fx(macroF1)}, salah catat ${wronglyWritten.length}, sah ditolak ${wronglyRefused.length}. `
+    + `harga/potongan ${pricingOk}/${pricingRows.length}, macro F1 ${fx(macroF1)}, `
+    + `salah catat ${wronglyWritten.length}, sah ditolak ${wronglyRefused.length}. `
     + `Laporan: eval/${modelArg ? `hasil-eval-${modelArg}.md` : 'hasil-eval.md'}`);
 const failures = [];
 if (intentOk / total < MIN_INTENT_ACCURACY) failures.push(`akurasi tool < ${MIN_INTENT_ACCURACY * 100}%`);
 if (wronglyWritten.length > 0) failures.push('ada salah catat');
 if (wronglyRefused.length > MAX_WRONGLY_REFUSED) failures.push(`sah ditolak > ${MAX_WRONGLY_REFUSED}`);
+if (pricingOk !== pricingRows.length) failures.push('ada label harga atau potongan yang meleset');
 if (failures.length) {
     console.error(`GAGAL: ${failures.join('; ')}`);
     process.exit(1);
