@@ -28,7 +28,12 @@ export function readSessionToken(req) {
     return parseCookies(req.headers.cookie)[SESSION_COOKIE] || null;
 }
 
+function sameSite() {
+    const v = String(process.env.SESSION_COOKIE_SAMESITE || '').toLowerCase();
+    return v === 'strict' ? 'Strict' : v === 'none' ? 'None' : 'Lax';
+}
 function secureFlag() {
+    if (sameSite() === 'None') return true;
     return process.env.NODE_ENV === 'production' || process.env.SESSION_COOKIE_SECURE === 'true';
 }
 
@@ -38,14 +43,14 @@ export function sessionCookie(token) {
         'Path=/',
         `Max-Age=${SESSION_MAX_AGE_SECONDS}`,
         'HttpOnly',
-        'SameSite=Lax',
+        `SameSite=${sameSite()}`,
     ];
     if (secureFlag()) parts.push('Secure');
     return parts.join(';');
 }
 
 export function clearedSessionCookie() {
-    const parts = [`${SESSION_COOKIE}=`, 'Path=/', 'Max-Age=0', 'HttpOnly', 'SameSite=Lax'];
+    const parts = [`${SESSION_COOKIE}=`, 'Path=/', 'Max-Age=0', 'HttpOnly', `SameSite=${sameSite()}`];
     if (secureFlag()) parts.push('Secure');
     return parts.join(';');
 }

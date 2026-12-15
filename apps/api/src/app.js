@@ -4,20 +4,65 @@ import { createApiRouter } from './routes/api.js';
 import { buildOpenApi } from './docs/openapi.js';
 import { sendProblem } from './utils/problem.js';
 import { HttpException } from './exceptions/http-exception.js';
+import { ALLOWED_ORIGINS, requireAuth } from './middlewares/auth.js';
 
+export function resolveDocsMode(value, nodeEnv) {
+    const mode = String(value || '').trim().toLowerCase();
+    if (mode === 'off' || mode === 'admin' || mode === 'open') return mode;
+    return nodeEnv === 'production' ? 'admin' : 'open';
+}
+function requireAdmin(req, res, next) {
+    if (req.user?.role === 'admin') return next();
+    return next(new HttpException({
+        status: 403, title: 'Forbidden', code: 'FORBIDDEN', detail: 'Hanya admin yang boleh membuka dokumentasi.',
+    }));
+}
+// CORS hanya bila CORS_ALLOW_CREDENTIALS=true (frontend lintas origin). Origin harus ada di ALLOWED_ORIGINS, tanpa wildcard.
+function corsMiddleware(req, res, next) {
+    if (process.env.CORS_ALLOW_CREDENTIALS !== 'true') return next();
+    const origin = req.headers.origin;
+    if (!origin || !ALLOWED_ORIGINS.includes(origin)) return next();
+    res.set('Access-Control-Allow-Origin', origin);
+    res.set('Access-Control-Allow-Credentials', 'true');
+    res.vary('Origin');
+    if (req.method === 'OPTIONS') {
+        res.set('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,DELETE,OPTIONS');
+        res.set('Access-Control-Allow-Headers', 'Content-Type, Idempotency-Key');
+        res.set('Access-Control-Max-Age', '600');
+        return res.status(204).end();
+    }
+    return next();
+}
 export function createApp({ prisma, bot, salePreviews }) {
     const app = express();
     app.disable('x-powered-by');
     // Body mentah disimpan untuk verifikasi tanda tangan webhook (FS-08).
     app.use(express.json({ verify: (req, _res, buf) => { req.rawBody = buf; } }));
 
+    app.use(corsMiddleware);
+    // Pemeriksaan hidup untuk proxy dan verifikasi deploy; di luar router versi agar tidak masuk OpenAPI.
+    app.get('/healthz', (req, res) => {
+        res.set('Cache-Control', 'no-store').json({ status: 'ok' });
+    });
+    app.get('/readyz', async (req, res) => {
+        res.set('Cache-Control', 'no-store');
+        try {
+            await prisma.$queryRaw`SELECT 1`;
+            return res.json({ status: 'ok' });
+        } catch {
+            return res.status(503).json({ status: 'unavailable' });
+        }
+    });
     const apiRouter = createApiRouter({ prisma, bot, salePreviews });
     // Dokumentasi yang bisa dicoba langsung (Swagger UI), dibangkitkan dari router di atas.
-    // API_DOCS=off mematikannya (misalnya di produksi bila tidak ingin dibuka publik).
-    if (process.env.API_DOCS !== 'off') {
+    // API_DOCS: off = tidak dipasang; admin = hanya untuk sesi admin yang sah; open = terbuka.
+    // Kosong: admin bila NODE_ENV=production, selain itu open (dev dan tes).
+    const docsMode = resolveDocsMode(process.env.API_DOCS, process.env.NODE_ENV);
+    if (docsMode !== 'off') {
         const { spec } = buildOpenApi(apiRouter);
-        app.get('/api/v1/openapi.json', (req, res) => res.json(spec));
-        app.use('/api/v1/docs', swaggerUi.serve, swaggerUi.setup(spec, {
+        const gate = docsMode === 'admin' ? [requireAuth({ prisma }), requireAdmin] : [];
+        app.get('/api/v1/openapi.json', ...gate, (req, res) => res.json(spec));
+        app.use('/api/v1/docs', ...gate, swaggerUi.serve, swaggerUi.setup(spec, {
             customSiteTitle: 'Sony Snack API',
             swaggerOptions: { withCredentials: true, persistAuthorization: true },
         }));

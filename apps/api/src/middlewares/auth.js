@@ -2,7 +2,7 @@ import { HttpException } from '../exceptions/http-exception.js';
 import { hashSessionToken, readSessionToken } from '../utils/session.js';
 
 // Daftar Origin yang boleh mengubah data. Klien non-browser tanpa header Origin tetap boleh.
-const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || 'http://localhost:5173,http://localhost:3000')
+export const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || 'http://localhost:5173,http://localhost:3000')
     .split(',').map((s) => s.trim()).filter(Boolean);
 
 export function noStore(req, res, next) {
