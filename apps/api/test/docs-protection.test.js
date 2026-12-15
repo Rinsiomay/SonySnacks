@@ -70,6 +70,28 @@ test('produksi: /docs dan /openapi.json ditolak 401 tanpa sesi, terbuka dengan s
     assert.match(ui.headers.get('content-type') || '', /html/);
 });
 
+test('produksi: sesi non-admin ditolak 403 di /docs dan /openapi.json', async () => {
+    // Kolom role dibatasi CHECK hanya 'admin', jadi sesi non-admin disimulasikan lewat Prisma tiruan.
+    const fake = {
+        authSession: {
+            findUnique: async () => ({
+                id: 'sesi-uji', revokedAt: null, expiresAt: new Date(Date.now() + 60_000),
+                user: { id: 'u1', username: 'tamu', name: 'Tamu', role: 'viewer' },
+            }),
+        },
+    };
+    process.env.NODE_ENV = 'production';
+    delete process.env.API_DOCS;
+    const server = createApp({ prisma: fake }).listen(0);
+    await new Promise((resolve) => server.once('listening', resolve));
+    servers.push(server);
+    const origin = `http://127.0.0.1:${server.address().port}`;
+    for (const path of ['/api/v1/docs/', '/api/v1/openapi.json']) {
+        const res = await fetch(`${origin}${path}`, { headers: { cookie: 'sonysnacks_session=apa-saja' } });
+        assert.equal(res.status, 403, path);
+        assert.equal((await res.json()).code, 'FORBIDDEN');
+    }
+});
 test('API_DOCS=off di produksi: tidak dipasang (404)', async () => {
     const origin = await startWith({ nodeEnv: 'production', apiDocs: 'off' });
     assert.equal((await fetch(`${origin}/api/v1/docs/`)).status, 404);
