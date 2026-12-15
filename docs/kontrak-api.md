@@ -218,15 +218,15 @@ Gunakan contoh `TRX-025` yang konsisten di semua layar. Basreng `5 bal × Rp14.0
 
 | Topik | Perlakuan pada versi ini |
 |---|---|
-| Diskon pembeli langsung, nilai nol, dan laba negatif | Diskon dua tingkat disetujui. Sebagai asumsi sementara, skema menerima diskon pada kedua tipe pembeli, sampai 100%, dengan peringatan untuk nilai jual nol atau laba negatif. Verifikasi tiga pilihan itu sebelum rilis. |
+| Diskon pembeli langsung, nilai nol, dan laba negatif | DIPUTUSKAN 11 Des 2026 (Q-02 di PRD): Sony fleksibel tanpa kebiasaan diskon khusus, aturan permisif dipertahankan. Diskon untuk mitra dan pembeli langsung sampai gratis, penjualan di bawah modal diperbolehkan, peringatan hanya di tingkat total, penyimpanan tetap berhasil. |
 | Koreksi dengan diskon yang sudah tidak valid | DIPUTUSKAN 5 Des 2026 (Q-03 di PRD): pengelola boleh menyesuaikan potongan nominal dalam alur koreksi yang sama; koreksi hanya tersimpan setelah potongan muat dalam basis baru, dan tetap ditolak bila masih melebihi. |
 | Tutup buku | Tidak ada tutup buku (diputuskan 1 Des 2026 berdasarkan konfirmasi Sony). Tidak ada periode terkunci, endpoint penutupan, atau kode `PERIOD_CLOSED`. Stok bulanan tanggal 1-7 adalah hitung stok fisik di luar sistem. Laporan selalu dapat dibuka dan dicetak. |
 | Analitik | DIPUTUSKAN 5 Des 2026 (Q-04 dan Q-05 di PRD): dataset historis adalah serahan tim data (`historical_daily_revenue`) dan impornya dijalankan sisi FS sebagai seed/upsert Prisma dengan kunci unik (tanggal, sumber); tanggal mulai operasional adalah hari pencatatan web mulai dipakai sungguhan pada Desember 2026 dan disimpan sebagai konfigurasi; ambang perkiraan mengikuti Q-05 (tampil bila minimal 14 dari 28 hari terakhir teramati, model penuh membutuhkan minimal 60 hari historis). Bentuk respons ketika proyeksi belum tersedia tetap mengikuti bagian 9. |
 | Fitur di luar desain saat ini | Arsip/hapus produk atau mitra, penghapusan harga acuan, dan pencatatan lewat bot WhatsApp belum punya aksi dashboard. Tautan kontak WhatsApp publik memakai profil usaha. |
 
-## 12. Webhook WhatsApp dan kontrak Express ke FastAPI
+## 12. Webhook WhatsApp dan penerjemah pesan bot
 
-Bagian ini mengatur jalur bot pemilik sesuai PRD FR-16 dan keputusan mentoring 27 November 2026. Kliennya bukan browser: pengirimnya adalah BSP WhatsApp (pengujian memakai Kapso) dan layanan AI internal (`apps/ai-service`, FastAPI). Endpoint di bagian ini tidak dapat diakses publik tanpa pemeriksaan yang tertulis di sini.
+Bagian ini mengatur jalur bot pemilik sesuai PRD FR-16. Arsitekturnya mengikuti keputusan ketua tim 14 Desember 2026: penerjemah pesan berjalan di Express dan memanggil Gemini langsung, menyimpang dari rekomendasi mentoring 27 November 2026 yang menempatkan penerjemah di layanan AI terpisah; `apps/ai-service` (FastAPI) dipertahankan sebagai cadangan penerjemah dan penyaji peramalan. Kliennya bukan browser: pengirimnya adalah BSP WhatsApp (pengujian memakai Kapso) dan layanan AI internal. Endpoint di bagian ini tidak dapat diakses publik tanpa pemeriksaan yang tertulis di sini.
 
 Urutan prioritas kanal (keputusan ketua tim 9 Desember 2026): WhatsApp adalah kanal utama. Jalur pertama adalah Kapso sebagai BSP. Bila Kapso tidak dapat dipakai, gerbang yang sama dijalankan lewat WAHA. Pemakaian WAHA adalah pengecualian yang disadari dari rekomendasi mentoring 27 November 2026, diambil karena prioritas kanal WhatsApp, dengan risiko pemblokiran nomor sebagai konsekuensinya. Telegram adalah fallback terakhir bila jalur WhatsApp tidak dapat dipakai sama sekali, dan mengikuti pola webhook serta gerbang yang sama.
 
@@ -236,27 +236,29 @@ langsung. Staging tanpa domain (belum ada HTTPS) memakai service `telegram-polle
 jaringan internal, lengkap dengan secret token, sehingga semua pemeriksaan di atas tetap berlaku. Polling tidak
 dipakai di produksi. Satu token bot hanya boleh punya satu penerima: webhook atau poller.
 
+Hosting (keputusan ketua tim 14-15 Desember 2026): frontend web di Vercel, backend API, database, dan bot di Google Cloud memakai kredit trial 300 dolar. Staging EC2 yang sudah berjalan bersifat sementara untuk uji sebelum pindah. Dokumentasi API (Swagger) di staging tidak boleh terbuka publik; matikan atau lindungi di balik sesi admin.
+
 ### Gerbang masuk: webhook di Express
 
 | Method dan route | Pemeriksaan wajib | Hasil |
 |---|---|---|
-| `POST /webhooks/whatsapp` | Verifikasi tanda tangan webhook dari BSP, lalu cek nomor pengirim ada di whitelist nomor pemilik. | Nomor di luar whitelist: berhenti, tidak diteruskan, tidak ada perubahan data. Nomor berizin: isi pesan diteruskan ke ai-service lewat kontrak di bawah. |
+| `POST /webhooks/whatsapp` | Verifikasi tanda tangan webhook dari BSP, lalu cek nomor pengirim ada di whitelist nomor pemilik. | Nomor di luar whitelist: berhenti, tidak diteruskan, tidak ada perubahan data. Nomor berizin: isi pesan diterjemahkan Express lewat Gemini (mesin bawaan di bawah), atau diteruskan ke ai-service bila mesin cadangan yang dipilih. |
 
 Express adalah satu satunya penerima pesan WhatsApp. Ai-service tidak pernah menerima pesan langsung dari WhatsApp atau BSP.
 
 - Tanda tangan webhook yang tidak sah ditolak dengan status 403 dan pesan dibuang. Nomor di luar whitelist dijawab 200 lalu pesannya dibuang tanpa diteruskan dan tanpa perubahan data, agar pengirim tidak memperoleh petunjuk mengenai daftar nomor yang diizinkan.
 - Penjualan yang dibukukan lewat jalur bot dicatat dengan `recorded_by` akun admin pemilik yang terikat pada nomor whitelist. Aturan yang sama berlaku untuk barang masuk yang dibukukan lewat jalur bot.
-- Nomor whitelist yang tidak terikat ke akun admin hanya dapat memakai intent baca (`cek_stok` dan `tanya_profil`); intent tulis (`catat_penjualan` dan `catat_barang_masuk`) wajib berasal dari nomor yang terikat ke akun admin, karena pembukuannya membutuhkan `recorded_by`.
+- Nomor whitelist yang tidak terikat ke akun admin hanya dapat memakai intent baca (`cek_stok`, `tanya_ringkasan`, `daftar_mitra`, `bantuan`, dan `tanya_profil`); intent tulis (`catat_penjualan` dan `catat_barang_masuk`) wajib berasal dari nomor yang terikat ke akun admin, karena pembukuannya membutuhkan `recorded_by`.
 - Panggilan Express ke ai-service membawa kunci rahasia bersama pada header `X-Internal-Key`, dan ai-service menolak panggilan tanpa kunci tersebut.
-- Bila ai-service tidak dapat dihubungi atau tidak menjawab, Express membalas ke pemilik bahwa layanan AI belum tersedia dan tidak ada perubahan data. Keadaan ini dicatat sebagai `503 AI_UNAVAILABLE` pada jalur internal.
+- Bila penerjemah tidak dapat dihubungi atau tidak menjawab, baik Gemini maupun ai-service cadangan, Express membalas ke pemilik bahwa layanan AI belum tersedia dan tidak ada perubahan data. Keadaan ini dicatat sebagai `503 AI_UNAVAILABLE` pada jalur internal.
 
-### Express ke ai-service: terjemahkan pesan
+### Express ke ai-service: terjemahkan pesan (mesin cadangan)
 
 | Method dan route | Request | Respons |
 |---|---|---|
 | `POST /internal/interpret` | `message_id` (id pesan dari BSP, untuk mencegah pemrosesan ganda), `text` (isi pesan persis seperti dikirim pemilik), `business_date` | `intent`, `items[]`, `partner_name_raw \| null`, `missing_fields[]`, `mentioned_date` (tanggal yang disebut pesan dalam bentuk tanggal ISO, atau `null` bila tidak ada), dan `answer_text \| null` (hanya untuk intent `tanya_profil`). |
 
-- `intent` adalah label singkat dari intent classifier: `catat_penjualan`, `catat_barang_masuk`, `cek_stok`, `tanya_profil`, atau `di_luar_konteks`.
+- `intent` adalah label singkat dari intent classifier: `catat_penjualan`, `catat_barang_masuk`, `cek_stok`, `tanya_profil`, atau `di_luar_konteks`. Mesin bawaan di Express menambah `tanya_ringkasan`, `daftar_mitra`, dan `bantuan` (lihat subbagian berikutnya).
 - `items[]` memuat `product_name_raw` (nama persis dari pesan), `product_id` (terisi bila nama cocok ke katalog resmi, `null` bila tidak dikenali), `matched` (boolean), `quantity`, `unit`, dan `stock`. Nama yang tidak dikenali tidak pernah ditebak: `matched=false` dan Express meminta pemilik memperjelas sebelum lanjut.
 - Untuk `cek_stok`, ai-service membaca stok dari PostgreSQL (akses baca saja) dan mengembalikan `items[]` berisi `product_id` dan `stock` terkini. Express yang menyusun kalimat balasan ke pemilik.
 - Untuk `catat_barang_masuk`, ai-service mengembalikan `items[]` berisi produk, `quantity`, dan `unit` seperti pada penjualan, tanpa penerima: `partner_name_raw` selalu `null`. Harga tidak dibaca dari pesan; pembukuan memakai harga beli tetap produk seperti penerimaan manual di bagian 5.
@@ -268,7 +270,7 @@ Express adalah satu satunya penerima pesan WhatsApp. Ai-service tidak pernah men
 
 ### Penerjemah pesan di Express (mesin bawaan)
 
-Diusulkan divisi AI 12 Desember 2026. Status: menunggu persetujuan ketua tim, kodenya sudah berjalan di staging.
+Disahkan ketua tim 14 Desember 2026, menyimpang dari rekomendasi mentoring 27 November 2026, dengan alasan bot yang sudah berjalan tidak diutak-atik menjelang demo dan jalur FastAPI tetap tersedia sebagai cadangan.
 
 Bawaannya (`BOT_ENGINE=local`), pesan diterjemahkan di dalam Express (`apps/api/src/bot/nlu`) memakai Gemini
 *function calling*. Jalur `POST /internal/interpret` di atas tetap tersedia sebagai mesin alternatif
@@ -283,24 +285,33 @@ ditambah tiga intent dan satu field:
 
 - `period` (`{ from, to } \| null`) hanya untuk `tanya_ringkasan`. Nilainya dibaca kode dari ungkapan waktu yang
   ditulis pemilik ("hari ini", "minggu lalu", "tgl 1-10", "november"), bukan dari model.
-- Keputusan Q-AI-1 (5 Desember 2026: pertanyaan omzet dan laba diarahkan ke dashboard) diubah untuk **rekap
-  penjualan yang sudah terjadi**. Perkiraan atau prediksi, rekap barang masuk, harga, koreksi, dan hapus
-  transaksi tetap ditolak sopan dan diarahkan ke web.
+- Keputusan Q-AI-1 (5 Desember 2026: pertanyaan omzet dan laba diarahkan ke dashboard) direvisi terbatas
+  oleh ketua tim 14 Desember 2026 untuk **rekap penjualan yang sudah terjadi** lewat `tanya_ringkasan`.
+  Perkiraan atau prediksi, rekap barang masuk, harga, koreksi, dan hapus transaksi tetap ditolak sopan
+  dan diarahkan ke web.
 - Model hanya memilih intent dan menyalin kata dari pesan. Produk, mitra, atau periode yang tidak ditulis
-  pemilik dibuang kode. Nama mitra terdaftar disamarkan (`MITRA_n`) sebelum dikirim ke Gemini. Stok, harga,
-  omzet, dan laba tidak pernah dikirim ke model.
-- Riwayat 10 giliran terakhir per pengirim (kedaluwarsa 30 menit, hanya di memori proses) ikut dikirim supaya
-  pertanyaan lanjutan seperti "kalau toko B?" bisa dipahami.
+  pemilik dibuang kode. Nama mitra terdaftar disamarkan (`MITRA_n`) sebelum dikirim ke Gemini.
+- Riwayat yang dikirim ke Gemini hanya berisi pesan pengelola yang nama mitranya sudah disamarkan.
+  Balasan bot yang memuat harga, stok, omzet, atau laba dilarang ikut terkirim sebagai riwayat, supaya
+  angka usaha Sony tidak keluar ke penyedia model. Riwayat pesan pengelola terakhir per pengirim
+  (kedaluwarsa 30 menit, hanya di memori proses) boleh ikut dikirim supaya pertanyaan lanjutan seperti
+  "kalau toko B?" bisa dipahami.
+- Pesan penjualan yang menyebut diskon atau harga khusus tidak boleh dicatat dengan diskon yang hilang
+  diam-diam. Pilihan akhirnya, bot sekalian mencatat diskon dengan benar atau pesan berdiskon diarahkan
+  ke web sesuai Q-AI-4, masih diputuskan sebelum Final Deliverables 20 Desember 2026; sampai keputusan
+  itu, perilaku dicatat tanpa diskonnya dilarang.
 - Bila Gemini gagal, terlalu lambat (batas 8 detik), atau kuotanya habis (429), Express mencoba model cadangan.
   Bila cadangan juga gagal, perilakunya sama dengan `503 AI_UNAVAILABLE` di atas: pemilik menerima "Layanan AI
   belum tersedia. Tidak ada data berubah."
 
 ### Express ke ai-service: perkiraan omzet
 
-Diusulkan divisi AI 12 Desember 2026, dengan status sama seperti di atas. Melengkapi bagian 9: selain impor
-berkas dari tim data, `revenue_forecasts` diperbarui job terjadwal milik apps/api
-(`scripts/forecast-job.mjs --daily`, sekali sehari pada jam `FORECAST_JOB_HOUR` WIB). Job ini memanggil model DS
-yang dilayani ai-service. Yang menulis database tetap apps/api.
+Melengkapi bagian 9. Bentuk endpoint di bawah sudah terpasang, tetapi job peramalan harian
+(`scripts/forecast-job.mjs --daily`, sekali sehari pada jam `FORECAST_JOB_HOUR` WIB) hanya boleh menjadi
+jalur pembaruan `revenue_forecasts` bila tim Data Science menyetujui perubahan proses dari serah berkas
+mingguan (keputusan ketua tim 14 Desember 2026). Sebelum persetujuan itu, proses yang berlaku adalah
+tim data menyerahkan berkas hasil model dan Ridho mengimpornya mingguan sesuai Q-05. Job ini memanggil
+model DS yang dilayani ai-service. Yang menulis database tetap apps/api.
 
 | Method dan route | Request | Respons |
 |---|---|---|

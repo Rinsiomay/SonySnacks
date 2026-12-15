@@ -1,8 +1,9 @@
 # Definisi intent bot pemilik (AI-02)
 
 **Status** Disetujui ketua tim 5 Des 2026. Enam pertanyaan di §5 sudah diputuskan (lihat §5).
-**Revisi 9 Des 2026** Ketua tim memutuskan menambah intent `catat_barang_masuk` (lihat Q-AI-7 di §5). Keputusan ini merevisi batas jumlah intent pada Q-AI-1; isi Q-AI-1 selebihnya tetap berlaku. Label baru berlaku setelah kontrak API §12 diperbarui.
-**Dasar** PRD FR-16, kontrak API §12 (`POST /internal/interpret`), `apps/ai-service/AGENTS.md`.
+**Revisi 9 Des 2026** Ketua tim memutuskan menambah intent `catat_barang_masuk` (lihat Q-AI-7 di §5). Keputusan ini merevisi batas jumlah intent pada Q-AI-1; isi Q-AI-1 selebihnya tetap berlaku.
+**Revisi 14 Des 2026** Ketua tim mengesahkan penerjemah bot di Express yang memanggil Gemini langsung, menyimpang dari rekomendasi mentoring; FastAPI menjadi cadangan penerjemah dan penyaji peramalan. Intent `tanya_ringkasan` (rekap penjualan yang sudah terjadi), `daftar_mitra`, dan `bantuan` disahkan, merevisi Q-AI-1 secara terbatas; perkiraan dan koreksi tetap dashboard. Riwayat ke Gemini hanya pesan pengelola yang nama mitranya disamarkan, balasan bot berangka dilarang ikut terkirim. Penanganan diskon bot belum final, lihat Q-AI-4 di §5.
+**Dasar** PRD FR-16, kontrak API §12, `apps/ai-service/AGENTS.md`.
 **Dataset contoh** [`../data/intent_dataset_v0.jsonl`](../data/intent_dataset_v0.jsonl). Nama produk di dataset memakai produk dummy dari seed (`apps/api/prisma/seed.js`), dan nama mitra memakai label generik (`toko A`, `toko B`, `sales C`). Tidak ada identitas toko atau sales asli.
 
 ## 1. Daftar intent
@@ -13,9 +14,12 @@ Label intent dikunci oleh kontrak API §12. Dokumen ini tidak menambah label bar
 |---|---|---|---|
 | `catat_penjualan` | Pemilik ingin mencatat barang keluar ke pembeli. | `items[]` (produk, jumlah, satuan) dan `partner_name_raw` | Express menyusun draf dan meminta konfirmasi. Tidak ada penyimpanan sebelum pemilik setuju. |
 | `catat_barang_masuk` | Pemilik ingin mencatat barang masuk dari pabrik. | `items[]` (produk, jumlah, satuan) | Express menyusun draf dan meminta konfirmasi. Tidak ada penyimpanan sebelum pemilik setuju. Sumber selalu `pabrik`, tanggal selalu `business_date`. |
-| `cek_stok` | Pemilik menanyakan sisa stok satu atau beberapa produk. | `items[]` (produk saja) | ai-service membaca stok terkini dari PostgreSQL (hanya baca). |
+| `cek_stok` | Pemilik menanyakan sisa stok satu atau beberapa produk. | `items[]` (produk saja) | Stok terkini dibaca dari PostgreSQL (hanya baca), Express menyusun balasannya. |
+| `tanya_ringkasan` | Pemilik menanyakan rekap penjualan yang sudah terjadi: jumlah terjual, omzet, laba, bisa per toko, per produk, per periode. | `period` dari ungkapan waktu pemilik | Angka dihitung Express dari PostgreSQL dengan rumus yang sama dengan rekap §9. Perkiraan dan koreksi tetap dashboard. |
+| `daftar_mitra` | Pemilik menanyakan mitra yang terdaftar. | – | Nama mitra aktif saja, tanpa kontak. |
+| `bantuan` | Salam, "kamu siapa", "bot ini bisa apa". | – | Perkenalan dan contoh cara pakai. |
 | `tanya_profil` | Pertanyaan informasi statis: profil usaha, alamat, jam operasional, kontak, SOP. | – | RAG atas dokumen statis, dikembalikan sebagai `answer_text`. |
-| `di_luar_konteks` | Apa pun di luar tiga intent di atas, termasuk fitur yang hanya tersedia di web. | – | Express membalas penolakan sopan, dan bila relevan mengarahkan ke dashboard web. |
+| `di_luar_konteks` | Apa pun di luar intent di atas, termasuk fitur yang hanya tersedia di web. | – | Express membalas penolakan sopan, dan bila relevan mengarahkan ke dashboard web. |
 
 ## 2. Aturan tiap intent
 
@@ -47,7 +51,7 @@ Kata kunci yang biasa muncul: `masuk`, `datang`, `kiriman`, `restok`, `dari pabr
 
 Kata kunci yang biasa muncul: `stok`, `sisa`, `ada`, `masih`, `tinggal`, `brp`/`berapa` + nama produk.
 
-- `items[]` berisi produk yang ditanyakan. ai-service mengisi `product_id` dan `stock` terkini untuk produk yang `matched`.
+- `items[]` berisi produk yang ditanyakan. Penerjemah mengisi `product_id`, dan `stock` terkini dibaca dari PostgreSQL untuk produk yang `matched`.
 - "Basreng ada?" dan "masih ada kerupuk?" termasuk `cek_stok`, bukan `catat_penjualan`, karena tidak ada jumlah dan penerima.
 - Cek stok tidak pernah membuat penjualan atau mutasi.
 
@@ -65,7 +69,7 @@ Mencakup dua jenis pesan:
 2. **Topik usaha yang tidak dilayani bot v1**. Bot mengarahkan ke dashboard web:
    - koreksi atau pembatalan transaksi,
    - tambah atau ubah produk, mitra, dan harga acuan,
-   - pertanyaan omzet, laba, rekap, dan perkiraan (lihat Q-AI-1 di §5).
+   - pertanyaan perkiraan pendapatan dan rekap barang masuk (rekap penjualan yang sudah terjadi dilayani `tanya_ringkasan`, lihat revisi Q-AI-1 di §5).
 
 `items[]` selalu kosong untuk intent ini.
 
@@ -81,9 +85,10 @@ Mencakup dua jenis pesan:
 | "ambil 20 bal basreng buat toko B" | `catat_penjualan` | Ada penerima, jadi barang keluar, bukan barang masuk. |
 | "batalin penjualan tadi" | `di_luar_konteks` | Koreksi hanya lewat web. |
 | "harga basreng berapa?" | `di_luar_konteks` | Lihat Q-AI-4. Harga adalah data dinamis dan tidak boleh dari RAG. |
-| "omzet hari ini berapa?" | `di_luar_konteks` | Lihat Q-AI-1. |
+| "omzet hari ini berapa?" | `tanya_ringkasan` | Rekap penjualan yang sudah terjadi, revisi Q-AI-1 14 Des 2026. |
+| "perkiraan omzet minggu depan?" | `di_luar_konteks` | Perkiraan tetap dashboard. |
 | "alamat gudang di mana?" | `tanya_profil` | Informasi statis. |
-| "ya" / "setuju" / "batal" | – (tidak sampai ke ai-service) | Lihat Q-AI-2: balasan konfirmasi ditangani Express. |
+| "ya" / "setuju" / "batal" | – (tidak sampai ke penerjemah) | Lihat Q-AI-2: balasan konfirmasi ditangani Express. |
 
 ## 4. Bentuk label di dataset
 
@@ -105,14 +110,14 @@ Satu baris JSON per contoh pesan:
 - `product_name_raw` dan `partner_name_raw` wajib berupa potongan teks yang benar-benar ada di `text` (tidak peka huruf besar/kecil). Skrip [`../scripts/validate_dataset.py`](../scripts/validate_dataset.py) memeriksa aturan ini.
 - Kasus yang sempat menunggu keputusan di §5 ditandai `Q-AI-n` pada `catatan`-nya; keenam keputusan itu sudah diputuskan 5 Des 2026.
 
-## 5. Pertanyaan untuk ketua tim (DIPUTUSKAN 5 Des 2026, ditambah Q-AI-7 pada 9 Des 2026)
+## 5. Pertanyaan untuk ketua tim (DIPUTUSKAN 5 Des 2026, ditambah Q-AI-7 pada 9 Des 2026, Q-AI-1 dan Q-AI-4 direvisi 14 Des 2026)
 
 | ID | Pertanyaan | Usulan |
 |---|---|---|
-| Q-AI-1 | `apps/ai-service/AGENTS.md` menyebut ringkasan perkiraan untuk chatbot, tetapi kontrak §12 hanya punya 4 intent. Apakah bot perlu menjawab omzet, laba, atau perkiraan? | v1 tetap 4 intent. Pertanyaan omzet/laba/perkiraan masuk `di_luar_konteks` dengan arahan ke dashboard Analitik. Bila dibutuhkan, tambahkan intent `tanya_ringkasan` lewat perubahan kontrak. |
+| Q-AI-1 | `apps/ai-service/AGENTS.md` menyebut ringkasan perkiraan untuk chatbot, tetapi kontrak §12 hanya punya 4 intent. Apakah bot perlu menjawab omzet, laba, atau perkiraan? | Diputuskan 5 Des 2026: v1 tetap 4 intent, pertanyaan omzet/laba/perkiraan ke dashboard. **Direvisi terbatas 14 Des 2026:** intent `tanya_ringkasan` disahkan untuk rekap penjualan yang sudah terjadi (omzet dan laba), ditambah `daftar_mitra` dan `bantuan`. Perkiraan dan koreksi tetap dashboard. |
 | Q-AI-2 | Balasan konfirmasi ("ya" / "tidak") ditangani siapa? | Express menyimpan draf yang menunggu konfirmasi per nomor pemilik. Selama ada draf aktif, balasan ya/tidak dicocokkan oleh Express dengan daftar kata tetap dan tidak diteruskan ke ai-service. Draf kedaluwarsa mengikuti masa berlaku pratinjau penjualan (10 menit, kontrak §6). |
 | Q-AI-3 | Pesan dengan tanggal lain ("kemarin ambil 5 bal basreng"). Respons `/internal/interpret` tidak punya field tanggal. | v1 hanya mencatat pada `business_date` (hari ini). Pesan yang menyebut tanggal lain diminta dicatat lewat web. Perlu field `transaction_date` bila ingin didukung. |
-| Q-AI-4 | Harga khusus atau diskon di pesan ("5 bal basreng 13rb", "diskon 10%"). Respons tidak punya field harga atau diskon. | v1 selalu memakai harga acuan/normal (`price_mode: auto`) dan menampilkan harga yang dipakai di ringkasan konfirmasi. Pesan yang menyebut harga atau diskon diminta dicatat lewat web, supaya harga tidak diabaikan diam-diam. Pertanyaan harga ("harga basreng berapa?") masuk `di_luar_konteks` sampai diputuskan. |
+| Q-AI-4 | Harga khusus atau diskon di pesan ("5 bal basreng 13rb", "diskon 10%"). Respons tidak punya field harga atau diskon. | Diputuskan 5 Des 2026: v1 memakai harga acuan/normal dan pesan berdiskon dicatat lewat web. **Belum final sejak 14 Des 2026:** dicatat tanpa diskonnya dilarang, pilihan akhirnya bot sekalian mencatat diskon dengan benar atau tetap diarahkan ke web, diputuskan sebelum Final Deliverables 20 Des 2026. Pertanyaan harga ("harga basreng berapa?") masuk `di_luar_konteks`. |
 | Q-AI-5 | "Stok semua?" tanpa menyebut produk. | `cek_stok` dengan `items[]` kosong berarti semua produk aktif. Express menyusun daftar ringkas. |
 | Q-AI-6 | Isi dokumen RAG (profil usaha dan SOP) belum ada. | Minta Sony atau ketua tim menyiapkan profil singkat (alamat, jam, kontak, cara pesan) dan SOP yang ingin dijawab bot. Selama belum ada, `tanya_profil` menjawab "informasi belum tersedia". |
 | Q-AI-7 | Apakah bot v1 melayani pencatatan barang masuk? | Diputuskan ketua tim 9 Des 2026: ya. Intent baru `catat_barang_masuk` dengan sumber selalu `pabrik`, konfirmasi mengikuti Q-AI-2, dan tanggal mengikuti pola Q-AI-3 (hanya `business_date`). Merevisi batas jumlah intent pada Q-AI-1. |
