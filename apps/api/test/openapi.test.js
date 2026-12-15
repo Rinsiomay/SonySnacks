@@ -44,6 +44,8 @@ test('body, parameter, auth, dan Idempotency-Key diambil dari middleware sebenar
 
     const telegram = spec.paths['/webhooks/telegram'].post;
     assert.ok(telegram.parameters.some((p) => p.name === 'X-Telegram-Bot-Api-Secret-Token'));
+    const waha = spec.paths['/webhooks/waha'].post;
+    assert.ok(waha.parameters.some((p) => p.name === 'X-Webhook-Hmac'));
 });
 
 test('konversi Joi ke JSON Schema', () => {
