@@ -6,6 +6,8 @@ import { sendProblem } from './utils/problem.js';
 import { HttpException } from './exceptions/http-exception.js';
 import { ALLOWED_ORIGINS, requireAuth } from './middlewares/auth.js';
 
+const READINESS_CACHE_MS = 5_000;
+
 export function resolveDocsMode(value, nodeEnv) {
     const mode = String(value || '').trim().toLowerCase();
     if (mode === 'off' || mode === 'admin' || mode === 'open') return mode;
@@ -51,14 +53,30 @@ export function createApp({ prisma, bot, salePreviews }) {
     app.get('/healthz', (req, res) => {
         res.set('Cache-Control', 'no-store').json({ status: 'ok' });
     });
-    app.get('/readyz', async (req, res) => {
-        res.set('Cache-Control', 'no-store');
+    let readinessResult;
+    let readinessProbe;
+    async function checkDatabase() {
+        let ready;
         try {
             await prisma.$queryRaw`SELECT 1`;
-            return res.json({ status: 'ok' });
+            ready = true;
         } catch {
-            return res.status(503).json({ status: 'unavailable' });
+            ready = false;
         }
+        readinessResult = { ready, expiresAt: Date.now() + READINESS_CACHE_MS };
+        return ready;
+    }
+
+    app.get('/readyz', async (req, res) => {
+        res.set('Cache-Control', 'no-store');
+        let ready;
+        if (readinessResult && Date.now() < readinessResult.expiresAt) {
+            ready = readinessResult.ready;
+        } else {
+            readinessProbe ??= checkDatabase().finally(() => { readinessProbe = undefined; });
+            ready = await readinessProbe;
+        }
+        return ready ? res.json({ status: 'ok' }) : res.status(503).json({ status: 'unavailable' });
     });
     const apiRouter = createApiRouter({ prisma, bot, salePreviews });
     // Dokumentasi yang bisa dicoba langsung (Swagger UI), dibangkitkan dari router di atas.

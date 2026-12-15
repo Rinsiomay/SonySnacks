@@ -38,3 +38,42 @@ test('/readyz: 503 tanpa detail galat bila database gagal', async () => {
     assert.deepEqual(JSON.parse(text), { status: 'unavailable' });
     assert.ok(!/rahasia|password/i.test(text));
 });
+
+test('/readyz: permintaan serentak berbagi probe, hasil 200 dan 503 disimpan lima detik', async (t) => {
+    t.mock.timers.enable({ apis: ['Date'] });
+    let called = 0;
+    let fail = false;
+    const origin = await start({
+        async $queryRaw() {
+            called += 1;
+            await new Promise((resolve) => setTimeout(resolve, 30));
+            if (fail) throw new Error('database sementara tidak tersedia');
+        },
+    });
+    const check = async (status) => {
+        const responses = await Promise.all(Array.from({ length: 4 }, () => fetch(`${origin}/readyz`)));
+        for (const response of responses) {
+            assert.equal(response.status, status);
+            assert.equal(response.headers.get('cache-control'), 'no-store');
+            await response.json();
+        }
+    };
+    await check(200);
+    assert.equal(called, 1);
+
+    fail = true;
+    t.mock.timers.tick(4999);
+    await check(200);
+    assert.equal(called, 1);
+    t.mock.timers.tick(1);
+    await check(503);
+    assert.equal(called, 2);
+
+    fail = false;
+    t.mock.timers.tick(4999);
+    await check(503);
+    assert.equal(called, 2);
+    t.mock.timers.tick(1);
+    await check(200);
+    assert.equal(called, 3);
+});

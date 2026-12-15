@@ -197,7 +197,7 @@ Hash WAHA (hasil masuk `WAHA_API_KEY_SHA512`; `WAHA_API_KEY` tetap kunci polos):
 printf %s 'ISI_WAHA_API_KEY' | sha512sum | cut -d' ' -f1
 ```
 
-Isi: `SITE_ADDRESS`; `DATABASE_URL` Supabase **Session pooler** dengan user `api_app` (bukan `postgres`/superuser; ambil dari dashboard Supabase Connect); `ALLOWED_ORIGINS` berisi URL produksi Vercel (mis. `https://sonysnacks.vercel.app`) (tambahkan `https://<SITE_ADDRESS>` dengan koma bila perlu; hanya URL Vercel yang wajib); `WHATSAPP_OWNER_NUMBERS=<nomor-uji-tanpa-plus>:admin`; `GEMINI_API_KEY`; `WAHA_DASHBOARD_USERNAME` dan `WAHA_DASHBOARD_PASSWORD`; `OPERATIONAL_START_DATE` bila sudah go-live. Biarkan `API_DOCS=admin`. `TRUST_PROXY=1` sudah diset di compose (Caddy satu hop), jadi pembatas login memakai IP klien dari `X-Forwarded-For`. Opsi lanjutan (belum perlu): Google Secret Manager.
+Isi: `SITE_ADDRESS`; `DATABASE_URL` Supabase **Session pooler** dengan user `api_app` (bukan `postgres`/superuser; ambil dari dashboard Supabase Connect); `ALLOWED_ORIGINS` berisi `https://sony-snacks.vercel.app` (tambahkan `https://<SITE_ADDRESS>` dengan koma bila perlu; hanya URL Vercel yang wajib); `WHATSAPP_OWNER_NUMBERS=<nomor-uji-tanpa-plus>:admin`; `GEMINI_API_KEY`; `WAHA_DASHBOARD_USERNAME` dan `WAHA_DASHBOARD_PASSWORD`; `OPERATIONAL_START_DATE` bila sudah go-live. Biarkan `API_DOCS=admin`. `TRUST_PROXY=1` sudah diset di compose (Caddy satu hop), jadi pembatas login memakai IP klien dari `X-Forwarded-For`. Opsi lanjutan (belum perlu): Google Secret Manager.
 
 ## 12. Migrasi database **[KEAMANAN]**
 
@@ -227,6 +227,8 @@ sudo docker compose -f deploy/compose.gcp.yml --env-file /etc/sonysnacks/prod.en
 
 Build pertama beberapa menit (**[BIAYA]** kecil: trafik keluar). Harapan: `api` dan `ai-service` healthy, `caddy` mencatat sertifikat diperoleh. Bila `api` berulang restart, cek `DATABASE_URL` dan `logs api`.
 
+Jalankan impor berkas perkiraan dari Data Science tiap Minggu 23:30 WIB dan akhir bulan sesuai Q-05. Lihat [petunjuk impor API](../apps/api/README.md#perkiraan-ke-revenue_forecasts). Otomatisasi harian menunggu persetujuan Data Science.
+
 ## 14. Pindai QR di VM dengan nomor UJI
 
 Dasbor WAHA tidak punya port terbuka. Untuk memindai, pasang override sementara yang membukanya hanya di loopback VM (bash, di VM):
@@ -250,7 +252,7 @@ gcloud compute ssh sonysnacks-vm --zone=asia-southeast2-a --tunnel-through-iap -
 ## 15. Sambungkan Vercel **[KEAMANAN]**
 
 1. Di proyek Vercel (Settings > Environment Variables, Production) isi `SONY_SNACK_API_ORIGIN=https://<SITE_ADDRESS>`. Nilai ini dibaca saat **build**, jadi **Redeploy** setelahnya.
-2. Pastikan `ALLOWED_ORIGINS` di `/etc/sonysnacks/prod.env` memuat URL produksi Vercel persis (skema dan host, tanpa garis miring akhir). Bila diubah: `sudo docker compose ... up -d api`.
+2. Pastikan `ALLOWED_ORIGINS` di `/etc/sonysnacks/prod.env` memuat `https://sony-snacks.vercel.app` persis. Bila diubah: `sudo docker compose ... up -d api`.
 3. Kirim alamat `https://<SITE_ADDRESS>` ke Rindra.
 
 ## 16. Daftar verifikasi (sesuai empat syarat selesai H-05)
@@ -261,6 +263,7 @@ curl -i https://SITE_ADDRESS/healthz     # 200 {"status":"ok"}
 curl -i https://SITE_ADDRESS/readyz      # 200 bila Supabase terjangkau; 503 bila tidak
 ```
 Sertifikat valid di browser (gembok) dan `curl` tanpa `-k` berhasil. Bila memakai staging CA, ini belum berlaku.
+API menyimpan hasil probe database selama lima detik dan memakai satu probe untuk permintaan `/readyz` yang datang bersamaan.
 
 **(2) Web Vercel tersambung ke backend**
 Buka URL Vercel, login, dasbor terbuka. DevTools > Network: panggilan `/api/v1/...` berstatus 200 dan cookie `sonysnacks_session` bertanda `Secure; HttpOnly`. Kalau login `403`, `ALLOWED_ORIGINS` belum memuat URL Vercel. Kalau login 200 tetapi sesi tidak menempel, laporkan (belum terverifikasi: rewrite Vercel meneruskan `Set-Cookie`).
@@ -322,7 +325,6 @@ Sumber resmi yang dipakai (dibuka saat penyusunan, bisa berubah di versi WAHA be
 - Webhook global `WHATSAPP_HOOK_URL`, `WHATSAPP_HOOK_EVENTS`, `WHATSAPP_HOOK_HMAC_KEY`, `WHATSAPP_HOOK_RETRIES_*`, header `X-Webhook-Hmac` dan `X-Webhook-Hmac-Algorithm: sha512`; konfigurasi per sesi lewat `config.webhooks`: https://waha.devlike.pro/docs/how-to/events/
 
 **Buka tautan dokumentasi WAHA di atas sekali sebelum deploy**: klaim edisi, engine, variabel lingkungan, dan format webhook di runbook ini belum dicocokkan ulang dengan versi WAHA yang akan ter-pull.
-Catatan: `/readyz` bersifat publik dan menjalankan `SELECT 1` ke database pada setiap panggilan; belum dibatasi. Diterima sebagai risiko kecil untuk H-05.
 Belum terverifikasi (butuh dicoba di VM): lokasi data sesi `/app/.sessions` pada image GOWS dan perilaku `WHATSAPP_RESTART_ALL_SESSIONS`. Cek setelah restart pertama: sesi harus kembali WORKING tanpa QR.
 
 Pertanyaan terbuka untuk ketua tim (Rindra):

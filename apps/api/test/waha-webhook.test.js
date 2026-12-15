@@ -11,7 +11,7 @@ import { spawnSync } from 'node:child_process';
 import { createHmac, randomUUID } from 'node:crypto';
 import { createApp } from '../src/app.js';
 import { createPrisma } from '../src/db.js';
-import { createBotMemory } from '../src/bot/memory.js';
+import { createSaleBooker } from '../src/bot/sale-booker.js';
 import { messageIdempotencyKey } from '../src/bot/idempotency-key.js';
 import { verifyWahaSignature } from '../src/clients/waha.js';
 import { connect } from './helpers/db.js';
@@ -53,6 +53,7 @@ function startFakeWaha() {
         const json = (status, data) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(data));
         if (req.method === 'POST' && req.url === '/api/sendText') {
             wahaSends.push({ headers: req.headers, body });
+            if (fakeWaha.beforeSend) await fakeWaha.beforeSend();
             if (fakeWaha.failSend) return json(500, {});
             return json(201, {});
         }
@@ -66,11 +67,11 @@ function startFakeWaha() {
         return json(404, {});
     });
 }
-async function startApp(config, { memory = createBotMemory() } = {}) {
-    const server = createApp({ prisma, bot: { config, wahaMemory: memory } }).listen(0);
+async function startApp(config, { saleBooker } = {}) {
+    const server = createApp({ prisma, bot: { config, saleBooker } }).listen(0);
     await new Promise((resolve) => server.once('listening', resolve));
     extraServers.push(server);
-    return { server, memory, url: `http://127.0.0.1:${server.address().port}/api/v1/webhooks/waha` };
+    return { server, url: `http://127.0.0.1:${server.address().port}/api/v1/webhooks/waha` };
 }
 function botConfig(overrides = {}) {
     return {
@@ -116,6 +117,7 @@ beforeEach(() => {
     lidLookups.length = 0;
     lidAnswers.clear();
     fakeWaha.failSend = false;
+    fakeWaha.beforeSend = null;
 });
 function aiBody(intent, { items = [], partner = null } = {}) {
     return { intent, items, partner_name_raw: partner, missing_fields: [], answer_text: null };
@@ -236,18 +238,16 @@ test('kunci HMAC belum diisi menolak semua permintaan, termasuk yang ditandatang
 
 test('pengirim di luar whitelist dijawab 200 tanpa balasan, tanpa penerjemah, tanpa tulis DB', async () => {
     const start = await counts();
-    const memory = createBotMemory();
-    const strict = await startApp(botConfig(), { memory });
     const id = newId();
-    assert.equal((await post(envelope(chat(STRANGER), SALE_TEXT, { id }), { url: strict.url })).status, 200);
+    assert.equal((await post(envelope(chat(STRANGER), SALE_TEXT, { id }))).status, 200);
     // @lid yang dipetakan ke nomor di luar whitelist sama saja.
     lidAnswers.set('111@lid', { status: 200, body: { lid: '111@lid', pn: chat(STRANGER) } });
-    assert.equal((await post(envelope('111@lid', SALE_TEXT), { url: strict.url })).status, 200);
+    assert.equal((await post(envelope('111@lid', SALE_TEXT))).status, 200);
     assert.equal(aiCalls.length, 0);
     assert.equal(wahaSends.length, 0);
     assert.deepEqual(await counts(), start);
-    // Pesan itu tidak ditandai "sudah dilihat": tidak ada efek samping di memori.
-    assert.equal(memory.markSeen(id), true);
+    assert.ok(await say('stok basreng', { id }));
+    assert.equal(aiCalls.length, 1);
 });
 
 test('fromMe, event selain message, grup, status, media, dan isi kosong diabaikan dengan 200', async () => {
@@ -262,7 +262,7 @@ test('fromMe, event selain message, grup, status, media, dan isi kosong diabaika
         envelope('status@broadcast', SALE_TEXT),
         envelope('120363000000000000@newsletter', SALE_TEXT),
         envelope(OWNER, SALE_TEXT),
-        envelope(owner, SALE_TEXT, { payload: { hasMedia: true } }),
+        envelope(owner, '', { payload: { hasMedia: true } }),
         envelope(owner, '   '),
         envelope(owner, null),
         { event: 'message', session: SESSION },
@@ -272,6 +272,35 @@ test('fromMe, event selain message, grup, status, media, dan isi kosong diabaika
     assert.equal(aiCalls.length, 0);
     assert.equal(wahaSends.length, 0);
     assert.equal(lidLookups.length, 0);
+    assert.deepEqual(await counts(), start);
+});
+
+test('sesi hilang atau berbeda diabaikan sebelum memetakan nomor atau menyimpan id pesan', async () => {
+    const start = await counts();
+    const id = newId();
+    const wrong = { ...envelope('555@lid', SALE_TEXT, { id }), session: 'sesi-lain' };
+    const missing = envelope(chat(OWNER), SALE_TEXT, { id });
+    delete missing.session;
+    for (const payload of [wrong, missing]) assert.equal((await post(payload)).status, 200);
+    assert.equal(lidLookups.length, 0);
+    assert.equal(aiCalls.length, 0);
+    assert.equal(wahaSends.length, 0);
+    assert.deepEqual(await counts(), start);
+    assert.ok(await say('stok basreng', { id }));
+    assert.equal(aiCalls.length, 1);
+});
+
+test('caption media dari pemilik mendapat arahan kirim teks tanpa masuk penerjemah atau pembukuan', async () => {
+    const start = await counts();
+    const media = { payload: { hasMedia: true } };
+    assert.equal((await post(envelope(chat(STRANGER), SALE_TEXT, media))).status, 200);
+    assert.equal(wahaSends.length, 0);
+    const message = envelope(chat(OWNER), SALE_TEXT, media);
+    assert.equal((await post(message)).status, 200);
+    assert.equal((await post(message)).status, 200);
+    assert.equal(wahaSends.length, 1);
+    assert.match(wahaSends[0].body.text, /kirim ulang sebagai pesan teks/i);
+    assert.equal(aiCalls.length, 0);
     assert.deepEqual(await counts(), start);
 });
 
@@ -374,15 +403,75 @@ test('nomor tanpa akun admin hanya bisa membaca: cek stok jalan, penjualan dan b
     assert.deepEqual(await counts(), start);
 });
 
-test('pengiriman balasan ke WAHA gagal tetap dijawab 200', async () => {
-    fakeWaha.failSend = true;
-    const warn = console.warn;
-    console.warn = () => {};
-    try {
-        const res = await post(envelope(chat(OWNER), 'stok basreng'));
-        assert.equal(res.status, 200);
-    } finally {
-        console.warn = warn;
-    }
+test('YA yang gagal diproses dibukukan saat WAHA mengirim ulang id yang sama', async (t) => {
+    const start = await counts();
+    const booker = createSaleBooker({ prisma });
+    let attempts = 0;
+    const retryApp = await startApp(botConfig(), {
+        saleBooker: {
+            ...booker,
+            async book(...args) {
+                attempts += 1;
+                if (attempts === 1) throw new Error('database sementara tidak tersedia');
+                return booker.book(...args);
+            },
+        },
+    });
+    const errorLog = t.mock.method(console, 'error', () => {});
+    aiQueue.push(saleBody());
+    assert.match(await say(SALE_TEXT, { url: retryApp.url }), /Ringkasan penjualan/);
+    const ya = envelope(chat(OWNER), 'YA');
+    const failed = await post(ya, { url: retryApp.url });
+    assert.equal(failed.status, 500);
     assert.equal(wahaSends.length, 1);
+    assert.deepEqual(await counts(), start);
+    assert.equal((await post(ya, { url: retryApp.url })).status, 200);
+    assert.match(wahaSends.at(-1).body.text, /^Penjualan tersimpan/);
+    assert.equal(attempts, 2);
+    assert.equal((await counts()).transactions, start.transactions + 1);
+    assert.equal(errorLog.mock.callCount(), 1);
+});
+
+test('balasan YA dikirim ulang tanpa pembukuan ulang; kiriman serentak berbagi hasil gagal', async (t) => {
+    const start = await counts();
+    const stock0 = await basrengStock();
+    aiQueue.push(saleBody());
+    assert.match(await say(SALE_TEXT), /Ringkasan penjualan/);
+    const ya = envelope(chat(OWNER), 'YA');
+    let notifySend;
+    let releaseSend;
+    const sendStarted = new Promise((resolve) => { notifySend = resolve; });
+    const sendReleased = new Promise((resolve) => { releaseSend = resolve; });
+    fakeWaha.beforeSend = () => {
+        notifySend();
+        return sendReleased;
+    };
+    fakeWaha.failSend = true;
+    t.mock.method(console, 'warn', () => {});
+    const first = post(ya);
+    try {
+        await sendStarted;
+        const duplicate = post(ya);
+        setTimeout(releaseSend, 100);
+        const [failed, failedDuplicate] = await Promise.all([first, duplicate]);
+        assert.equal(failed.status, 500);
+        assert.equal(failedDuplicate.status, 500);
+        assert.equal((await failed.json()).code, 'INTERNAL_ERROR');
+    } finally {
+        releaseSend();
+    }
+    assert.equal(wahaSends.length, 2);
+    assert.match(wahaSends[1].body.text, /^Penjualan tersimpan/);
+    const after = await counts();
+    assert.equal(after.transactions, start.transactions + 1);
+    assert.equal(after.idempotency, start.idempotency + 1);
+    fakeWaha.failSend = false;
+    assert.equal((await post(ya)).status, 200);
+    assert.equal(wahaSends.length, 3);
+    assert.deepEqual(wahaSends[2].body, wahaSends[1].body);
+    assert.equal((await post(ya)).status, 200);
+    assert.equal(wahaSends.length, 3);
+    assert.equal(aiCalls.length, 1);
+    assert.deepEqual(await counts(), after);
+    assert.equal(await basrengStock(), stock0 - 5);
 });

@@ -17,6 +17,7 @@ export function verifyWahaSignature(rawBody, signature, secret) {
 }
 const envelopeSchema = Joi.object({
     event: Joi.string().required(),
+    session: Joi.string().required(),
     payload: Joi.object({
         id: Joi.string().min(1).required(),
         from: Joi.string().required(),
@@ -30,7 +31,7 @@ export function extractWahaMessage(body) {
     const { error, value } = envelopeSchema.validate(body);
     if (error || value.event !== 'message' || value.payload.fromMe) return null;
     const { id, from, body: text, hasMedia } = value.payload;
-    return { messageId: id, from, text: text ?? '', hasMedia: Boolean(hasMedia) };
+    return { session: value.session, messageId: id, from, text: text ?? '', hasMedia: Boolean(hasMedia) };
 }
 // 'c.us' = bentuk nomor telepon, 'lid' = id tersamar WhatsApp, 'other' = grup, status, saluran, dst.
 export function chatKind(from) {

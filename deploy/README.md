@@ -70,7 +70,7 @@ docker compose -f deploy/compose.yml --env-file deploy/.env logs -f api | grep b
 `outcome: "ai_unavailable"` berarti model utama dan cadangan sama-sama gagal; itu yang perlu dipantau.
 ## Produksi GCP (H-05)
 
-Satu VM Google Compute Engine dengan `compose.gcp.yml`: api (termasuk bot), ai-service, forecast-job, WAHA, dan Caddy. Database tetap Supabase, web tetap Vercel. Berkas staging di atas (`compose.yml`, `Caddyfile`, `.env.example`) tidak berubah.
+Satu VM Google Compute Engine menjalankan api (termasuk bot), ai-service, WAHA, dan Caddy melalui `compose.gcp.yml`. Database tetap Supabase dan web tetap Vercel. Perkiraan produksi mengikuti serah berkas Data Science untuk impor tiap Minggu 23:30 WIB dan akhir bulan sesuai Q-05. Otomatisasi harian menunggu persetujuan Data Science.
 
 | Berkas | Isi |
 |---|---|

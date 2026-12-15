@@ -255,13 +255,13 @@ Nilai `OPERATIONAL_START_DATE`, `ANALYTICS_DATA_MODE`, atau `OPERATIONAL_UNVERIF
 Sejak Kapso resmi dinyatakan tidak dapat dipakai (15 Desember 2026), WhatsApp produksi lewat WAHA. Telegram adalah fallback terakhir. Alamat lengkapnya `POST /api/v1/webhooks/waha` (format di kontrak §12 "Format WAHA"). Endpoint ini tidak memakai sesi atau pemeriksaan Origin karena kliennya WAHA, bukan browser. Percakapan, konfirmasi YA, dan pembukuan memakai inti yang sama dengan kanal lain (`src/bot/conversation.js`). Urutan pemeriksaan:
 
 1. `X-Webhook-Hmac` harus sama dengan HMAC-SHA512 heksadesimal (128 karakter) atas body mentah memakai `WAHA_WEBHOOK_HMAC_KEY`, dibandingkan constant-time. Header hilang, tanda tangan salah bentuk atau salah, atau kunci belum diisi: `403 FORBIDDEN`, tidak diteruskan ke mana pun. Body yang bukan JSON sah ditolak `400` oleh parser sebelum sampai ke gerbang ini.
-2. Hanya event `message` dari orang lain yang diproses. Event lain, `fromMe`, grup (`@g.us`), status (`status@broadcast`), saluran, pesan bermedia, dan isi kosong dijawab `200` lalu diabaikan.
+2. Hanya event `message` dari orang lain dengan `session` yang cocok dengan `WAHA_SESSION` yang diproses. Sesi hilang atau berbeda, event lain, `fromMe`, grup (`@g.us`), status (`status@broadcast`), saluran, dan isi kosong dijawab `200` lalu diabaikan.
 3. Nomor pengirim diambil dari `from` berbentuk `nomor@c.us`. Bila `from` berbentuk `...@lid` (id tersamar WhatsApp), nomornya dicari lewat `GET {WAHA_BASE_URL}/api/{sesi}/lids/{lid}` (dengan `X-Api-Key`). Bila WAHA tidak mengenal nomornya atau pencarian gagal, pesan dibuang tanpa balasan dan log hanya mencatat `[waha] pengirim @lid tidak bisa dipetakan ke nomor`.
 4. Nomor harus ada di `WHATSAPP_OWNER_NUMBERS` (daftar yang sama dengan jalur lama, format `nomor:username`). Di luar whitelist: `200`, dibuang, tanpa penerjemah, tanpa balasan, tanpa tulis DB.
-5. `payload.id` yang sudah pernah diterima dibuang. Penjualan dan barang masuk baru tersimpan setelah pemilik membalas YA.
+5. Media dengan caption dari pemilik mendapat arahan mengirim ulang sebagai teks. Caption tidak diteruskan ke penerjemah. Penjualan dan barang masuk baru tersimpan setelah pemilik membalas YA.
 6. Balasan dikirim `POST {WAHA_BASE_URL}/api/sendText` dengan header `X-Api-Key` dan body `{ session, chatId, text }`, `chatId` sama dengan `from` yang diterima.
 
-Permintaan bertanda tangan sah selalu dijawab `200`, termasuk saat penerjemah atau pengiriman balasan gagal. Log tidak pernah memuat nomor, chat id, atau isi pesan.
+Pengiriman ulang dengan `payload.id` yang sama berbagi satu hasil selama pesan sedang diproses. Jika pemrosesan melempar galat atau pengiriman balasan gagal, API mengembalikan `500` agar WAHA mencoba kembali. Jika pemrosesan sudah berhasil, percobaan berikutnya mengirim ulang balasan yang sama dan tidak menjalankan pembukuan lagi. API mengabaikan id yang sudah selesai dan menyimpan status pengiriman selama 10 menit di memori proses. Status hilang saat API restart. Log webhook tidak memuat nomor, chat id, atau isi pesan.
 
 | Variabel | Fungsi |
 |---|---|
@@ -382,7 +382,7 @@ Hosting produksi: backend, bot, ai-service, dan WAHA di satu VM Google Cloud (`d
 | `CORS_ALLOW_CREDENTIALS` | `true` menambah header CORS dengan kredensial hanya untuk origin di `ALLOWED_ORIGINS` (tanpa wildcard), termasuk balasan preflight `OPTIONS` 204. Bawaan mati. Perlu hanya bila browser memanggil backend langsung dari origin lain (bersama `SESSION_COOKIE_SAMESITE=none`); dengan rewrite Vercel tidak perlu. |
 | `TRUST_PROXY` | Jumlah hop reverse proxy tepercaya di depan api (produksi GCP: `1`, yaitu Caddy; sudah diset di `deploy/compose.gcp.yml`). Bila aktif, `req.ip` dan kunci pembatas login memakai IP klien dari `X-Forwarded-For`; tanpa ini semua klien tampak berasal dari IP Caddy dan berbagi satu batas. Kosong atau `false` = mati (bawaan): `X-Forwarded-For` diabaikan. Jangan diaktifkan bila api bisa dijangkau langsung tanpa proxy, karena klien bisa memalsukan header itu. |
 
-Pemeriksaan kesehatan (di luar `/api/v1`, tanpa sesi, tidak masuk OpenAPI): `GET /healthz` selalu `200 {"status":"ok"}` tanpa menyentuh database; `GET /readyz` menjalankan `SELECT 1`, `200` bila database menjawab dan `503 {"status":"unavailable"}` tanpa detail galat bila gagal. Caddy meneruskan keduanya.
+Pemeriksaan kesehatan tersedia tanpa sesi di luar `/api/v1`. `GET /healthz` mengembalikan `200 {"status":"ok"}` tanpa mengakses database. `GET /readyz` mengembalikan `200` bila probe `SELECT 1` berhasil atau `503 {"status":"unavailable"}` bila gagal. API menyimpan hasil probe selama lima detik dan memakai satu probe untuk permintaan yang datang bersamaan. Kedua endpoint mengirim `Cache-Control: no-store` dan diteruskan oleh Caddy.
 
 Database produksi:
 
