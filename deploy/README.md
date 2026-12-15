@@ -68,3 +68,15 @@ docker compose -f deploy/compose.yml --env-file deploy/.env logs -f api | grep b
 ```
 
 `outcome: "ai_unavailable"` berarti model utama dan cadangan sama-sama gagal; itu yang perlu dipantau.
+## Produksi GCP (H-05)
+
+Satu VM Google Compute Engine dengan `compose.gcp.yml`: api (termasuk bot), ai-service, forecast-job, WAHA, dan Caddy. Database tetap Supabase, web tetap Vercel. Berkas staging di atas (`compose.yml`, `Caddyfile`, `.env.example`) tidak berubah.
+
+| Berkas | Isi |
+|---|---|
+| `compose.gcp.yml` | Stack produksi. Hanya Caddy membuka port 80/443; WAHA hanya di `127.0.0.1` VM; api tidak menjalankan migrasi saat start. |
+| `Caddyfile.gcp` | HTTPS otomatis untuk `SITE_ADDRESS` (DuckDNS atau sslip.io/nip.io), hanya `/healthz`, `/readyz`, `/api/*`. |
+| `gcp.env.example` | Template variabel. Salin ke `/etc/sonysnacks/prod.env` di VM (di luar repo). |
+| `RUNBOOK-GCP.md` | Langkah demi langkah dari nol sampai terverifikasi. |
+
+Folder `deploy/` disentuh di branch H-05 dengan izin baris H-05 di PRD; catat di PR.

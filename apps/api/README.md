@@ -116,7 +116,7 @@ OpenAPI 3.1 mentahnya ada di `/api/v1/openapi.json`.
   otomatis. Bila `ALLOWED_ORIGINS` diisi, tambahkan asal server ini (misalnya `http://localhost:3000`)
   supaya permintaan yang mengubah data tidak ditolak `403`.
 - Bentuk respons lengkap tetap mengacu ke `docs/kontrak-api.md`.
-- Matikan dengan `API_DOCS=off` bila dokumentasi tidak boleh dibuka publik.
+- `API_DOCS` mengatur akses: `off` = tidak dipasang (404), `admin` = hanya sesi admin yang sah (401 tanpa sesi), `open` = terbuka. Kosong = `admin` bila `NODE_ENV=production`, selain itu `open`. Dibuktikan `test/docs-protection.test.js`.
 - Layanan AI (FastAPI) punya Swagger sendiri di `/docs` milik `apps/ai-service`.
 
 ## Endpoint FS-03
@@ -369,6 +369,26 @@ Variabel lingkungan (contoh di `.env.example`, isi aslinya hanya di `.env`):
 Kanal Telegram adalah fallback terakhir bila WhatsApp tidak dapat dipakai sama sekali (kontrak §12).
 
 
+## Produksi (H-05)
+
+Hosting produksi: backend, bot, ai-service, dan WAHA di satu VM Google Cloud (`deploy/compose.gcp.yml`), database Supabase, frontend Vercel. Langkah lengkap ada di `deploy/RUNBOOK-GCP.md`.
+
+| Variabel | Fungsi |
+|---|---|
+| `NODE_ENV=production` | Cookie sesi bertanda `Secure`; Swagger bawaan hanya untuk sesi admin. |
+| `API_DOCS` | `off`, `admin`, atau `open` (lihat Dokumentasi API di atas). Di produksi biarkan `admin` atau `off`. |
+| `ALLOWED_ORIGINS` | Wajib berisi URL produksi Vercel. Vercel meneruskan `/api/v1` lewat rewrite (`SONY_SNACK_API_ORIGIN` di `apps/web`), tetapi header `Origin` pada POST dari browser tetap URL Vercel, jadi tanpa itu permintaan ubah data ditolak `403`. Dibaca sekali saat start. |
+| `SESSION_COOKIE_SAMESITE` | `lax` (bawaan, sesuai kontrak dan NFR-04), `strict`, atau `none` (otomatis `Secure`). Nilai lain jatuh ke `lax`. |
+| `CORS_ALLOW_CREDENTIALS` | `true` menambah header CORS dengan kredensial hanya untuk origin di `ALLOWED_ORIGINS` (tanpa wildcard), termasuk balasan preflight `OPTIONS` 204. Bawaan mati. Perlu hanya bila browser memanggil backend langsung dari origin lain (bersama `SESSION_COOKIE_SAMESITE=none`); dengan rewrite Vercel tidak perlu. |
+
+Pemeriksaan kesehatan (di luar `/api/v1`, tanpa sesi, tidak masuk OpenAPI): `GET /healthz` selalu `200 {"status":"ok"}` tanpa menyentuh database; `GET /readyz` menjalankan `SELECT 1`, `200` bila database menjawab dan `503 {"status":"unavailable"}` tanpa detail galat bila gagal. Caddy meneruskan keduanya.
+
+Database produksi:
+
+- Pakai Supabase **Session pooler** dengan user terbatas `api_app` (bukan `postgres` atau superuser). Ambil connection string dari dashboard Supabase (Connect); bentuk user di pooler biasanya `api_app.<project-ref>`, jangan ditebak.
+- Isinya (`DATABASE_URL`) disimpan di `/etc/sonysnacks/prod.env` pada VM, di luar repo, `chmod 600`. Jangan ditaruh di repo, `.env` repo, atau log.
+- `api_app` tidak punya hak skema, sehingga compose produksi **tidak** menjalankan `prisma migrate deploy` saat start (berbeda dari `CMD` Dockerfile dan staging). Migrasi dijalankan sengaja oleh Ridho lewat jalur di "Database bersama" di atas.
+- Jalankan tepat satu container `api`: draf konfirmasi dan daftar pesan terlihat bot ada di memori proses.
 ## Skrip
 
 | Skrip | Fungsi |
