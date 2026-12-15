@@ -151,8 +151,8 @@ test('penjualan lewat Telegram tersimpan setelah YA; rekap bot sama dengan dashb
         name: 'ringkasan_penjualan', args: { produk: ['basreng'], periode: 'hari ini' },
     });
     const sent = toolCalls.at(-1);
-    assert.deepEqual(sent.history.map((h) => h.role).slice(-2), ['user', 'bot']);
-    assert.equal(sent.history.at(-2).text, 'laba hari ini berapa');
+    assert.ok(sent.history.every((turn) => turn.role === 'user'));
+    assert.equal(sent.history.at(-1).text, 'laba hari ini berapa');
     assert.match(followUp, /Belum ada penjualan/);
 });
 
@@ -181,9 +181,11 @@ test('LLM gagal: balas layanan AI belum tersedia tanpa menulis', async () => {
     assert.equal(after, n);
 });
 
-test('Gemini: riwayat jadi giliran user/model, model cadangan dipakai saat 429, 400 tidak dicoba ulang', async () => {
+test('Gemini: riwayat hanya berisi giliran user, model cadangan dipakai saat 429, 400 tidak dicoba ulang', async () => {
     const req = buildRequest({ history: [{ role: 'user', text: 'a' }, { role: 'bot', text: 'b' }], text: 'c' });
-    assert.deepEqual(req.contents.map((c) => c.role), ['user', 'model', 'user']);
+    assert.deepEqual(req.contents, [
+        { role: 'user', parts: [{ text: JSON.stringify({ riwayat_pengelola: ['a'], pesan_terakhir: 'c' }) }] },
+    ]);
     assert.equal(req.toolConfig.functionCallingConfig.mode, 'ANY');
 
     const tried = [];

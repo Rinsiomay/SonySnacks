@@ -27,23 +27,30 @@ const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 export function maskPartners(texts, partners) {
     const mapping = new Map(); // token -> nama
-    let masked = texts;
-    for (const name of [...partners].sort((a, b) => b.length - a.length)) {
-        if (name.trim().length < 3) continue;
-        // Batas kata: "Toko A" tidak boleh menyamarkan "toko ambil".
-        const re = new RegExp(`(?<![\\p{L}\\p{N}])${escapeRe(name)}(?![\\p{L}\\p{N}])`, 'giu');
-        if (!masked.some((t) => re.test(t))) continue;
-        const token = `MITRA_${mapping.size + 1}`;
-        masked = masked.map((t) => t.replace(re, token));
-        mapping.set(token, name);
-    }
+    const names = partners.filter((name) => name.trim()).sort((a, b) => b.length - a.length);
+    if (names.length === 0) return { masked: texts, mapping };
+
+    const nameBySpelling = new Map(names.map((name) => [name.toLowerCase(), name]));
+    const tokenByName = new Map();
+    const alternatives = names.map(escapeRe).join('|');
+    // Nama lengkap boleh diikuti -nya, -ku, atau -mu. "Toko A" tetap tidak cocok dengan "toko ambil".
+    const namePattern = new RegExp(
+        `(?<![\\p{L}\\p{M}\\p{N}])(${alternatives})(?:-?(?:nya|ku|mu))?(?![\\p{L}\\p{M}\\p{N}])`, 'giu',
+    );
+    const masked = texts.map((text) => text.replace(namePattern, (_match, spelling) => {
+        const name = nameBySpelling.get(spelling.toLowerCase()) ?? spelling;
+        if (!tokenByName.has(name)) {
+            const token = `MITRA_${mapping.size + 1}`;
+            tokenByName.set(name, token);
+            mapping.set(token, name);
+        }
+        return tokenByName.get(name);
+    }));
     return { masked, mapping };
 }
 function unmask(value, mapping) {
     if (typeof value !== 'string') return null;
-    let out = value;
-    for (const [token, name] of mapping) out = out.replaceAll(token, name);
-    return out.trim() || null;
+    return value.replace(/MITRA_\d+/g, (token) => mapping.get(token) ?? token).trim() || null;
 }
 const lower = (s) => String(s ?? '').toLowerCase();
 // Nama yang jelas penerima ("toko a", "sales B"): bila LLM menaruhnya sebagai produk, dipindah ke penerima.
@@ -63,7 +70,7 @@ export function createLocalInterpreter({ prisma, chooser, historyLimit = 8 }) {
                 select: { id: true, sku: true, name: true, unit: true, stock: true },
                 orderBy: [{ name: 'asc' }, { id: 'asc' }],
             }),
-            prisma.partner.findMany({ where: { active: true }, select: { name: true } }),
+            prisma.partner.findMany({ select: { name: true } }),
         ]);
         return { catalog: createCatalog(products), partners: partners.map((p) => p.name) };
     }
@@ -72,7 +79,7 @@ export function createLocalInterpreter({ prisma, chooser, historyLimit = 8 }) {
         // history: [{ role: 'user' | 'bot', text }] tanpa pesan sekarang. Melempar AiServiceError bila LLM gagal,
         // supaya conversation.js membalas "Layanan AI belum tersedia" seperti sebelumnya.
         async interpret({ text, business_date: businessDate, history = [] }) {
-            const recent = history.slice(-historyLimit);
+            const recent = history.filter((h) => h.role === 'user').slice(-historyLimit);
             const { catalog, partners } = await loadCatalog();
             const { masked, mapping } = maskPartners([...recent.map((h) => h.text), text], partners);
             let call;
@@ -85,8 +92,7 @@ export function createLocalInterpreter({ prisma, chooser, historyLimit = 8 }) {
                 if (err instanceof LlmError) throw new AiServiceError(err.message, err);
                 throw err;
             }
-            // Pagar "ada di percakapan": hanya kata dari pesan pemilik (bukan balasan bot) yang sah.
-            const ownerText = lower([...recent.filter((h) => h.role === 'user').map((h) => h.text), text].join('\n'));
+            const ownerText = lower([...recent.map((h) => h.text), text].join('\n'));
             const said = (value) => Boolean(value) && ownerText.includes(lower(value).trim());
 
             const intent = TOOL_TO_INTENT[call.name] ?? 'di_luar_konteks';
