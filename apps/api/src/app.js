@@ -33,9 +33,16 @@ function corsMiddleware(req, res, next) {
     }
     return next();
 }
+// TRUST_PROXY: jumlah hop proxy tepercaya di depan api (Caddy = 1) agar req.ip memakai X-Forwarded-For.
+// Kosong, false, atau bukan angka positif = mati (bawaan Express): X-Forwarded-For diabaikan.
+export function resolveTrustProxy(value) {
+    const hops = Number(String(value ?? '').trim());
+    return Number.isInteger(hops) && hops > 0 ? hops : false;
+}
 export function createApp({ prisma, bot, salePreviews }) {
     const app = express();
     app.disable('x-powered-by');
+    app.set('trust proxy', resolveTrustProxy(process.env.TRUST_PROXY));
     // Body mentah disimpan untuk verifikasi tanda tangan webhook (FS-08).
     app.use(express.json({ verify: (req, _res, buf) => { req.rawBody = buf; } }));
 
