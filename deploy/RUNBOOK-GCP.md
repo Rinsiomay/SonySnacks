@@ -42,7 +42,7 @@ WAHA di laptop memanggil api di laptop lewat `host.docker.internal`. Pakai nomor
      devlikeapro/waha
    ```
 
-   Catat engine yang jalan di laptopmu (`docker logs waha-lokal`, cari baris engine). Di VM dipakai GOWS; bila di laptop engine lain yang berhasil, pakai yang berhasil (`WAHA_IMAGE` dan `WAHA_ENGINE` di env produksi).
+   Catat engine yang jalan di laptopmu (`docker logs waha-lokal`, cari baris engine). Di VM dipakai GOWS (engine tanpa browser lewat WebSocket, image `devlikeapro/waha:gows`, dipilih lewat `WHATSAPP_DEFAULT_ENGINE`; sumber: https://waha.devlike.pro/docs/how-to/engines/); bila di laptop engine lain yang berhasil, pakai yang berhasil (`WAHA_IMAGE` dan `WAHA_ENGINE` di env produksi).
 3. Buka http://localhost:3000, pindai QR dengan nomor UJI, lalu kirim `stok basreng` dari nomor yang ada di `WHATSAPP_OWNER_NUMBERS`. Bot harus membalas. Detail uji tanpa WAHA (curl bertanda tangan) ada di `apps/api/README.md` bagian "Mencoba WAHA di lokal".
 4. **Keluarkan sesi laptop sebelum memindai di VM** (satu nomor, satu tempat). Dasbor: tombol Logout; atau
    ```powershell
@@ -110,7 +110,7 @@ Jaringan `default` bawaan punya aturan `default-allow-ssh` yang membuka port 22 
 
 ## 7. Buat VM **[BIAYA]**
 
-`e2-medium` (2 vCPU, 4 GB RAM). Alasan: panduan resmi WAHA menyarankan minimal 2 CPU dan 4 GB RAM walau satu sesi (FAQ WAHA); satu sesi memakai sekitar 200 MB (NOWEB/GOWS) atau 400 MB (WEBJS), dan sisanya untuk api, ai-service (Python dengan model peramalan), Caddy, dan Docker. `e2-small` (2 GB) **tidak cukup** menurut panduan itu. Cek harga dan ketersediaan di konsol sebelum membuat. Disk 30 GB `pd-balanced`.
+`e2-medium` (2 vCPU, 4 GB RAM). Alasan: panduan resmi WAHA menyarankan minimal 2 CPU dan 4 GB RAM walau satu sesi, dan satu sesi memakai sekitar 200 MB (NOWEB/GOWS) atau 400 MB (WEBJS) (sumber: https://waha.devlike.pro/docs/overview/faq/, bagian "How much CPU and Memory does WAHA need?"), dan sisanya untuk api, ai-service (Python dengan model peramalan), Caddy, dan Docker. `e2-small` (2 GB) **tidak cukup** menurut panduan itu. Cek harga dan ketersediaan di konsol sebelum membuat. Disk 30 GB `pd-balanced`.
 
 ```powershell
 gcloud compute instances create sonysnacks-vm --zone=asia-southeast2-a --machine-type=e2-medium --image-family=debian-12 --image-project=debian-cloud --boot-disk-size=30GB --boot-disk-type=pd-balanced --tags=sonysnacks --address=sonysnacks-ip
@@ -299,3 +299,18 @@ sudo docker compose -f deploy/compose.gcp.yml --env-file /etc/sonysnacks/prod.en
 ```
 
 Bila rilis membawa migrasi baru, jalankan langkah 12 dulu dari laptop. Setelah WAHA berjalan baik, pin `WAHA_IMAGE` ke tag versi tetap yang terlihat di Docker Hub (jangan menebak nomor versi).
+## 20. Sumber dokumentasi WAHA dan pertanyaan terbuka
+Sumber resmi yang dipakai (dibuka saat penyusunan, bisa berubah di versi WAHA berikutnya):
+- Edisi: WAHA gratis penuh tanpa lisensi sejak versi 2026.6.1, semua fitur ada di WAHA Core, tidak ada image "Plus" terpisah. https://waha.devlike.pro/docs/overview/faq/ ("Is WAHA free?").
+- Engine dan image: GOWS, NOWEB, WEBJS, WPP; image `devlikeapro/waha:gows` tanpa browser; engine dipilih lewat `WHATSAPP_DEFAULT_ENGINE`. https://waha.devlike.pro/docs/how-to/engines/
+- Memori dan CPU: https://waha.devlike.pro/docs/overview/faq/ (2 CPU / 4 GB disarankan; satu sesi sekitar 200 MB untuk NOWEB dan GOWS, 400 MB untuk WEBJS).
+- `WAHA_API_KEY=sha512:{HASH}` (hash SHA-512 heksadesimal dari kunci, kunci polos dikirim di header `X-Api-Key`), `WAHA_DASHBOARD_*`, `WHATSAPP_SWAGGER_*`: https://waha.devlike.pro/docs/how-to/security/
+- Webhook global `WHATSAPP_HOOK_URL`, `WHATSAPP_HOOK_EVENTS`, `WHATSAPP_HOOK_HMAC_KEY`, `WHATSAPP_HOOK_RETRIES_*`, header `X-Webhook-Hmac` dan `X-Webhook-Hmac-Algorithm: sha512`; konfigurasi per sesi lewat `config.webhooks`: https://waha.devlike.pro/docs/how-to/events/
+
+Belum terverifikasi (butuh dicoba di VM): lokasi data sesi `/app/.sessions` pada image GOWS dan perilaku `WHATSAPP_RESTART_ALL_SESSIONS`. Cek setelah restart pertama: sesi harus kembali WORKING tanpa QR.
+
+Pertanyaan terbuka untuk ketua tim (Rindra):
+1. Kontrak mengasumsikan satu origin (kuki sesi lewat rewrite Vercel). Bila rewrite Vercel ternyata tidak meneruskan `Set-Cookie` dari backend, apakah kontrak bagian sesi/kuki boleh diubah ke mode lintas origin (`SESSION_COOKIE_SAMESITE=none` dengan CORS di `ALLOWED_ORIGINS`)? Kode sudah mendukung keduanya lewat env; bawaan tetap sesuai kontrak (`Lax`, CORS mati).
+2. Keputusan sadar: port dasbor WAHA dipublikasikan hanya ke `127.0.0.1` VM (bukan ke internet, tidak lewat Caddy) supaya QR bisa dipindai lewat terowongan SSH. Dasbor tetap dilindungi kata sandi dan API key. Bila tim mau benar-benar hanya di jaringan compose, hapus baris `ports` di service `waha`.
+
+Pertanyaan untuk Ridho: engine WAHA yang berhasil di laptopmu belum dicatat. Bila bukan GOWS, ubah `WAHA_IMAGE` dan `WAHA_ENGINE` di env produksi.

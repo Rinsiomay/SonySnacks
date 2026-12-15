@@ -114,7 +114,8 @@ services:
   caddy:
     image: caddy:2
     restart: unless-stopped
-    depends_on: [api]
+    depends_on:
+      api: { condition: service_healthy }
     environment:
       SITE_ADDRESS: ${SITE_ADDRESS:?isi SITE_ADDRESS (mis. namakamu.duckdns.org atau 34-128-1-2.sslip.io)}
       ACME_CA: ${ACME_CA:-https://acme-v02.api.letsencrypt.org/directory}
