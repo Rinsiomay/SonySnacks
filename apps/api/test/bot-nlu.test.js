@@ -134,12 +134,49 @@ test('Gemini hanya menerima pesan pengelola dengan nama mitra disamarkan', async
     });
 
     assert.deepEqual(requests[0]?.contents, [
-        { role: 'user', parts: [{ text: 'stok kerupuk dan harga buat MITRA_1?' }] },
-        { role: 'user', parts: [{ text: 'laba hari ini berapa?' }] },
-        { role: 'user', parts: [{ text: 'kalau MITRA_2?' }] },
+        { role: 'user', parts: [{ text: JSON.stringify({
+            riwayat_pengelola: ['stok kerupuk dan harga buat MITRA_1?', 'laba hari ini berapa?'],
+            pesan_terakhir: 'kalau MITRA_2?',
+        }) }] },
     ]);
+    const prompt = requests[0].systemInstruction.parts[0].text;
+    assert.match(prompt, /riwayat hanya berisi pesan pengelola/i);
+    assert.doesNotMatch(prompt, /balasan bot terakhir|bot bertanya/i);
     assert.equal(result.partner_name_raw, 'XY');
     assert.deepEqual(result.period, { from: SAT, to: SAT });
+});
+
+test('payload Gemini menyamarkan nama mitra dengan -nya, -ku, dan -mu tanpa memotong kata lain', async () => {
+    const { createLocalInterpreter } = await import('../src/bot/nlu/interpreter.js');
+    const prisma = {
+        product: { findMany: async () => [] },
+        partner: { findMany: async () => [{ name: 'Toko Berkah' }, { name: 'Toko A' }] },
+    };
+    let request;
+    const chooser = createGeminiToolChooser({
+        apiKey: 'test', models: ['test-model'], http: {
+            async post(_url, body) {
+                request = body;
+                const functionCall = { name: 'ringkasan_penjualan', args: { penerima: 'MITRA_1' } };
+                return { data: { candidates: [{ content: { parts: [{ functionCall }] } }] } };
+            },
+        },
+    });
+    const result = await createLocalInterpreter({ prisma, chooser }).interpret({
+        business_date: SAT,
+        history: [
+            { role: 'user', text: 'Toko Berkah-nya ambil berapa?' },
+            { role: 'user', text: 'laba TOKO BERKAHKU dan Toko Berkahmu' },
+            { role: 'user', text: 'toko ambil basreng berapa?' },
+        ],
+        text: 'laba buat Toko Berkahnya berapa?',
+    });
+    assert.deepEqual(JSON.parse(request.contents[0].parts[0].text), {
+        riwayat_pengelola: ['MITRA_1 ambil berapa?', 'laba MITRA_1 dan MITRA_1', 'toko ambil basreng berapa?'],
+        pesan_terakhir: 'laba buat MITRA_1 berapa?',
+    });
+    assert.doesNotMatch(JSON.stringify(request), /Toko Berkah/i);
+    assert.equal(result.partner_name_raw, 'Toko Berkah');
 });
 
 test('interpreter: kata tanya dan nama toko yang disalin model sebagai produk dibuang (eval tr-018)', async () => {

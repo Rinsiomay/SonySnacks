@@ -184,8 +184,7 @@ test('LLM gagal: balas layanan AI belum tersedia tanpa menulis', async () => {
 test('Gemini: riwayat hanya berisi giliran user, model cadangan dipakai saat 429, 400 tidak dicoba ulang', async () => {
     const req = buildRequest({ history: [{ role: 'user', text: 'a' }, { role: 'bot', text: 'b' }], text: 'c' });
     assert.deepEqual(req.contents, [
-        { role: 'user', parts: [{ text: 'a' }] },
-        { role: 'user', parts: [{ text: 'c' }] },
+        { role: 'user', parts: [{ text: JSON.stringify({ riwayat_pengelola: ['a'], pesan_terakhir: 'c' }) }] },
     ]);
     assert.equal(req.toolConfig.functionCallingConfig.mode, 'ANY');
 

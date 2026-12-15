@@ -30,7 +30,8 @@ const PRODUCTS = [
     ['SKU-0004', 'Makaroni Pedas', 'toples'], ['SKU-0005', 'Kacang Atom', 'pak'],
 ].map(([sku, name, unit]) => ({ id: sku, sku, name, unit, stock: 10 }));
 // Mitra seed dummy + toko demo (scripts/seed-bot-demo.mjs).
-const PARTNERS = ['Mitra Dummy Toko 01', 'Mitra Dummy Sales 01', 'Toko A', 'Toko B', 'Toko C', 'Toko D'].map((name) => ({ name }));
+const PARTNERS = ['Mitra Dummy Toko 01', 'Mitra Dummy Sales 01', 'Toko A', 'Toko B', 'Toko C', 'Toko D', 'Toko Berkah']
+    .map((name) => ({ name }));
 const fakePrisma = {
     product: { findMany: async () => PRODUCTS },
     partner: { findMany: async () => PARTNERS },
@@ -97,6 +98,7 @@ function compare(row, res) {
     if (row.intent === 'catat_penjualan' || row.intent === 'tanya_ringkasan') {
         if (lower(res.partner_name_raw) !== lower(row.partner_name_raw)) wrong.push('penerima');
     }
+    if (row.period && !same(res.period, row.period)) wrong.push('periode');
     if (WRITE.has(row.intent) && !same([...res.missing_fields].sort(), [...row.missing_fields].sort())) wrong.push('missing_fields');
     return wrong;
 }
@@ -137,7 +139,7 @@ const report = [
             .map(([m, n]) => `${m} ${n}×`).join(', ')}.`,
     '',
     `- Tool benar: **${intentOk}/${total} (${pct(intentOk, total)})**`,
-    `- Benar penuh (tool + produk + jumlah + penerima + data kurang): ${fullOk}/${total} (${pct(fullOk, total)})`,
+    `- Benar penuh (tool, parameter yang dilabeli, dan data kurang): ${fullOk}/${total} (${pct(fullOk, total)})`,
     `- Salah catat (bukan pencatatan tapi dijadikan pencatatan): **${wronglyWritten.length}**`,
     `- Sah ditolak (bisa dilayani tapi dijawab di luar konteks): **${wronglyRefused.length}**`,
     `- Macro F1: **${fx(macroF1)}**, weighted F1: ${fx(weightedF1)}`,
