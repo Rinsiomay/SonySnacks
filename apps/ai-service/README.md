@@ -301,4 +301,4 @@ CI GitHub Actions:
 
 - **RAG profil usaha dan SOP:** `info_usaha` masih menjawab "belum tersedia" sampai dokumennya ada.
 - **Rekap barang masuk lewat bot:** belum didukung; bot menolak dengan sopan dan mengarahkan ke web.
-- **WhatsApp (Kapso):** kodenya ada tapi belum diuji dengan akun sungguhan.
+- **WhatsApp (WAHA):** Kapso resmi dinyatakan tidak dapat dipakai pada 15 Desember 2026, jadi WAHA jalur produksi WhatsApp dan Telegram fallback terakhir (kontrak §12). Adaptor WAHA dan deploy-nya masuk tugas H-05; kode Kapso lama tidak dipakai di produksi.

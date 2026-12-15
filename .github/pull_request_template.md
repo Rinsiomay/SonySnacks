@@ -23,7 +23,7 @@
 ## Larangan keras (kalau ada satu saja yang kena, PR ditolak)
 - [ ] AI atau SQL Agent TIDAK nulis atau hapus data langsung ke database. Semua tulis lewat Express + Prisma.
 - [ ] Pesan WhatsApp TIDAK lewat langsung ke FastAPI. Harus lewat Express dulu: validasi webhook + cek whitelist nomor pemilik.
-- [ ] TIDAK pakai gateway tidak resmi di luar keputusan kanal: OpenWA tetap dilarang, WAHA hanya boleh sebagai jalur fallback bila Kapso tidak dapat dipakai (keputusan ketua tim 9 Desember 2026, lihat kontrak §12).
+- [ ] TIDAK pakai gateway tidak resmi di luar keputusan kanal: OpenWA tetap dilarang, WAHA adalah jalur produksi WhatsApp sejak Kapso resmi dinyatakan tidak dapat dipakai pada 15 Desember 2026, Telegram fallback terakhir (lihat kontrak §12).
 - [ ] TIDAK pakai mode coexisting Kapso.
 - [ ] RAG TIDAK dipakai buat data yang berubah ubah (stok, harga, omzet, laba). Data itu ambil dari PostgreSQL.
 - [ ] Katalog publik TIDAK nampilin data dasbor admin atau analitik privat.

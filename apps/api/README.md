@@ -1,6 +1,6 @@
 # apps/api
 
-Backend Express Sony Snack. Isi saat ini: database (tugas FS-01) berupa skema Prisma dari `docs/erd.md`, migrasi, dan seed sementara; katalog publik (FS-02); login, sesi, dan dashboard privat (FS-03); produk, foto produk, barang masuk, dan mutasi stok (FS-04); mitra dan harga acuan (FS-05); pilihan produk dan penyesuaian stok (FS-10); skrip impor histori dan perkiraan dari Data Science dan endpoint tren-perkiraan `GET /analytics/trends-forecast` (FS-11); serta gerbang webhook bot WhatsApp lewat Kapso dengan penjualan dan barang masuk lewat bot (FS-08); catat penjualan dengan diskon dua tingkat dan laba (FS-06); serta riwayat transaksi, koreksi jumlah, dan rekap penjualan (FS-07).
+Backend Express Sony Snack. Isi saat ini: database (tugas FS-01) berupa skema Prisma dari `docs/erd.md`, migrasi, dan seed sementara; katalog publik (FS-02); login, sesi, dan dashboard privat (FS-03); produk, foto produk, barang masuk, dan mutasi stok (FS-04); mitra dan harga acuan (FS-05); pilihan produk dan penyesuaian stok (FS-10); skrip impor histori dan perkiraan dari Data Science dan endpoint tren-perkiraan `GET /analytics/trends-forecast` (FS-11); serta gerbang webhook bot WhatsApp (FS-08; Kapso resmi dinyatakan tidak dapat dipakai pada 15 Desember 2026, WAHA jalur produksi dengan format di kontrak §12 dan adaptornya masuk tugas deploy H-05) dengan penjualan dan barang masuk lewat bot; catat penjualan dengan diskon dua tingkat dan laba (FS-06); serta riwayat transaksi, koreksi jumlah, dan rekap penjualan (FS-07).
 
 ## Kebutuhan
 
@@ -34,7 +34,7 @@ Login dashboard memakai username `admin` dan kata sandi dari `SEED_ADMIN_PASSWOR
 
 ## Database bersama (Supabase)
 
-Database bersama tim ada di Supabase region Singapura dan dipakai untuk integrasi antardivisi. Data API Supabase dimatikan, jadi akses hanya lewat koneksi PostgreSQL. Pemegangnya Ridho. README ini sengaja tidak memuat kata sandi, host, atau connection string.
+Database bersama tim ada di Supabase region Singapura dan dipakai untuk integrasi antardivisi. Keputusan ketua tim 15 Desember 2026: database tetap Supabase, tidak pindah ke Cloud SQL; hosting produksi frontend di Vercel dan backend/bot/ai-service/WAHA di Google Cloud (tugas deploy H-05). Data API Supabase dimatikan, jadi akses hanya lewat koneksi PostgreSQL. Pemegangnya Ridho. README ini sengaja tidak memuat kata sandi, host, atau connection string.
 
 | Pemakai | User database | Hak akses |
 |---|---|---|
@@ -250,6 +250,8 @@ Nilai `OPERATIONAL_START_DATE`, `ANALYTICS_DATA_MODE`, atau `OPERATIONAL_UNVERIF
 
 ## Webhook WhatsApp (FS-08)
 
+Jalur produksi WhatsApp adalah WAHA di `POST /webhooks/waha` sejak Kapso resmi dinyatakan tidak dapat dipakai pada 15 Desember 2026; formatnya di kontrak §12 dan adaptornya masuk tugas deploy H-05. Telegram adalah fallback terakhir. Bagian di bawah ini mendokumentasikan adaptor Kapso lama yang masih ada di kode dan tidak dipakai di produksi.
+
 `POST /webhooks/whatsapp` menerima webhook dari Kapso (BSP resmi, instant setup dengan nomor uji). Endpoint ini tidak memakai sesi atau pemeriksaan Origin karena kliennya Kapso, bukan browser. Urutan pemeriksaan (kontrak §12):
 
 1. Tanda tangan `X-Webhook-Signature` harus sama dengan HMAC-SHA256 hex atas body mentah memakai `KAPSO_WEBHOOK_SECRET`. Tanda tangan tidak ada, salah, atau secret belum diisi: `403 FORBIDDEN` problem+json, tidak diteruskan ke mana pun.
@@ -311,7 +313,7 @@ Variabel lingkungan (contoh di `.env.example`, isi aslinya hanya di `.env`):
    Jawaban `200` berarti diterima. Balasan bot dikirim ke Kapso, jadi butuh `KAPSO_API_KEY` dan `KAPSO_PHONE_NUMBER_ID` asli. Tanpa itu pengiriman gagal dan hanya tercatat di log server (`[webhook] balasan gagal dikirim`).
 4. Untuk Kapso sungguhan: buka server ke internet dengan ngrok atau cloudflared, lalu daftarkan URL `https://<alamat>/api/v1/webhooks/whatsapp` beserta secret-nya di Kapso untuk event `whatsapp.message.received`. Hanya instant setup dengan nomor uji; mode coexisting dilarang.
 
-Kanal cadangan Telegram belum dibuat, menunggu keputusan kontrak (§12 baru mendefinisikan `POST /webhooks/whatsapp`).
+Kanal Telegram adalah fallback terakhir bila WhatsApp tidak dapat dipakai sama sekali (kontrak §12).
 
 
 ## Skrip

@@ -1,5 +1,7 @@
 # Staging satu paket
 
+Paket ini untuk staging. Hosting produksi (keputusan ketua tim 15 Desember 2026, tugas deploy H-05): frontend di Vercel, backend/bot/ai-service/WAHA di Google Cloud, database tetap Supabase. Kapso resmi dinyatakan tidak dapat dipakai, WAHA jalur produksi WhatsApp, Telegram fallback terakhir.
+
 Satu mesin menjalankan semuanya dengan Docker Compose:
 
 | Service | Isi | Port ke luar |
@@ -54,7 +56,7 @@ Port tidak perlu dibuka ke internet: bot, api, ai-service, dan job perkiraan han
 Staging AWS (EC2 `sonysnacks-ai-staging`, Sydney) berjalan dengan cara ini. Kodenya ada di
 `/opt/sonysnacks/stack`, rahasianya di SSM Parameter Store `/sonysnacks/staging/*`, dan aksesnya hanya lewat SSM.
 
-WhatsApp (Kapso) memakai mekanisme yang sama di `/api/v1/webhooks/whatsapp`.
+WhatsApp produksi memakai WAHA di `/api/v1/webhooks/waha` (format di kontrak §12). Rute lama `/api/v1/webhooks/whatsapp` adalah adaptor Kapso yang tidak dipakai di produksi sejak Kapso resmi dinyatakan tidak dapat dipakai pada 15 Desember 2026.
 
 ## Log
 
