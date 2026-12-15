@@ -320,10 +320,14 @@ ditambah tiga intent dan satu field:
   angka usaha Sony tidak keluar ke penyedia model. Riwayat pesan pengelola terakhir per pengirim
   (kedaluwarsa 30 menit, hanya di memori proses) boleh ikut dikirim supaya pertanyaan lanjutan seperti
   "kalau toko B?" bisa dipahami.
-- Pesan penjualan yang menyebut diskon atau harga khusus tidak boleh dicatat dengan diskon yang hilang
-  diam-diam. Pilihan akhirnya, bot sekalian mencatat diskon dengan benar atau pesan berdiskon diarahkan
-  ke web sesuai Q-AI-4, masih diputuskan sebelum Final Deliverables 20 Desember 2026; sampai keputusan
-  itu, perilaku dicatat tanpa diskonnya dilarang.
+- Q-AI-4 DIPUTUSKAN ketua tim 16 Desember 2026, opsi A: bot mencatat diskon dan harga khusus dengan
+  benar lewat WhatsApp, bukan diarahkan ke web. Format yang didukung: diskon item dan diskon transaksi
+  dalam rupiah atau persen, serta harga khusus manual, mengikuti perhitungan penjualan §6. Ambiguitas
+  cakupan potongan, total transaksi atau per item, ditanyakan sebelum konfirmasi dan tidak ditebak.
+  Ringkasan konfirmasi menampilkan harga normal, potongan, dan nominal tercatat. Diskon yang melebihi
+  basis ditolak. Pesan penjualan yang menyebut diskon atau harga khusus tidak boleh dicatat dengan
+  diskon yang hilang diam-diam. Frasa harga yang dieja tanpa kata kunci berada di luar format
+  terdokumentasi.
 - Bila Gemini gagal, terlalu lambat (batas 8 detik), atau kuotanya habis (429), Express mencoba model cadangan.
   Bila cadangan juga gagal, perilakunya sama dengan `503 AI_UNAVAILABLE` di atas: pemilik menerima "Layanan AI
   belum tersedia. Tidak ada data berubah."
