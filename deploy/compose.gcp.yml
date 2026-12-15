@@ -20,7 +20,7 @@ services:
       NODE_ENV: production
       PORT: "3000"
       DATABASE_URL: ${DATABASE_URL:?isi DATABASE_URL (Supabase Session pooler, user api_app)}
-      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:?isi ALLOWED_ORIGINS (URL Vercel dan https://SITE_ADDRESS)}
+      ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:?isi ALLOWED_ORIGINS (URL produksi Vercel; tambahkan https://SITE_ADDRESS dengan koma bila perlu)}
       SESSION_COOKIE_SAMESITE: ${SESSION_COOKIE_SAMESITE:-lax}
       CORS_ALLOW_CREDENTIALS: ${CORS_ALLOW_CREDENTIALS:-false}
       API_DOCS: ${API_DOCS:-admin}
@@ -78,7 +78,7 @@ services:
     command: ["node", "scripts/forecast-job.mjs", "--daily"]
     logging: *logging
   # WAHA (edisi gratis, tanpa lisensi). Engine GOWS (tanpa browser). Tidak ada port publik dan dashboard
-  # hanya lewat loopback VM (terowongan SSH). Jaringan compose: api memanggil http://waha:3000.
+  # hanya di jaringan compose (tanpa port terbuka). Untuk memindai QR pakai compose.gcp.qr.yml (sementara).
   # Webhook diatur lewat env global: semua pesan 'message' dikirim ke api dengan tanda tangan HMAC-SHA512.
   waha:
     image: ${WAHA_IMAGE:-devlikeapro/waha:gows}
@@ -108,8 +108,6 @@ services:
     volumes:
       # Sesi WhatsApp (login QR) bertahan lewat restart dan rebuild karena ada di volume bernama di disk VM.
       - waha-sessions:/app/.sessions
-    # Hanya loopback VM, BUKAN port publik: dipakai lewat terowongan SSH untuk dashboard/QR.
-    ports: ["127.0.0.1:${WAHA_LOCAL_PORT:-3001}:3000"]
     logging: *logging
   caddy:
     image: caddy:2

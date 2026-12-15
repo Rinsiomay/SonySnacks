@@ -195,7 +195,7 @@ Hash WAHA (hasil masuk `WAHA_API_KEY_SHA512`; `WAHA_API_KEY` tetap kunci polos):
 printf %s 'ISI_WAHA_API_KEY' | sha512sum | cut -d' ' -f1
 ```
 
-Isi: `SITE_ADDRESS`; `DATABASE_URL` Supabase **Session pooler** dengan user `api_app` (bukan `postgres`/superuser; ambil dari dashboard Supabase Connect); `ALLOWED_ORIGINS` berisi URL produksi Vercel (mis. `https://sonysnacks.vercel.app`) dan boleh ditambah `https://<SITE_ADDRESS>`; `WHATSAPP_OWNER_NUMBERS=<nomor-uji-tanpa-plus>:admin`; `GEMINI_API_KEY`; `WAHA_DASHBOARD_USERNAME` dan `WAHA_DASHBOARD_PASSWORD`; `OPERATIONAL_START_DATE` bila sudah go-live. Biarkan `API_DOCS=admin`. Opsi lanjutan (belum perlu): Google Secret Manager.
+Isi: `SITE_ADDRESS`; `DATABASE_URL` Supabase **Session pooler** dengan user `api_app` (bukan `postgres`/superuser; ambil dari dashboard Supabase Connect); `ALLOWED_ORIGINS` berisi URL produksi Vercel (mis. `https://sonysnacks.vercel.app`) (tambahkan `https://<SITE_ADDRESS>` dengan koma bila perlu; hanya URL Vercel yang wajib); `WHATSAPP_OWNER_NUMBERS=<nomor-uji-tanpa-plus>:admin`; `GEMINI_API_KEY`; `WAHA_DASHBOARD_USERNAME` dan `WAHA_DASHBOARD_PASSWORD`; `OPERATIONAL_START_DATE` bila sudah go-live. Biarkan `API_DOCS=admin`. Opsi lanjutan (belum perlu): Google Secret Manager.
 
 ## 12. Migrasi database **[KEAMANAN]**
 
@@ -212,7 +212,10 @@ Remove-Item Env:DATABASE_URL
 Jangan menjalankan `npm test`, `db:seed`, `db:reset`, atau `migrate dev` ke Supabase. Bila `migrate status` menunjukkan tidak ada migrasi baru, lewati `db:deploy`.
 
 ## 13. Jalankan stack (bash, di VM)
-
+Sebelum `up`, pastikan tidak ada placeholder tersisa (compose hanya menolak nilai kosong, bukan `GANTI_`). Perintah ini harus tidak mencetak apa pun:
+```bash
+sudo grep -n GANTI_ /etc/sonysnacks/prod.env
+```
 ```bash
 cd /opt/sonysnacks
 sudo docker compose -f deploy/compose.gcp.yml --env-file /etc/sonysnacks/prod.env up -d --build
@@ -224,7 +227,11 @@ Build pertama beberapa menit (**[BIAYA]** kecil: trafik keluar). Harapan: `api` 
 
 ## 14. Pindai QR di VM dengan nomor UJI
 
-Dasbor WAHA hanya di loopback VM. Buka terowongan SSH dari laptop (PowerShell, biarkan jendela terbuka):
+Dasbor WAHA tidak punya port terbuka. Untuk memindai, pasang override sementara yang membukanya hanya di loopback VM (bash, di VM):
+```bash
+sudo docker compose -f deploy/compose.gcp.yml -f deploy/compose.gcp.qr.yml --env-file /etc/sonysnacks/prod.env up -d waha
+```
+Lalu buka terowongan SSH dari laptop (PowerShell, biarkan jendela terbuka):
 
 ```powershell
 gcloud compute ssh sonysnacks-vm --zone=asia-southeast2-a --tunnel-through-iap -- -L 3001:127.0.0.1:3001
@@ -235,7 +242,8 @@ gcloud compute ssh sonysnacks-vm --zone=asia-southeast2-a --tunnel-through-iap -
 3. Pindai QR dengan nomor UJI (WhatsApp > Perangkat tertaut). Tunggu status `WORKING`. Log menyembunyikan QR (`WAHA_PRINT_QR=False`).
 4. Cek (PowerShell, saat terowongan terbuka): `curl.exe http://localhost:3001/api/sessions -H "X-Api-Key: <WAHA_API_KEY polos>"`.
 5. **Webhook:** sudah diatur lewat env WAHA (`WHATSAPP_HOOK_URL=http://api:3000/api/v1/webhooks/waha`, event `message`, HMAC dari `WAHA_WEBHOOK_HMAC_KEY`), tidak perlu langkah tambahan. Bila terbukti tidak terkirim, cadangan: atur per sesi lewat `POST /api/sessions` dengan `config.webhooks[{url, events:["message"], hmac:{key}}]` (dokumen WAHA "Events/Config").
-6. Uji ketahanan: `sudo docker compose -f deploy/compose.gcp.yml --env-file /etc/sonysnacks/prod.env restart waha`; sesi harus kembali `WORKING` tanpa QR baru (volume `waha-sessions`).
+6. Setelah status `WORKING`, tutup port lagi (bash, di VM): `sudo docker compose -f deploy/compose.gcp.yml --env-file /etc/sonysnacks/prod.env up -d waha` (tanpa berkas override).
+7. Uji ketahanan: `sudo docker compose -f deploy/compose.gcp.yml --env-file /etc/sonysnacks/prod.env restart waha`; sesi harus kembali `WORKING` tanpa QR baru (volume `waha-sessions`).
 
 ## 15. Sambungkan Vercel **[KEAMANAN]**
 
@@ -311,6 +319,6 @@ Belum terverifikasi (butuh dicoba di VM): lokasi data sesi `/app/.sessions` pada
 
 Pertanyaan terbuka untuk ketua tim (Rindra):
 1. Kontrak mengasumsikan satu origin (kuki sesi lewat rewrite Vercel). Bila rewrite Vercel ternyata tidak meneruskan `Set-Cookie` dari backend, apakah kontrak bagian sesi/kuki boleh diubah ke mode lintas origin (`SESSION_COOKIE_SAMESITE=none` dengan CORS di `ALLOWED_ORIGINS`)? Kode sudah mendukung keduanya lewat env; bawaan tetap sesuai kontrak (`Lax`, CORS mati).
-2. Keputusan sadar: port dasbor WAHA dipublikasikan hanya ke `127.0.0.1` VM (bukan ke internet, tidak lewat Caddy) supaya QR bisa dipindai lewat terowongan SSH. Dasbor tetap dilindungi kata sandi dan API key. Bila tim mau benar-benar hanya di jaringan compose, hapus baris `ports` di service `waha`.
+2. WAHA tanpa port terbuka secara bawaan. Port loopback `127.0.0.1` hanya dipasang sementara lewat `deploy/compose.gcp.qr.yml` saat memindai QR (lalu dicabut). Tidak ada pertanyaan terbuka untuk tim.
 
 Pertanyaan untuk Ridho: engine WAHA yang berhasil di laptopmu belum dicatat. Bila bukan GOWS, ubah `WAHA_IMAGE` dan `WAHA_ENGINE` di env produksi.

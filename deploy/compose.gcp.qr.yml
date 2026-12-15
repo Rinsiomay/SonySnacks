@@ -1,0 +1,6 @@
+﻿# Override SEMENTARA untuk memindai QR WAHA. Membuka dashboard WAHA hanya di loopback VM (127.0.0.1),
+# lalu dicapai lewat terowongan SSH. Pakai hanya saat scan, lalu jalankan ulang tanpa berkas ini.
+#   docker compose -f deploy/compose.gcp.yml -f deploy/compose.gcp.qr.yml --env-file /etc/sonysnacks/prod.env up -d waha
+services:
+  waha:
+    ports: ["127.0.0.1:${WAHA_LOCAL_PORT:-3001}:3000"]
