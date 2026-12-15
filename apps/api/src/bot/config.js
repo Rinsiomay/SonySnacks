@@ -39,6 +39,11 @@ export function loadBotConfig(env = process.env) {
         kapsoApiKey: env.KAPSO_API_KEY || '',
         kapsoPhoneNumberId: env.KAPSO_PHONE_NUMBER_ID || '',
         kapsoBaseUrl: env.KAPSO_API_BASE_URL || 'https://api.kapso.ai/meta/whatsapp/v24.0',
+        // WAHA (jalur WhatsApp produksi, kontrak §12). Whitelist memakai ownerNumbers di atas.
+        wahaWebhookHmacKey: env.WAHA_WEBHOOK_HMAC_KEY || '',
+        wahaBaseUrl: env.WAHA_BASE_URL || 'http://127.0.0.1:3000',
+        wahaApiKey: env.WAHA_API_KEY || '',
+        wahaSession: env.WAHA_SESSION || 'default',
         aiServiceUrl: env.AI_SERVICE_URL || 'http://127.0.0.1:8001',
         aiTimeoutMs: Number(env.AI_SERVICE_TIMEOUT_MS) || 8000,
         aiInternalKey: env.AI_SERVICE_INTERNAL_KEY || '',

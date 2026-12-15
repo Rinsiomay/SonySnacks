@@ -45,6 +45,7 @@ export const ROUTE_META = {
     'GET /reports/sales-summary': ['Rekap', 'Rekap penjualan dan laba per periode (§9)'],
     'GET /analytics/trends-forecast': ['Analitik', 'Tren omzet dan perkiraan minggu/bulan berikutnya (§9)'],
     'POST /webhooks/whatsapp': ['Bot', 'Webhook WhatsApp (Kapso); bertanda tangan, whitelist nomor pemilik (§12)'],
+    'POST /webhooks/waha': ['Bot', 'Webhook WAHA (jalur produksi); header X-Webhook-Hmac (HMAC-SHA512) dan whitelist nomor pemilik (§12)'],
     'POST /webhooks/telegram': ['Bot', 'Webhook Telegram; header X-Telegram-Bot-Api-Secret-Token dan whitelist chat (§12)'],
 };
 
@@ -173,6 +174,9 @@ export function buildOpenApi(router, { serverUrl = '/api/v1' } = {}) {
             }
             if (path === '/webhooks/telegram') {
                 op.parameters.push({ name: 'X-Telegram-Bot-Api-Secret-Token', in: 'header', required: true, schema: { type: 'string' } });
+            }
+            if (path === '/webhooks/waha') {
+                op.parameters.push({ name: 'X-Webhook-Hmac', in: 'header', required: true, schema: { type: 'string' } });
             }
             if (auth) op.security = [{ session: [] }];
             op.responses['200'] = { description: 'Berhasil (201 untuk pembuatan data). Bentuk data lengkap: docs/kontrak-api.md.' };
