@@ -226,9 +226,9 @@ Gunakan contoh `TRX-025` yang konsisten di semua layar. Basreng `5 bal × Rp14.0
 
 ## 12. Webhook WhatsApp dan penerjemah pesan bot
 
-Bagian ini mengatur jalur bot pemilik sesuai PRD FR-16. Arsitekturnya mengikuti keputusan ketua tim 14 Desember 2026: penerjemah pesan berjalan di Express dan memanggil Gemini langsung, menyimpang dari rekomendasi mentoring 27 November 2026 yang menempatkan penerjemah di layanan AI terpisah; `apps/ai-service` (FastAPI) dipertahankan sebagai cadangan penerjemah dan penyaji peramalan. Kliennya bukan browser: pengirimnya adalah BSP WhatsApp (pengujian memakai Kapso) dan layanan AI internal. Endpoint di bagian ini tidak dapat diakses publik tanpa pemeriksaan yang tertulis di sini.
+Bagian ini mengatur jalur bot pemilik sesuai PRD FR-16. Arsitekturnya mengikuti keputusan ketua tim 14 Desember 2026: penerjemah pesan berjalan di Express dan memanggil Gemini langsung, menyimpang dari rekomendasi mentoring 27 November 2026 yang menempatkan penerjemah di layanan AI terpisah; `apps/ai-service` (FastAPI) dipertahankan sebagai cadangan penerjemah dan penyaji peramalan. Kliennya bukan browser: pengirimnya adalah WAHA sebagai jalur WhatsApp produksi (Kapso resmi dinyatakan tidak dapat dipakai oleh ketua tim pada 15 Desember 2026) dan layanan AI internal. Endpoint di bagian ini tidak dapat diakses publik tanpa pemeriksaan yang tertulis di sini.
 
-Urutan prioritas kanal (keputusan ketua tim 9 Desember 2026): WhatsApp adalah kanal utama. Jalur pertama adalah Kapso sebagai BSP. Bila Kapso tidak dapat dipakai, gerbang yang sama dijalankan lewat WAHA. Pemakaian WAHA adalah pengecualian yang disadari dari rekomendasi mentoring 27 November 2026, diambil karena prioritas kanal WhatsApp, dengan risiko pemblokiran nomor sebagai konsekuensinya. Telegram adalah fallback terakhir bila jalur WhatsApp tidak dapat dipakai sama sekali, dan mengikuti pola webhook serta gerbang yang sama.
+Urutan prioritas kanal (keputusan ketua tim 9 Desember 2026): WhatsApp adalah kanal utama. Jalur pertama adalah Kapso sebagai BSP. Bila Kapso tidak dapat dipakai, gerbang yang sama dijalankan lewat WAHA. Pemakaian WAHA adalah pengecualian yang disadari dari rekomendasi mentoring 27 November 2026, diambil karena prioritas kanal WhatsApp, dengan risiko pemblokiran nomor sebagai konsekuensinya. Telegram adalah fallback terakhir bila jalur WhatsApp tidak dapat dipakai sama sekali, dan mengikuti pola webhook serta gerbang yang sama. Pada 15 Desember 2026 ketua tim resmi menyatakan Kapso tidak dapat dipakai, jadi jalur WhatsApp produksi adalah WAHA dengan risiko pemblokiran nomor yang disadari, dan Telegram tetap fallback terakhir.
 
 Detail gerbang Telegram (keputusan ketua tim 10 Desember 2026): route-nya `POST /webhooks/telegram`, diperiksa memakai header `X-Telegram-Bot-Api-Secret-Token` dan whitelist chat id pemilik, dengan urutan pemeriksaan yang sama seperti gerbang WhatsApp. Di produksi Telegram memanggil webhook ini
 langsung. Staging tanpa domain (belum ada HTTPS) memakai service `telegram-poller` (`deploy/compose.yml`, profil
@@ -236,15 +236,16 @@ langsung. Staging tanpa domain (belum ada HTTPS) memakai service `telegram-polle
 jaringan internal, lengkap dengan secret token, sehingga semua pemeriksaan di atas tetap berlaku. Polling tidak
 dipakai di produksi. Satu token bot hanya boleh punya satu penerima: webhook atau poller.
 
-Hosting (keputusan ketua tim 14-15 Desember 2026): frontend web di Vercel, backend API, database, dan bot di Google Cloud memakai kredit trial 300 dolar. Staging EC2 yang sudah berjalan bersifat sementara untuk uji sebelum pindah. Dokumentasi API (Swagger) di staging tidak boleh terbuka publik; matikan atau lindungi di balik sesi admin.
+Hosting (keputusan ketua tim 14-15 Desember 2026): frontend web di Vercel; backend API, bot, ai-service, dan WAHA di Google Cloud (akun Ridho) memakai kredit trial 300 dolar; database tetap Supabase region Singapura dengan pemegang Ridho dan tidak pindah ke Cloud SQL. Staging EC2 yang sudah berjalan bersifat sementara untuk uji sebelum pindah. Dokumentasi API (Swagger) di staging maupun produksi tidak boleh terbuka publik; matikan atau lindungi di balik sesi admin.
 
 ### Gerbang masuk: webhook di Express
 
 | Method dan route | Pemeriksaan wajib | Hasil |
 |---|---|---|
-| `POST /webhooks/whatsapp` | Verifikasi tanda tangan webhook dari BSP, lalu cek nomor pengirim ada di whitelist nomor pemilik. | Nomor di luar whitelist: berhenti, tidak diteruskan, tidak ada perubahan data. Nomor berizin: isi pesan diterjemahkan Express lewat Gemini (mesin bawaan di bawah), atau diteruskan ke ai-service bila mesin cadangan yang dipilih. |
+| `POST /webhooks/waha` | Jalur WhatsApp produksi. Verifikasi header `X-Webhook-Hmac`, lalu cek nomor pengirim ada di whitelist nomor pemilik (format lengkap di subbagian WAHA di bawah). | Nomor di luar whitelist: berhenti, tidak diteruskan, tidak ada perubahan data. Nomor berizin: isi pesan diterjemahkan Express lewat Gemini (mesin bawaan di bawah), atau diteruskan ke ai-service bila mesin cadangan yang dipilih. |
+| `POST /webhooks/whatsapp` | Jalur BSP lama (Kapso, resmi dinyatakan tidak dapat dipakai 15 Desember 2026). Verifikasi tanda tangan webhook dari BSP, lalu cek nomor pengirim ada di whitelist nomor pemilik. | Sama seperti gerbang WAHA; tidak dipakai di produksi selama Kapso dinyatakan tidak dapat dipakai. |
 
-Express adalah satu satunya penerima pesan WhatsApp. Ai-service tidak pernah menerima pesan langsung dari WhatsApp atau BSP.
+Express adalah satu satunya penerima pesan WhatsApp. Ai-service tidak pernah menerima pesan langsung dari WhatsApp, WAHA, atau BSP.
 
 - Tanda tangan webhook yang tidak sah ditolak dengan status 403 dan pesan dibuang. Nomor di luar whitelist dijawab 200 lalu pesannya dibuang tanpa diteruskan dan tanpa perubahan data, agar pengirim tidak memperoleh petunjuk mengenai daftar nomor yang diizinkan.
 - Penjualan yang dibukukan lewat jalur bot dicatat dengan `recorded_by` akun admin pemilik yang terikat pada nomor whitelist. Aturan yang sama berlaku untuk barang masuk yang dibukukan lewat jalur bot.
@@ -252,11 +253,34 @@ Express adalah satu satunya penerima pesan WhatsApp. Ai-service tidak pernah men
 - Panggilan Express ke ai-service membawa kunci rahasia bersama pada header `X-Internal-Key`, dan ai-service menolak panggilan tanpa kunci tersebut.
 - Bila penerjemah tidak dapat dihubungi atau tidak menjawab, baik Gemini maupun ai-service cadangan, Express membalas ke pemilik bahwa layanan AI belum tersedia dan tidak ada perubahan data. Keadaan ini dicatat sebagai `503 AI_UNAVAILABLE` pada jalur internal.
 
+### Format WAHA (jalur WhatsApp produksi)
+
+Diputuskan ketua tim 15 Desember 2026 setelah Kapso resmi dinyatakan tidak dapat dipakai. WAHA berjalan
+di Google Cloud bersama backend (tugas H-05) dan hanya dapat dijangkau dari jaringan internal atau
+terlindungi API key; dashboard WAHA tidak boleh dibuka publik. Aturan konfirmasi pemilik, draft
+konfirmasi 10 menit, dan intent sama persis seperti gerbang WhatsApp yang sudah ada di bagian ini.
+
+- Route penerima: `POST /webhooks/waha`.
+- Verifikasi: header `X-Webhook-Hmac` berisi HMAC-SHA512 heksadesimal atas body mentah permintaan,
+  dihitung dengan kunci bersama yang hanya diketahui WAHA dan Express. Perbandingan tanda tangan
+  memakai perbandingan constant-time. Header hilang atau tanda tangan tidak sah ditolak dengan
+  status 403 dan pesan dibuang, tanpa perubahan data.
+- Hanya event `message` yang diproses. Event lain dijawab 200 lalu diabaikan.
+- Bentuk payload adalah amplop `{ event, session, payload: { id, from, body, fromMe } }`. Field
+  `from` berbentuk `nomor@c.us`. Pesan dengan `fromMe` bernilai benar dan pesan grup (`@g.us`)
+  diabaikan.
+- Nomor pengirim diambil dari `from` lalu dicek ke whitelist nomor pemilik. Nomor di luar whitelist
+  dijawab 200 lalu pesannya dibuang diam-diam, tanpa diteruskan dan tanpa perubahan data.
+- Idempotensi memakai `payload.id` sebagai id pesan, sama seperti id pesan BSP pada jalur lama,
+  supaya pengiriman ulang webhook tidak memproses pesan yang sama dua kali.
+- Kirim balasan: `POST {WAHA_BASE_URL}/api/sendText` dengan header `X-Api-Key` dan body
+  `{ session, chatId, text }`, dengan `chatId` berbentuk `nomor@c.us` milik penerima.
+
 ### Express ke ai-service: terjemahkan pesan (mesin cadangan)
 
 | Method dan route | Request | Respons |
 |---|---|---|
-| `POST /internal/interpret` | `message_id` (id pesan dari BSP, untuk mencegah pemrosesan ganda), `text` (isi pesan persis seperti dikirim pemilik), `business_date` | `intent`, `items[]`, `partner_name_raw \| null`, `missing_fields[]`, `mentioned_date` (tanggal yang disebut pesan dalam bentuk tanggal ISO, atau `null` bila tidak ada), dan `answer_text \| null` (hanya untuk intent `tanya_profil`). |
+| `POST /internal/interpret` | `message_id` (id pesan dari WAHA atau BSP, untuk mencegah pemrosesan ganda), `text` (isi pesan persis seperti dikirim pemilik), `business_date` | `intent`, `items[]`, `partner_name_raw \| null`, `missing_fields[]`, `mentioned_date` (tanggal yang disebut pesan dalam bentuk tanggal ISO, atau `null` bila tidak ada), dan `answer_text \| null` (hanya untuk intent `tanya_profil`). |
 
 - `intent` adalah label singkat dari intent classifier: `catat_penjualan`, `catat_barang_masuk`, `cek_stok`, `tanya_profil`, atau `di_luar_konteks`. Mesin bawaan di Express menambah `tanya_ringkasan`, `daftar_mitra`, dan `bantuan` (lihat subbagian berikutnya).
 - `items[]` memuat `product_name_raw` (nama persis dari pesan), `product_id` (terisi bila nama cocok ke katalog resmi, `null` bila tidak dikenali), `matched` (boolean), `quantity`, `unit`, dan `stock`. Nama yang tidak dikenali tidak pernah ditebak: `matched=false` dan Express meminta pemilik memperjelas sebelum lanjut.
