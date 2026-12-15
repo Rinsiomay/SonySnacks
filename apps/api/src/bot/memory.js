@@ -2,8 +2,7 @@
 // draf penjualan per nomor pemilik dan id pesan yang sudah diproses, umur 10 menit
 // (masa berlaku preview kontrak §6). Hilang saat restart, hanya untuk satu proses.
 
-// Riwayat percakapan: beberapa giliran terakhir per nomor (pesan pemilik dan balasan bot) supaya rujukan
-// seperti "itu" atau "kalau kerupuk?" bisa dipahami. Kedaluwarsa setelah historyTtlMs tanpa pesan baru.
+// Riwayat menyimpan pesan pengelola per nomor dan kedaluwarsa setelah historyTtlMs tanpa pesan baru.
 export function createBotMemory({
     ttlMs = 600000, now = () => Date.now(), historyTtlMs = 1800000, historyTurns = 10,
 } = {}) {
@@ -45,11 +44,11 @@ export function createBotMemory({
             if (!h || now() - h.at > historyTtlMs) return [];
             return [...h.turns];
         },
-        pushTurn(sender, role, text) {
+        rememberUserMessage(sender, text) {
             const current = now();
             const h = histories.get(sender);
             const turns = h && current - h.at <= historyTtlMs ? h.turns : [];
-            turns.push({ role, text: String(text) });
+            turns.push({ role: 'user', text: String(text) });
             histories.set(sender, { at: current, turns: turns.slice(-historyTurns) });
         },
     };

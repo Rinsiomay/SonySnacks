@@ -141,12 +141,12 @@ export class LlmError extends Error {
 const API_URL = 'https://generativelanguage.googleapis.com/v1beta/models';
 const FALLBACK_STATUS = new Set([429, 500, 502, 503, 504]);
 
-// history: [{ role: 'user' | 'bot', text }] urut lama ke baru, tanpa pesan terakhir.
 export function buildRequest({ history = [], text }) {
+    const userHistory = history.filter((turn) => turn.role === 'user');
     return {
         systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
         contents: [
-            ...history.map((h) => ({ role: h.role === 'bot' ? 'model' : 'user', parts: [{ text: h.text }] })),
+            ...userHistory.map((turn) => ({ role: 'user', parts: [{ text: turn.text }] })),
             { role: 'user', parts: [{ text }] },
         ],
         tools: [{ functionDeclarations: TOOLS }],

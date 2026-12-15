@@ -29,7 +29,7 @@ export function maskPartners(texts, partners) {
     const mapping = new Map(); // token -> nama
     let masked = texts;
     for (const name of [...partners].sort((a, b) => b.length - a.length)) {
-        if (name.trim().length < 3) continue;
+        if (!name.trim()) continue;
         // Batas kata: "Toko A" tidak boleh menyamarkan "toko ambil".
         const re = new RegExp(`(?<![\\p{L}\\p{N}])${escapeRe(name)}(?![\\p{L}\\p{N}])`, 'giu');
         if (!masked.some((t) => re.test(t))) continue;
@@ -63,7 +63,7 @@ export function createLocalInterpreter({ prisma, chooser, historyLimit = 8 }) {
                 select: { id: true, sku: true, name: true, unit: true, stock: true },
                 orderBy: [{ name: 'asc' }, { id: 'asc' }],
             }),
-            prisma.partner.findMany({ where: { active: true }, select: { name: true } }),
+            prisma.partner.findMany({ select: { name: true } }),
         ]);
         return { catalog: createCatalog(products), partners: partners.map((p) => p.name) };
     }

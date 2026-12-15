@@ -498,8 +498,7 @@ export function createBotConversation({
         }
     }
     return {
-        // Mengembalikan teks balasan, atau null bila tidak perlu membalas. Pesan pemilik dan balasan bot
-        // dicatat di riwayat percakapan (memori proses) untuk pesan berikutnya.
+        // Mengembalikan teks balasan, atau null bila tidak perlu membalas.
         async handle(message) {
             const started = Date.now();
             const trace = {};
@@ -517,10 +516,7 @@ export function createBotConversation({
                 missing: trace.result?.missing_fields?.length ? trace.result.missing_fields : undefined,
                 ms: Date.now() - started,
             });
-            if (memory.pushTurn && answer) {
-                memory.pushTurn(message.sender, 'user', message.text);
-                memory.pushTurn(message.sender, 'bot', answer);
-            }
+            if (answer) memory.rememberUserMessage?.(message.sender, message.text);
             return answer;
         },
     };
