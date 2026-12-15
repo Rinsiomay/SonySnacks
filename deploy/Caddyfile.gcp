@@ -1,0 +1,23 @@
+# Produksi GCP. Nama situs dari env SITE_ADDRESS (DuckDNS atau sslip.io/nip.io), tidak ditulis di sini.
+# Caddy mengambil sertifikat Let's Encrypt sendiri lewat port 80/443. ACME_CA bawaannya CA produksi;
+# isi https://acme-staging-v02.api.letsencrypt.org/directory untuk uji tanpa menghabiskan batas laju.
+{
+acme_ca {$ACME_CA}
+}
+{$SITE_ADDRESS} {
+encode gzip
+header Strict-Transport-Security "max-age=31536000"
+# Hanya api yang dilayani. Tidak ada rute ke WAHA maupun ai-service. Frontend ada di Vercel.
+handle /healthz {
+reverse_proxy api:3000
+}
+handle /readyz {
+reverse_proxy api:3000
+}
+handle /api/* {
+reverse_proxy api:3000
+}
+handle {
+respond "Not found" 404
+}
+}
