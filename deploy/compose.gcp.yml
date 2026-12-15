@@ -5,6 +5,8 @@
 # Hanya Caddy yang membuka port ke internet (80/443). Langkah lengkap: deploy/RUNBOOK-GCP.md.
 # Berkas rahasia disimpan DI LUAR repo; jangan membuat deploy/.env untuk produksi.
 name: sonysnacks-gcp
+# Log semua service hanya stdout (json-file) di disk VM, rotasi 10 MB x 5 berkas. Berkas log dihapus saat
+# `docker compose down` atau container dibuat ulang; ekspor dulu dengan `docker compose logs` (RUNBOOK-GCP.md langkah 17).
 x-logging: &logging
   driver: json-file
   options: { max-size: "10m", max-file: "5" }
@@ -23,6 +25,8 @@ services:
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:?isi ALLOWED_ORIGINS (URL produksi Vercel; tambahkan https://SITE_ADDRESS dengan koma bila perlu)}
       SESSION_COOKIE_SAMESITE: ${SESSION_COOKIE_SAMESITE:-lax}
       CORS_ALLOW_CREDENTIALS: ${CORS_ALLOW_CREDENTIALS:-false}
+      # Satu hop: Caddy. Tanpa ini pembatas login melihat semua klien sebagai IP container Caddy.
+      TRUST_PROXY: "1"
       API_DOCS: ${API_DOCS:-admin}
       OPERATIONAL_START_DATE: ${OPERATIONAL_START_DATE:-}
       BOT_ENGINE: ${BOT_ENGINE:-local}

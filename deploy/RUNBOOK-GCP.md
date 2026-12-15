@@ -81,8 +81,10 @@ Mata uang jumlah harus sesuai mata uang billing account; bila ditolak, tulis tan
 
 ```powershell
 gcloud services enable compute.googleapis.com
+gcloud services enable iap.googleapis.com
 ```
 
+`iap.googleapis.com` dipakai langkah 7 (`--tunnel-through-iap`). **Perlu dicek di konsol** (APIs & Services) bahwa Compute Engine dan Cloud IAP berstatus aktif.
 (Secret Manager tidak dipakai; rahasia disimpan di berkas di VM, lihat langkah 11.)
 
 ## 5. Cadangkan IP statis **[BIAYA]**
@@ -195,7 +197,7 @@ Hash WAHA (hasil masuk `WAHA_API_KEY_SHA512`; `WAHA_API_KEY` tetap kunci polos):
 printf %s 'ISI_WAHA_API_KEY' | sha512sum | cut -d' ' -f1
 ```
 
-Isi: `SITE_ADDRESS`; `DATABASE_URL` Supabase **Session pooler** dengan user `api_app` (bukan `postgres`/superuser; ambil dari dashboard Supabase Connect); `ALLOWED_ORIGINS` berisi URL produksi Vercel (mis. `https://sonysnacks.vercel.app`) (tambahkan `https://<SITE_ADDRESS>` dengan koma bila perlu; hanya URL Vercel yang wajib); `WHATSAPP_OWNER_NUMBERS=<nomor-uji-tanpa-plus>:admin`; `GEMINI_API_KEY`; `WAHA_DASHBOARD_USERNAME` dan `WAHA_DASHBOARD_PASSWORD`; `OPERATIONAL_START_DATE` bila sudah go-live. Biarkan `API_DOCS=admin`. Opsi lanjutan (belum perlu): Google Secret Manager.
+Isi: `SITE_ADDRESS`; `DATABASE_URL` Supabase **Session pooler** dengan user `api_app` (bukan `postgres`/superuser; ambil dari dashboard Supabase Connect); `ALLOWED_ORIGINS` berisi URL produksi Vercel (mis. `https://sonysnacks.vercel.app`) (tambahkan `https://<SITE_ADDRESS>` dengan koma bila perlu; hanya URL Vercel yang wajib); `WHATSAPP_OWNER_NUMBERS=<nomor-uji-tanpa-plus>:admin`; `GEMINI_API_KEY`; `WAHA_DASHBOARD_USERNAME` dan `WAHA_DASHBOARD_PASSWORD`; `OPERATIONAL_START_DATE` bila sudah go-live. Biarkan `API_DOCS=admin`. `TRUST_PROXY=1` sudah diset di compose (Caddy satu hop), jadi pembatas login memakai IP klien dari `X-Forwarded-For`. Opsi lanjutan (belum perlu): Google Secret Manager.
 
 ## 12. Migrasi database **[KEAMANAN]**
 
@@ -214,7 +216,7 @@ Jangan menjalankan `npm test`, `db:seed`, `db:reset`, atau `migrate dev` ke Supa
 ## 13. Jalankan stack (bash, di VM)
 Sebelum `up`, pastikan tidak ada placeholder tersisa (compose hanya menolak nilai kosong, bukan `GANTI_`). Perintah ini harus tidak mencetak apa pun:
 ```bash
-sudo grep -n GANTI_ /etc/sonysnacks/prod.env
+sudo grep -n '^[^#]*GANTI_' /etc/sonysnacks/prod.env
 ```
 ```bash
 cd /opt/sonysnacks
@@ -281,7 +283,11 @@ sudo docker compose -f deploy/compose.gcp.yml --env-file /etc/sonysnacks/prod.en
 sudo docker compose -f deploy/compose.gcp.yml --env-file /etc/sonysnacks/prod.env logs -f waha
 ```
 
-Baris `bot_message` tidak memuat isi pesan atau nomor. Log container berotasi (10 MB x 5 berkas per service) di disk VM. `outcome: "ai_unavailable"` berarti Gemini utama dan cadangan gagal.
+Baris `bot_message` tidak memuat isi pesan atau nomor. Log container hanya stdout (json-file) di disk VM, berotasi 10 MB x 5 berkas per service, dan **hilang** saat `docker compose down` atau container dibuat ulang (termasuk log WAHA). Tidak ada volume log. Ekspor dulu sebelum `down` atau recreate:
+```bash
+sudo docker compose -f deploy/compose.gcp.yml --env-file /etc/sonysnacks/prod.env logs --no-color --timestamps > `/log-$(date +%F-%H%M).txt
+```
+ `outcome: "ai_unavailable"` berarti Gemini utama dan cadangan gagal.
 
 ## 18. Rollback dan berhenti **[BIAYA]**
 
@@ -315,6 +321,8 @@ Sumber resmi yang dipakai (dibuka saat penyusunan, bisa berubah di versi WAHA be
 - `WAHA_API_KEY=sha512:{HASH}` (hash SHA-512 heksadesimal dari kunci, kunci polos dikirim di header `X-Api-Key`), `WAHA_DASHBOARD_*`, `WHATSAPP_SWAGGER_*`: https://waha.devlike.pro/docs/how-to/security/
 - Webhook global `WHATSAPP_HOOK_URL`, `WHATSAPP_HOOK_EVENTS`, `WHATSAPP_HOOK_HMAC_KEY`, `WHATSAPP_HOOK_RETRIES_*`, header `X-Webhook-Hmac` dan `X-Webhook-Hmac-Algorithm: sha512`; konfigurasi per sesi lewat `config.webhooks`: https://waha.devlike.pro/docs/how-to/events/
 
+**Buka tautan dokumentasi WAHA di atas sekali sebelum deploy**: klaim edisi, engine, variabel lingkungan, dan format webhook di runbook ini belum dicocokkan ulang dengan versi WAHA yang akan ter-pull.
+Catatan: `/readyz` bersifat publik dan menjalankan `SELECT 1` ke database pada setiap panggilan; belum dibatasi. Diterima sebagai risiko kecil untuk H-05.
 Belum terverifikasi (butuh dicoba di VM): lokasi data sesi `/app/.sessions` pada image GOWS dan perilaku `WHATSAPP_RESTART_ALL_SESSIONS`. Cek setelah restart pertama: sesi harus kembali WORKING tanpa QR.
 
 Pertanyaan terbuka untuk ketua tim (Rindra):
