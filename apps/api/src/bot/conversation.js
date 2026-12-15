@@ -4,6 +4,7 @@ import { businessDateToday } from '../utils/business-date.js';
 import { summarizeSales } from '../utils/sales-summary.js';
 import { mentionsOtherDate } from './date-mention.js';
 import { messageIdempotencyKey } from './idempotency-key.js';
+import { isPricingScopeAnswer, mentionsSalePricing, parseSalePricing } from './sale-pricing.js';
 // Inti percakapan bot, tidak bergantung kanal (Kapso sekarang, Telegram nanti).
 // Alur: apps/ai-service/docs/flowchart-percakapan.md §1–2, definisi-intent.md, dan kontrak §12.
 // Produk dan mitra dibaca dari PostgreSQL; stok untuk cek_stok berasal dari ai-service (§12).
@@ -39,7 +40,8 @@ export const SALE_PREVIEW_CHANGED_REPLY = 'Harga atau stok berubah sejak ringkas
     + 'Kirim ulang pesan penjualannya untuk ringkasan baru, atau catat lewat web (Catat Penjualan).';
 export const SALE_PREVIEW_EXPIRED_REPLY = 'Ringkasan penjualan sudah kedaluwarsa. Tidak ada data berubah. '
     + 'Kirim ulang pesan penjualannya, atau catat lewat web (Catat Penjualan).';
-export const SALE_DISCOUNT_REPLY = 'Potongan harga tidak bisa dicatat lewat bot. Tidak ada data berubah. ' + SALE_WEB_HINT;
+export const SALE_DISCOUNT_REPLY = 'Potongan melebihi nilai yang bisa dipotong. Tidak ada data berubah. '
+    + 'Kirim ulang penjualan dengan potongan yang sudah diperbaiki, atau catat lewat web (Catat Penjualan).';
 export const NO_ACTIVE_PRODUCTS_REPLY = 'Belum ada produk aktif di katalog.';
 export const INVALID_QUANTITY_REPLY = 'Jumlahnya belum jelas. Tulis jumlah dalam bilangan bulat, misalnya 5.';
 export const SUMMARY_HEADER = 'Ringkasan penjualan (belum disimpan):';
@@ -78,6 +80,13 @@ const saleOtherDateReply = (businessDate) =>
     `Penjualan lewat bot hanya untuk tanggal hari ini (${businessDate}). Tidak ada data berubah. ${SALE_WEB_HINT}`;
 const withWebHint = (reply) => `${reply} ${STOCK_IN_WEB_HINT}`;
 const PRICE_SOURCE_LABEL = { mitra: 'harga mitra', normal: 'harga normal', manual: 'harga manual' };
+const PRICE_QUESTIONS = {
+    scope: 'Potongannya untuk total transaksi, satu produk, atau per satuan (misalnya per bal)?',
+    price_unit: 'Harga khususnya per satuan apa, misalnya per bal?',
+    format: 'Berapa harga atau potongannya, dan berlaku untuk produk atau total yang mana?',
+};
+const RESEND_PRICED_SALE = 'Tolong kirim ulang pesan penjualan lengkap dengan rincian itu, '
+    + 'atau balas BATAL. Belum ada penjualan yang siap disimpan.';
 function normalizeAnswer(text) {
     return text.trim().toLowerCase().replace(/[.!?,\s]+$/, '');
 }
@@ -98,14 +107,33 @@ function mentionsOtherBusinessDate(result, text, businessDate) {
 // Laba baru dibalas setelah tersimpan (kontrak §12 butir 3).
 function formatSummary(draft) {
     const { preview } = draft;
-    const lines = preview.items.map((i) => `- ${i.name} ${i.quantity} ${i.unit} × ${rupiah(i.sale_price)} `
-        + `(${PRICE_SOURCE_LABEL[i.price_source]}) = ${rupiah(i.net_sales)}, `
-        + `stok ${i.stock_change.before} → ${i.stock_change.after} ${i.unit}`);
+    const lines = preview.items.map((i) => {
+        const stock = `stok ${i.stock_change.before} → ${i.stock_change.after} ${i.unit}`;
+        const basePrice = `- ${i.name} ${i.quantity} ${i.unit} × ${rupiah(i.sale_price)}`;
+        if (!draft.normal_prices) {
+            return `${basePrice} (${PRICE_SOURCE_LABEL[i.price_source]}) = ${rupiah(i.net_sales)}, ${stock}`;
+        }
+        const normal = draft.normal_prices[i.product_id];
+        const specialSaving = i.price_source === 'manual' && normal != null
+            ? (BigInt(normal) - BigInt(i.sale_price)) * BigInt(i.quantity) : 0n;
+        return [
+            `${basePrice} (${i.price_source === 'manual' ? 'harga khusus' : PRICE_SOURCE_LABEL[i.price_source]}), ${stock}`,
+            `  Harga normal katalog ${normal == null ? 'belum tersedia' : rupiah(normal) + ' per ' + i.unit}`,
+            ...(specialSaving > 0n ? [`  Potongan dari harga normal ${rupiah(specialSaving)}`] : []),
+            `  Potongan item ${rupiah(i.item_discount)}, bagian potongan transaksi ${rupiah(i.allocated_transaction_discount)}`,
+            `  Tercatat ${rupiah(i.net_sales)}`,
+        ].join('\n');
+    });
     return [
         SUMMARY_HEADER,
         ...lines,
         `Penerima: ${preview.buyer.name}`,
         `Tanggal: ${preview.transaction_date}`,
+        ...(draft.normal_prices ? [
+            `Subtotal sebelum potongan ${rupiah(preview.totals.gross_sales)}`,
+            `Potongan item ${rupiah(preview.totals.item_discount)}`,
+            `Potongan transaksi ${rupiah(preview.totals.transaction_discount)}`,
+        ] : []),
         `Total bersih: ${rupiah(preview.totals.net_sales)}`,
         ...preview.warnings.map((w) => `Perhatian: ${w.message}`),
         CONFIRM_PROMPT,
@@ -194,7 +222,7 @@ export function createBotConversation({
             .map((i) => i.product_id);
         const rows = ids.length === 0 ? [] : await prisma.product.findMany({
             where: { id: { in: ids }, active: true },
-            select: { id: true, name: true, unit: true, stock: true },
+            select: { id: true, name: true, unit: true, stock: true, normalSalePrice: true },
         });
         const byId = new Map(rows.map((r) => [r.id, r]));
         return items.map((item) => ({
@@ -279,7 +307,8 @@ export function createBotConversation({
         return formatSalesSummary({ period: result.period, partnerName: partner?.name ?? null, summary });
     }
     // Penjualan lewat bot (kontrak §12 butir 1–3): tanggal business_date, pratinjau dan simpan lewat FS-06.
-    async function prepareSale({ messageId, sender, text, businessDate }, result) {
+    async function prepareSale(message, result, { requirePricing = false } = {}) {
+        const { messageId, sender, text, businessDate } = message;
         // Tanggal selain business_date tidak dibukukan lewat bot.
         if (mentionsOtherBusinessDate(result, text, businessDate)) return saleOtherDateReply(businessDate);
         // Nomor harus terikat ke akun admin untuk recorded_by (kontrak §12 "Gerbang masuk").
@@ -290,15 +319,32 @@ export function createBotConversation({
         const booked = await saleBooker.findBooked(recorder, idempotencyKey);
         if (booked) return formatSaleBooked(booked);
         const resolved = await resolveItems(result.items);
+        const pricing = parseSalePricing(text, resolved.map(({ item, product }) => ({
+            name: product?.name, raw: item.product_name_raw, unit: product?.unit, quantity: item.quantity,
+        })), result.partner_name_raw);
+        const priced = pricing.status !== 'none';
+        if (requirePricing && !priced) return RESEND_PRICED_SALE;
         // 1. Produk tidak dikenal.
         const unknown = resolved.filter((r) => !r.product).map((r) => r.item.product_name_raw);
-        if (unknown.length > 0) return unknownProductsReply(unknown);
         // 2. Data belum lengkap.
         const missing = new Set(result.missing_fields);
         if (resolved.length === 0) missing.add('produk');
+        if (priced) {
+            const original = pricing.canAppend && unknown.length === 0 && missing.size === 0
+                ? { message: { ...message, text: text.trim().replace(/[.!?]+$/, '') }, result } : null;
+            memory.setDraft(sender, { kind: 'klarifikasi_harga', original });
+        }
+        const withPricingReminder = (reply) => priced ? `${reply} ${RESEND_PRICED_SALE}` : reply;
+        if (unknown.length > 0) return withPricingReminder(unknownProductsReply(unknown));
         if (missing.size > 0) {
             const asks = ['produk', 'jumlah', 'penerima'].filter((m) => missing.has(m)).map((m) => MISSING_QUESTION[m]);
-            return `Datanya belum lengkap: ${asks.join(', ')}?`;
+            return withPricingReminder(`Datanya belum lengkap: ${asks.join(', ')}?`);
+        }
+        if (pricing.status === 'clarify') {
+            const next = pricing.canAppend
+                ? 'Balas dengan cakupan yang dimaksud, atau BATAL. Belum ada penjualan yang siap disimpan.'
+                : RESEND_PRICED_SALE;
+            return `${PRICE_QUESTIONS[pricing.reason]} ${next}`;
         }
         // 3. Jumlah bilangan bulat dalam batas kolom int (kontrak §1).
         for (const { item } of resolved) {
@@ -334,14 +380,17 @@ export function createBotConversation({
         for (const { item, product } of resolved) {
             if (item.quantity > product.stock) return insufficientStockReply(product.name, product.stock, product.unit);
         }
-        // 8. Draf seperti dashboard (price_mode auto) lalu pratinjau FS-06 untuk angka ringkasan.
-        const saleDraft = saleBooker.buildDraft({
-            transactionDate: businessDate,
-            buyer,
-            items: resolved.map(({ item, product }) => ({ product_id: product.id, quantity: item.quantity })),
-        });
+        let saleDraft;
         let preview;
         try {
+            saleDraft = saleBooker.buildDraft({
+                transactionDate: businessDate,
+                buyer,
+                items: resolved.map(({ item, product }, index) => ({
+                    product_id: product.id, quantity: item.quantity, ...pricing.items?.[index],
+                })),
+                discount: pricing.discount ?? null,
+            });
             preview = await saleBooker.preview(recorder, saleDraft);
         } catch (err) {
             if (err instanceof HttpException) return saleProblemReply(err, resolved.map((r) => r.product.name));
@@ -358,6 +407,9 @@ export function createBotConversation({
             sale_draft: saleDraft,
             preview_token: preview.preview_token,
             preview,
+            normal_prices: priced ? Object.fromEntries(
+                resolved.map(({ product }) => [product.id, product.normalSalePrice]),
+            ) : null,
         });
         return formatSummary(draft);
     }
@@ -462,11 +514,32 @@ export function createBotConversation({
     // trace menampung hasil penerjemah untuk log pesan ini saja (aman untuk pesan yang berjalan bersamaan).
     async function reply({ messageId, sender, text }, trace = {}) {
         if (text.trim().toLowerCase() === '/start') return START_REPLY;
-        const draft = memory.getDraft(sender);
-        if (draft) return answerDraft(sender, draft, text);
         const businessDate = today();
+        const draft = memory.getDraft(sender);
+        const pricingPending = draft?.kind === 'klarifikasi_harga';
+        const hasPricing = mentionsSalePricing(text);
+        if (pricingPending) {
+            const answer = normalizeAnswer(text).replace(/\s+/g, ' ');
+            if (NO_WORDS.has(answer) || memory.now() > draft.expiresAt) {
+                memory.deleteDraft(sender);
+                memory.clearHistory(sender);
+                return NO_WORDS.has(answer) ? CANCELLED_REPLY : `Rincian harga kedaluwarsa. ${RESEND_PRICED_SALE}`;
+            }
+            if (draft.original && isPricingScopeAnswer(answer)) {
+                const { message, result } = draft.original;
+                if (message.businessDate !== businessDate) return saleOtherDateReply(businessDate);
+                return prepareSale({ ...message, text: `${message.text} ${answer}` }, result, { requirePricing: true });
+            }
+            if (!hasPricing) return RESEND_PRICED_SALE;
+        } else if (draft) {
+            if (draft.kind === 'penjualan' && hasPricing && memory.now() <= draft.expiresAt) {
+                memory.setDraft(sender, { kind: 'klarifikasi_harga', original: null });
+                return `Ringkasan sebelumnya perlu diperbarui. ${RESEND_PRICED_SALE}`;
+            }
+            return answerDraft(sender, draft, text);
+        }
         try {
-            const history = memory.getHistory?.(sender) ?? [];
+            const history = hasPricing ? [] : (memory.getHistory?.(sender) ?? []);
             const result = await aiClient.interpret({
                 message_id: messageId, text, business_date: businessDate, history,
             });
@@ -479,7 +552,7 @@ export function createBotConversation({
                 case 'cek_stok':
                     return await answerStock(result.items);
                 case 'catat_penjualan':
-                    return await prepareSale({ messageId, sender, text, businessDate }, result);
+                    return await prepareSale({ messageId, sender, text, businessDate }, result, { requirePricing: pricingPending });
                 case 'catat_barang_masuk':
                     return await prepareStockIn({ messageId, sender, text, businessDate }, result);
                 case 'tanya_ringkasan':
@@ -497,27 +570,40 @@ export function createBotConversation({
             throw err;
         }
     }
+    const inFlight = new Map();
+    async function handleOne(message) {
+        const started = Date.now();
+        const trace = {};
+        let answer;
+        try {
+            answer = await reply(message, trace);
+        } catch (err) {
+            logEvent({ outcome: 'error', error: err.name, ms: Date.now() - started });
+            throw err;
+        }
+        logEvent({
+            outcome: answer === AI_FAILURE_REPLY ? 'ai_unavailable' : 'replied',
+            intent: trace.result?.intent ?? null,
+            model: trace.result?.llm_model ?? null,
+            missing: trace.result?.missing_fields?.length ? trace.result.missing_fields : undefined,
+            ms: Date.now() - started,
+        });
+        if (answer) memory.rememberUserMessage?.(message.sender, message.text);
+        return answer;
+    }
     return {
         // Mengembalikan teks balasan, atau null bila tidak perlu membalas.
         async handle(message) {
-            const started = Date.now();
-            const trace = {};
-            let answer;
+            const { sender } = message;
+            const previous = inFlight.get(sender) ?? Promise.resolve();
+            // Klarifikasi harga, penggantian draf, dan YA harus diproses berurutan per pengirim.
+            const current = previous.catch(() => {}).then(() => handleOne(message));
+            inFlight.set(sender, current);
             try {
-                answer = await reply(message, trace);
-            } catch (err) {
-                logEvent({ outcome: 'error', error: err.name, ms: Date.now() - started });
-                throw err;
+                return await current;
+            } finally {
+                if (inFlight.get(sender) === current) inFlight.delete(sender);
             }
-            logEvent({
-                outcome: answer === AI_FAILURE_REPLY ? 'ai_unavailable' : 'replied',
-                intent: trace.result?.intent ?? null,
-                model: trace.result?.llm_model ?? null,
-                missing: trace.result?.missing_fields?.length ? trace.result.missing_fields : undefined,
-                ms: Date.now() - started,
-            });
-            if (answer) memory.rememberUserMessage?.(message.sender, message.text);
-            return answer;
         },
     };
 }

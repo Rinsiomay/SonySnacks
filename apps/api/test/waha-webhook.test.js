@@ -475,3 +475,80 @@ test('balasan YA dikirim ulang tanpa pembukuan ulang; kiriman serentak berbagi h
     assert.deepEqual(await counts(), after);
     assert.equal(await basrengStock(), stock0 - 5);
 });
+
+test('diskon item dan transaksi tampil di ringkasan dan tersimpan dari pratinjau setelah YA', async () => {
+    const start = await counts();
+    const { rows: [kerupuk] } = await client.query("SELECT id, name FROM products WHERE name = 'Kerupuk'");
+    aiQueue.push(aiBody('catat_penjualan', {
+        items: [aiItem(basreng, { quantity: 2, unit: 'bal' }), aiItem(kerupuk, { quantity: 3, unit: 'bal' })],
+        partner: 'Mitra Dummy Toko 01',
+    }));
+    const summary = await say('jual 2 bal basreng dan 3 bal kerupuk ke Mitra Dummy Toko 01 '
+        + 'potong Rp5.000 untuk basreng, diskon 10% total');
+    assert.match(summary, /Harga normal katalog Rp14\.000 per bal/);
+    assert.match(summary, /Potongan item Rp5\.000, bagian potongan transaksi Rp2\.300\n  Tercatat Rp20\.700/);
+    assert.match(summary, /Potongan transaksi Rp5\.300\nTotal bersih: Rp47\.700/);
+    assert.deepEqual(await counts(), start);
+    assert.match(await say('YA'), /^Penjualan tersimpan/);
+    const { rows } = await client.query(`
+        SELECT t.discount_amount::int AS potongan_transaksi, ti.discount_amount::int AS potongan_item,
+            (ti.sale_price * ti.quantity - ti.discount_amount - ti.allocated_transaction_discount)::int AS tercatat
+        FROM transactions t JOIN transaction_items ti ON ti.transaction_id = t.id
+        WHERE t.type = 'penjualan' AND t.channel = 'whatsapp' AND ti.product_id = $1
+        ORDER BY t.number DESC LIMIT 1`, [basreng.id]);
+    assert.deepEqual(rows, [{ potongan_transaksi: 5300, potongan_item: 5000, tercatat: 20700 }]);
+    assert.equal((await counts()).transactions, start.transactions + 1);
+});
+
+test('potongan rupiah ambigu meminta cakupan, dan YA sebelum klarifikasi tidak menyimpan', async () => {
+    const start = await counts();
+    aiQueue.push(saleBody());
+    const question = await say(SALE_TEXT + ' potong 2 ribu');
+    assert.match(question, /untuk total transaksi, satu produk, atau per satuan/);
+    assert.doesNotMatch(question, /Balas YA/);
+    assert.match(await say('YA'), /Belum ada penjualan yang siap disimpan/);
+    assert.deepEqual(await counts(), start);
+
+    const summary = await say('per bal');
+    assert.match(summary, /Potongan item Rp10\.000/);
+    assert.match(summary, /Total bersih: Rp60\.000/);
+    assert.match(summary, /Balas YA/);
+    assert.equal(aiCalls.length, 1);
+    assert.deepEqual(await counts(), start);
+    assert.match(await say('YA'), /^Penjualan tersimpan/);
+    assert.equal((await counts()).transactions, start.transactions + 1);
+});
+
+test('pesan harga membatalkan konfirmasi lama sampai penjualan dengan harga khusus ditulis ulang', async () => {
+    const start = await counts();
+    aiQueue.push(saleBody());
+    assert.match(await say(SALE_TEXT), /Total bersih: Rp70\.000/);
+    assert.match(await say('harga 13 ribu'), /Ringkasan sebelumnya perlu diperbarui/);
+    assert.match(await say('YA'), /Belum ada penjualan yang siap disimpan/);
+    assert.deepEqual(await counts(), start);
+
+    aiQueue.push(saleBody());
+    const summary = await say(SALE_TEXT + ' harga 13 ribu per bal');
+    assert.match(summary, /Rp13\.000 \(harga khusus\)/);
+    assert.match(summary, /Harga normal katalog Rp14\.000 per bal\n  Potongan dari harga normal Rp5\.000/);
+    assert.match(summary, /Total bersih: Rp65\.000/);
+    assert.deepEqual(await counts(), start);
+    assert.match(await say('YA'), /^Penjualan tersimpan/);
+    const { rows } = await client.query(`
+        SELECT ti.price_source, ti.sale_price::int AS harga
+        FROM transactions t JOIN transaction_items ti ON ti.transaction_id = t.id
+        WHERE t.type = 'penjualan' AND t.channel = 'whatsapp' AND ti.product_id = $1
+        ORDER BY t.number DESC LIMIT 1`, [basreng.id]);
+    assert.deepEqual(rows, [{ price_source: 'manual', harga: 13000 }]);
+});
+
+test('potongan di luar batas tidak menyiapkan konfirmasi atau mengubah stok', async () => {
+    const start = await counts();
+    aiQueue.push(saleBody());
+    const rejected = await say(SALE_TEXT + ' diskon 110% total');
+    assert.match(rejected, /Potongan melebihi nilai yang bisa dipotong/);
+    assert.doesNotMatch(rejected, /Balas YA/);
+    assert.match(await say('YA'), /Belum ada penjualan yang siap disimpan/);
+    assert.match(await say('BATAL'), /Dibatalkan/);
+    assert.deepEqual(await counts(), start);
+});

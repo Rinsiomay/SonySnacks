@@ -1,4 +1,6 @@
 import { bookSale, normalizeSaleDraft, previewSale } from '../controllers/sales.js';
+import { HttpException } from '../exceptions/http-exception.js';
+import { saleDraftSchema } from '../utils/sale-draft-schema.js';
 import { defaultSalePreviewStore } from '../utils/sale-preview.js';
 import { BOT_SALE_OPERATION } from './idempotency-key.js';
 
@@ -7,13 +9,22 @@ import { BOT_SALE_OPERATION } from './idempotency-key.js';
 // pembukuan tidak ditulis ulang di sini. Galat FS-06 dilempar apa adanya (HttpException).
 export function createSaleBooker({ prisma, previews = defaultSalePreviewStore }) {
     return {
-        // SaleDraft ternormalisasi seperti dashboard: price_mode auto, tanpa potongan dan catatan.
-        buildDraft({ transactionDate, buyer, items }) {
-            return normalizeSaleDraft({
+        buildDraft({ transactionDate, buyer, items, discount = null }) {
+            const { value, error } = saleDraftSchema.validate({
                 transaction_date: transactionDate,
                 buyer: buyer.type === 'partner' ? { type: 'partner', partner_id: buyer.partner_id } : { type: 'direct' },
-                items: items.map((i) => ({ product_id: i.product_id, quantity: i.quantity, price_mode: 'auto' })),
+                items: items.map((item) => ({
+                    ...item, price_mode: item.sale_price === undefined ? 'auto' : 'manual',
+                })),
+                discount,
             });
+            if (error) {
+                throw new HttpException({
+                    status: 422, title: 'Unprocessable Entity', code: 'VALIDATION_ERROR',
+                    detail: 'Jumlah, harga, atau potongan di luar batas yang dapat dicatat.',
+                });
+            }
+            return normalizeSaleDraft(value);
         },
         // Isi pratinjau POST /sales/calculate-preview (preview_token, items, totals, warnings).
         async preview(recorder, saleDraft) {
