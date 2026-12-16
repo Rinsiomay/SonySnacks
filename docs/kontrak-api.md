@@ -288,7 +288,7 @@ konfirmasi 10 menit, dan intent sama persis seperti gerbang WhatsApp yang sudah 
 - Untuk `catat_barang_masuk`, ai-service mengembalikan `items[]` berisi produk, `quantity`, dan `unit` seperti pada penjualan, tanpa penerima: `partner_name_raw` selalu `null`. Harga tidak dibaca dari pesan; pembukuan memakai harga beli tetap produk seperti penerimaan manual di bagian 5.
 - `stock` pada `items[]` wajib terisi bilangan bulat nol atau lebih untuk intent `cek_stok`; untuk intent lain field ini tidak dipakai.
 - `mentioned_date` diisi ai-service dari tanggal yang disebut pesan, termasuk kata relatif seperti "kemarin" yang diubah menjadi tanggal. Express membandingkannya dengan `business_date` untuk aturan tanggal pada butir 6 di bagian Konfirmasi dan penyimpanan. Selama ai-service belum mengisi field ini, Express memakai pemindaian teks pesan sebagai cadangan.
-- Untuk `tanya_profil`, `answer_text` berasal dari RAG atas informasi statis (profil UMKM, SOP). RAG tidak dipakai untuk stok, harga, omzet, atau laba.
+- Untuk `tanya_profil`, `answer_text` berasal dari RAG atas informasi statis (profil UMKM, SOP). RAG tidak dipakai untuk stok, harga, omzet, atau laba. Mesin bawaan di Express mengisinya dari `apps/api/src/bot/knowledge/profil-sop.md` dan konfigurasi `PUBLIC_*`; bila jawabannya tidak ada di dokumen, `answer_text` berisi kalimat bahwa info belum ada, tidak pernah tebakan. Bentuk respons tidak berubah.
 - Untuk `di_luar_konteks`, `items[]` kosong dan Express membalas penolakan sopan.
 - Ai-service tidak menulis apa pun ke database pada jalur mana pun.
 

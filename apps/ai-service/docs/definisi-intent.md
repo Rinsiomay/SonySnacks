@@ -61,6 +61,12 @@ Kata kunci yang biasa muncul: `stok`, `sisa`, `ada`, `masih`, `tinggal`, `brp`/`
 - Contoh: alamat gudang, jam buka, nomor kontak, cara pemesanan, SOP penerimaan barang, SOP retur.
 - Jawaban hanya dari RAG. Bila dokumen RAG tidak memuat jawabannya, bot menyatakan tidak tahu dan **tidak mengarang**.
 - Pertanyaan tentang angka yang berubah-ubah (stok, harga, omzet, laba) tidak pernah dijawab dari RAG.
+- Dokumen RAG: `apps/api/src/bot/knowledge/profil-sop.md` (profil usaha dan SOP pengelola), ditambah alamat dan
+  kontak dari konfigurasi `PUBLIC_*` yang sama dengan katalog publik. Mesin bawaan di Express mencari 3 bagian
+  yang paling cocok dengan kata kunci, lalu Gemini menyusun jawaban hanya dari bagian itu dan menyebut sumbernya.
+  Bila Gemini gagal, bot mengutip bagian teratas apa adanya, tetapi hanya bila pertanyaannya cocok kuat dengan
+  judul atau kata kunci bagian itu. Rincian dan evaluasinya di README ai-service §3.
+- Mesin cadangan FastAPI belum memakai dokumen ini dan tetap menjawab "informasi belum tersedia".
 
 ### `di_luar_konteks`
 
@@ -120,5 +126,5 @@ Satu baris JSON per contoh pesan:
 | Q-AI-3 | Pesan dengan tanggal lain ("kemarin ambil 5 bal basreng"). Respons `/internal/interpret` tidak punya field tanggal. | v1 hanya mencatat pada `business_date` (hari ini). Pesan yang menyebut tanggal lain diminta dicatat lewat web. Perlu field `transaction_date` bila ingin didukung. |
 | Q-AI-4 | Harga khusus atau diskon di pesan ("5 bal basreng 13rb", "diskon 10%"). Respons tidak punya field harga atau diskon. | Diputuskan 5 Des 2026 semula v1 memakai harga acuan/normal dan pesan berdiskon dicatat lewat web; sejak 14 Des 2026 dicatat tanpa diskonnya dilarang. **DIPUTUSKAN ketua tim 16 Des 2026, opsi A:** bot mencatat diskon dan harga khusus dengan benar lewat WhatsApp, bukan diarahkan ke web. Format yang didukung: diskon item dan diskon transaksi dalam rupiah atau persen, serta harga khusus manual. Ambiguitas cakupan total atau per item ditanyakan sebelum konfirmasi, tidak ditebak. Ringkasan konfirmasi menampilkan harga normal, potongan, dan nominal tercatat. Diskon yang melebihi basis ditolak, dan diskon hilang diam-diam dilarang. Frasa harga yang dieja tanpa kata kunci berada di luar format terdokumentasi. Pertanyaan harga ("harga basreng berapa?") masuk `di_luar_konteks`. |
 | Q-AI-5 | "Stok semua?" tanpa menyebut produk. | `cek_stok` dengan `items[]` kosong berarti semua produk aktif. Express menyusun daftar ringkas. |
-| Q-AI-6 | Isi dokumen RAG (profil usaha dan SOP) belum ada. | Minta Sony atau ketua tim menyiapkan profil singkat (alamat, jam, kontak, cara pesan) dan SOP yang ingin dijawab bot. Selama belum ada, `tanya_profil` menjawab "informasi belum tersedia". |
+| Q-AI-6 | Isi dokumen RAG (profil usaha dan SOP) belum ada. | **Draf dibuat 16 Des 2026, disetujui ketua tim untuk dikerjakan, isinya menunggu persetujuan Mas Sony:** `apps/api/src/bot/knowledge/profil-sop.md` hanya memuat fakta yang sudah pasti (PRD dan keputusan Q-01 sampai Q-07) dan ditulis untuk pengelola. Alamat dan kontak diambil dari konfigurasi `PUBLIC_*`. Jam buka, cara pesan, cara bayar, aturan retur, dan asal pabrik belum diketahui, jadi tidak ditulis dan bot menjawab belum ada info. |
 | Q-AI-7 | Apakah bot v1 melayani pencatatan barang masuk? | Diputuskan ketua tim 9 Des 2026: ya. Intent baru `catat_barang_masuk` dengan sumber selalu `pabrik`, konfirmasi mengikuti Q-AI-2, dan tanggal mengikuti pola Q-AI-3 (hanya `business_date`). Merevisi batas jumlah intent pada Q-AI-1. |

@@ -46,9 +46,13 @@ flowchart TD
     H -- di_luar_konteks --> O1([Bot: tolak sopan, arahkan ke dashboard web untuk koreksi, perkiraan, rekap barang masuk, pertanyaan atau ubah harga acuan. Diskon dan harga khusus di pesan penjualan bukan di sini: dicatat lewat catat_penjualan, bagian 3])
     H -- bantuan --> BA([Bot: perkenalan dan contoh cara pakai])
     H -- daftar_mitra --> DM([Bot: nama mitra aktif saja, tanpa kontak])
-    H -- tanya_profil --> P1{Ada jawaban dari RAG?}
-    P1 -- ya --> P2([Bot: answer_text])
-    P1 -- tidak --> P3([Bot: informasinya belum tersedia])
+    H -- tanya_profil --> P0[Ambil 3 bagian profil/SOP yang cocok dengan kata kunci]
+    P0 --> P1{Gemini menemukan jawaban di bagian itu?}
+    P1 -- ya, dengan sumber yang sah --> P2([Bot: jawaban + sumber])
+    P1 -- tidak ada di catatan --> P3([Bot: info itu belum ada, tidak menebak])
+    P1 -- Gemini gagal --> P4{Bagian teratas cocok kuat?}
+    P4 -- ya --> P5([Bot: kutip bagian itu apa adanya])
+    P4 -- tidak --> P3
 
     H -- cek_stok --> S1{Semua produk dikenali?}
     S1 -- tidak --> S2([Bot: produk X tidak dikenal, mohon perjelas])
