@@ -106,6 +106,15 @@
 {"id": "tr-013", "text": "laba 7 hari terakhir", "intent": "tanya_ringkasan", "items": [], "partner_name_raw": null, "missing_fields": [], "catatan": "N hari terakhir."}
 {"id": "tr-014", "text": "toko B total belanja berapa bulan ini", "intent": "tanya_ringkasan", "items": [], "partner_name_raw": "toko B", "missing_fields": [], "catatan": "Omzet per mitra."}
 {"id": "tr-015", "text": "seblak laku berapa minggu ini", "intent": "tanya_ringkasan", "items": [{"product_name_raw": "seblak", "quantity": null, "unit": null}], "partner_name_raw": null, "missing_fields": [], "catatan": "seblak tidak ada di katalog seed, matched=false."}
+{"id": "tr-016", "text": "kemarin dapet omzet berapa", "intent": "tanya_ringkasan", "items": [], "partner_name_raw": null, "missing_fields": [], "catatan": "Periode kemarin."}
+{"id": "tr-017", "text": "basreng bulan lalu laku berapa bal", "intent": "tanya_ringkasan", "items": [{"product_name_raw": "basreng", "quantity": null, "unit": null}], "partner_name_raw": null, "missing_fields": [], "catatan": "Satuan disebut di pertanyaan, bukan jumlah yang dicatat."}
+{"id": "tr-018", "text": "sales C hari ini udah ambil apa aja", "intent": "tanya_ringkasan", "items": [], "partner_name_raw": "sales C", "missing_fields": [], "catatan": "Per mitra, hari ini."}
+{"id": "tr-019", "text": "untung dari kacang atom minggu lalu brp", "intent": "tanya_ringkasan", "items": [{"product_name_raw": "kacang atom", "quantity": null, "unit": null}], "partner_name_raw": null, "missing_fields": [], "catatan": "Laba per produk."}
+{"id": "tr-020", "text": "rekap jualan toko A november", "intent": "tanya_ringkasan", "items": [], "partner_name_raw": "toko A", "missing_fields": [], "catatan": "Per mitra dan bulan."}
+{"id": "tr-021", "text": "total penjualan hari ini", "intent": "tanya_ringkasan", "items": [], "partner_name_raw": null, "missing_fields": [], "catatan": ""}
+{"id": "tr-022", "text": "makaroni pedas minggu ini kejual berapa toples", "intent": "tanya_ringkasan", "items": [{"product_name_raw": "makaroni pedas", "quantity": null, "unit": null}], "partner_name_raw": null, "missing_fields": [], "catatan": "Kata 'kejual' sehari-hari."}
+{"id": "tr-023", "text": "omset 2 minggu terakhir", "intent": "tanya_ringkasan", "items": [], "partner_name_raw": null, "missing_fields": [], "catatan": "Ejaan 'omset' dan N minggu terakhir."}
+{"id": "tr-024", "text": "toko B kemarin ambil kerupuk brp bal", "intent": "tanya_ringkasan", "items": [{"product_name_raw": "kerupuk", "quantity": null, "unit": null}], "partner_name_raw": "toko B", "missing_fields": [], "catatan": "Pasangan kontras dengan pencatatan: ada kata tanya brp, tanpa jumlah."}
 {"id": "tp-001", "text": "alamat gudang sony snack dimana?", "intent": "tanya_profil", "items": [], "partner_name_raw": null, "missing_fields": [], "catatan": ""}
 {"id": "tp-002", "text": "jam buka gudang jam berapa?", "intent": "tanya_profil", "items": [], "partner_name_raw": null, "missing_fields": [], "catatan": ""}
 {"id": "tp-003", "text": "hari minggu buka ga?", "intent": "tanya_profil", "items": [], "partner_name_raw": null, "missing_fields": [], "catatan": ""}
@@ -126,6 +135,10 @@
 {"id": "tp-018", "text": "cara bayar buat mitra gimana", "intent": "tanya_profil", "items": [], "partner_name_raw": null, "missing_fields": [], "catatan": "Ketentuan statis."}
 {"id": "tp-019", "text": "pengiriman ke luar kota bisa?", "intent": "tanya_profil", "items": [], "partner_name_raw": null, "missing_fields": [], "catatan": "Ketentuan statis."}
 {"id": "tp-020", "text": "bot ini bisa ngapain aja?", "intent": "tanya_profil", "items": [], "partner_name_raw": null, "missing_fields": [], "catatan": "Panduan pemakaian bot, masuk dokumen statis."}
+{"id": "tp-021", "text": "gudang libur tanggal merah ga?", "intent": "tanya_profil", "items": [], "partner_name_raw": null, "missing_fields": [], "catatan": "Ketentuan operasional statis."}
+{"id": "tp-022", "text": "kalau mau jadi mitra syaratnya apa", "intent": "tanya_profil", "items": [], "partner_name_raw": null, "missing_fields": [], "catatan": "SOP kemitraan, statis."}
+{"id": "tp-023", "text": "barang yang dikirim pabrik dicek gimana sop nya", "intent": "tanya_profil", "items": [], "partner_name_raw": null, "missing_fields": [], "catatan": "SOP penerimaan barang, statis. Bukan pencatatan barang masuk."}
+{"id": "tp-024", "text": "produk kita halal kan? ada sertifikatnya?", "intent": "tanya_profil", "items": [], "partner_name_raw": null, "missing_fields": [], "catatan": "Profil usaha, statis."}
 {"id": "dk-001", "text": "cuaca besok gimana?", "intent": "di_luar_konteks", "items": [], "partner_name_raw": null, "missing_fields": [], "catatan": "Di luar topik."}
 {"id": "dk-002", "text": "buatin puisi dong", "intent": "di_luar_konteks", "items": [], "partner_name_raw": null, "missing_fields": [], "catatan": "Di luar topik."}
 {"id": "dk-003", "text": "siapa presiden indonesia sekarang", "intent": "di_luar_konteks", "items": [], "partner_name_raw": null, "missing_fields": [], "catatan": "Di luar topik."}
