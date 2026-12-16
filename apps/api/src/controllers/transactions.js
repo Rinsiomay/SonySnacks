@@ -376,7 +376,9 @@ export function createTransactionsController({ prisma, previewStore = defaultSal
     return {
         async list(req, res, next) {
             try {
-                const { from, to, type, product_id: productId, partner_name: partnerName } = req.query;
+                const {
+                    from, to, type, product_id: productId, partner_name: partnerName, page, page_size: pageSize,
+                } = req.validatedQuery;
                 const where = {};
 
                 if (from || to) {
@@ -389,9 +391,6 @@ export function createTransactionsController({ prisma, previewStore = defaultSal
                     }
                     where.date = { gte: fromDate, lte: toDate };
                 }
-
-                const page = Number(req.query.page ?? 1);
-                const pageSize = Number(req.query.page_size ?? 20);
 
                 if (type) {
                     where.type = type;
@@ -466,7 +465,7 @@ export function createTransactionsController({ prisma, previewStore = defaultSal
         async detail(req, res, next) {
             try {
                 const tx = await prisma.transaction.findUnique({
-                    where: { id: req.params.id },
+                    where: { id: req.validatedParams.id },
                     include: {
                         recorder: { select: { id: true, name: true } },
                         items: {
@@ -488,7 +487,7 @@ export function createTransactionsController({ prisma, previewStore = defaultSal
         async dryRunCorrection(req, res, next) {
             try {
                 const tx = await prisma.transaction.findUnique({
-                    where: { id: req.params.id },
+                    where: { id: req.validatedParams.id },
                     include: {
                         items: {
                             orderBy: { id: 'asc' },
@@ -501,8 +500,10 @@ export function createTransactionsController({ prisma, previewStore = defaultSal
                 });
                 if (!tx) throw notFound('Transaksi tidak ditemukan.');
 
-                const plan = buildCorrectionPlan(tx, req.body);
-                const payloadHash = hashRequest({ id: tx.id, ...req.body });
+                // Pakai hasil Joi (angka sudah dikonversi, "50.000" sudah jadi "50000"), bukan req.body mentah.
+                const body = req.validatedBody;
+                const plan = buildCorrectionPlan(tx, body);
+                const payloadHash = hashRequest({ id: tx.id, ...body });
                 const preview = previewStore.issue({
                     adminId: req.user.id,
                     draftHash: payloadHash,
@@ -533,30 +534,32 @@ export function createTransactionsController({ prisma, previewStore = defaultSal
             try {
                 const userId = req.user.id;
                 const key = req.idempotencyKey;
-                const reqHash = hashRequest({ id: req.params.id, ...req.body });
-                const replay = await findReplay(prisma, { userId, operation: 'transaction_correction', requestKey: key, requestHash: reqHash });
-                if (replay) {
-                    res.status(replay.status).json(replay.body);
-                    return;
-                }
+                const { id } = req.validatedParams;
+                const body = req.validatedBody;
+                const reqHash = hashRequest({ id, ...body });
+                const idem = { userId, operation: 'transaction_correction', requestKey: key, requestHash: reqHash };
+                const { preview_token: previewToken, ...payload } = body;
+                const payloadHash = hashRequest({ id, ...payload });
 
-                const { preview_token: previewToken, ...payload } = req.body;
-                const payloadHash = hashRequest({ id: req.params.id, ...payload });
-                const preview = previewStore.find(previewToken, userId);
-                if (!preview) {
-                    throw conflict('PREVIEW_EXPIRED', 'Pratinjau kedaluwarsa. Periksa ulang sebelum menyimpan.');
-                }
-                if (preview.draftHash !== payloadHash) {
-                    throw conflict('PREVIEW_CHANGED', 'Data koreksi berubah dari pratinjau. Periksa kembali.');
-                }
+                // Seperti POST /sales: kunci key idempotensi lalu cek replay DI DALAM transaksi, supaya kiriman
+                // ulang yang datang bersamaan menerima respons tersimpan (kontrak §1, §8), bukan 409 REVISION_CONFLICT.
+                const saved = await prisma.$transaction(async (txClient) => {
+                    await lockIdempotencyKey(txClient, idem);
+                    const replay = await findReplay(txClient, idem);
+                    if (replay) return { ...replay, replayed: true };
 
-                const result = await prisma.$transaction(async (txClient) => {
-                    await lockIdempotencyKey(txClient, { userId, operation: 'transaction_correction', requestKey: key });
+                    const preview = previewStore.find(previewToken, userId);
+                    if (!preview) {
+                        throw conflict('PREVIEW_EXPIRED', 'Pratinjau kedaluwarsa. Periksa ulang sebelum menyimpan.');
+                    }
+                    if (preview.draftHash !== payloadHash) {
+                        throw conflict('PREVIEW_CHANGED', 'Data koreksi berubah dari pratinjau. Periksa kembali.');
+                    }
 
                     // Kunci baris transaksi dulu, lalu kunci seluruh produk terkait secara terurut ID sebelum membaca stok.
-                    await txClient.$queryRaw`SELECT id FROM transactions WHERE id = ${req.params.id}::uuid FOR UPDATE`;
+                    await txClient.$queryRaw`SELECT id FROM transactions WHERE id = ${id}::uuid FOR UPDATE`;
                     const txMeta = await txClient.transaction.findUnique({
-                        where: { id: req.params.id },
+                        where: { id: req.validatedParams.id },
                         select: { id: true, items: { select: { productId: true } } },
                     });
                     if (!txMeta) throw notFound('Transaksi tidak ditemukan.');
@@ -567,7 +570,7 @@ export function createTransactionsController({ prisma, previewStore = defaultSal
                     }
 
                     const tx = await txClient.transaction.findUnique({
-                        where: { id: req.params.id },
+                        where: { id: req.validatedParams.id },
                         include: {
                             items: {
                                 orderBy: { id: 'asc' },
@@ -668,7 +671,7 @@ export function createTransactionsController({ prisma, previewStore = defaultSal
                         },
                     });
 
-                    const body = {
+                    const responseBody = {
                         correction_id: correctionLog.id,
                         changes: plan.changes.map(({ discount_after, ...c }) => c),
                         transaction: formatTransactionDetail(updatedTx),
@@ -680,14 +683,14 @@ export function createTransactionsController({ prisma, previewStore = defaultSal
                         requestKey: key,
                         requestHash: reqHash,
                         status: 201,
-                        body,
+                        body: responseBody,
                     });
 
-                    return body;
+                    return { status: 201, body: responseBody };
                 });
 
-                previewStore.remove(previewToken);
-                res.status(201).json(result);
+                if (!saved.replayed) previewStore.remove(previewToken);
+                res.status(saved.status).json(saved.body);
             } catch (err) {
                 next(err);
             }

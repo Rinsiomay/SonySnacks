@@ -194,6 +194,9 @@ Semua endpoint di bawah wajib sesi (`401 AUTH_REQUIRED`), dan endpoint yang meng
 | `POST` | `/transactions/{id}/corrections/commit` | Wajib `Idempotency-Key` dan `preview_token`. Simpan koreksi secara atomik, buat `correction_logs` & `stock_movements`, naikkan `revision` (kontrak §8). |
 | `GET` | `/reports/sales-summary` | Rekap `transaction_count`, `net_sales`, `cost_of_goods`, `profit`, dan `products[]` berdasarkan `from` dan `to` (kontrak §9). |
 
+- Controller membaca hasil validasi Joi (`req.validatedBody`, `req.validatedParams`, `req.validatedQuery`), bukan `req.body` mentah. Jadi `revision`/`quantity` berbentuk string angka diterima, dan nominal diskon dengan titik ribuan (`"50.000"`) tersimpan Rp50.000.
+- Commit koreksi mengunci `Idempotency-Key` lalu memeriksa hasil tersimpan di dalam transaksi database yang sama, seperti `POST /sales`. Kiriman ulang yang datang bersamaan dengan key dan body sama semuanya menerima `201` identik, bukan `409 REVISION_CONFLICT`.
+
 
 ## Endpoint FS-10
 
