@@ -29,7 +29,8 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
 
   return (
     <AdminShell name={session.name} currentHref={historyHref} mainClassName="gap-asah-16 py-asah-24">
-      <PageData cacheKey={cacheKey} heading={heading} loading={transactionId ? "Memuat detail transaksi" : "Memuat riwayat transaksi"}>
+      <PageData cacheKey={cacheKey} heading={heading} loading={transactionId ? "Memuat detail transaksi" : "Memuat riwayat transaksi"}
+        readOnlyWhileRefreshing>
         <HistoryData cacheKey={cacheKey} query={query} transactionId={transactionId} />
       </PageData>
     </AdminShell>

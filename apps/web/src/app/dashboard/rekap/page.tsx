@@ -30,12 +30,13 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   if (!period) return <ReportScreen name={session.name} dates={dates} report={null} />;
 
   // Saat kembali ke Rekap dari halaman lain, tampilkan rekap terakhir untuk periode yang sama sambil data baru
-  // dimuat, seperti Dashboard, Produk, dan Mitra. Suspense sengaja tanpa key supaya ganti tanggal di layar ini
+  // dimuat, seperti Dashboard, Produk, dan Mitra. Rekap lama hanya-baca (Cetak nonaktif) sampai data baru tiba,
+  // supaya angka sebelum koreksi tidak tercetak. Suspense sengaja tanpa key supaya ganti tanggal di layar ini
   // tetap memakai transisi ReportScreen (rekap lama tetap tampil, bukan diganti layar memuat).
   const cacheKey = await pageDataKey(reportsHref, period);
   return (
     <Suspense fallback={
-      <PreviousPageData cacheKey={cacheKey} readOnly={false}>
+      <PreviousPageData cacheKey={cacheKey} readOnly>
         <ReportFeedback name={session.name}><CenteredLoading title="Memuat rekap penjualan" /></ReportFeedback>
       </PreviousPageData>
     }>
