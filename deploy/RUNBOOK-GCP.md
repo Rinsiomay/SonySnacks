@@ -164,12 +164,12 @@ sudo docker run --rm hello-world
 
 ## 10. Ambil kode ke VM (bash)
 
-Tanpa rahasia di git. Pakai branch fitur sampai di-merge, lalu `main`:
+Tanpa rahasia di git. H-05 sudah di-merge (PR #57), jadi deploy selalu dari `main`:
 
 ```bash
 sudo git clone https://github.com/Rinsiomay/SonySnacks.git /opt/sonysnacks
 cd /opt/sonysnacks
-sudo git checkout api/h-05-deploy-gcp-waha    # setelah merge: main
+sudo git checkout main && sudo git pull --ff-only
 ```
 
 Bila repo privat, gunakan token akses baca saja (rahasia, **[KEAMANAN]**) atau salin kode dengan `gcloud compute scp --recurse`.
@@ -225,9 +225,13 @@ sudo docker compose -f deploy/compose.gcp.yml --env-file /etc/sonysnacks/prod.en
 sudo docker compose -f deploy/compose.gcp.yml --env-file /etc/sonysnacks/prod.env logs --tail=50 api caddy
 ```
 
-Build pertama beberapa menit (**[BIAYA]** kecil: trafik keluar). Harapan: `api` dan `ai-service` healthy, `caddy` mencatat sertifikat diperoleh. Bila `api` berulang restart, cek `DATABASE_URL` dan `logs api`.
+Build pertama beberapa menit (**[BIAYA]** kecil: trafik keluar). Harapan: `api` dan `ai-service` healthy, `forecast-job` running, `caddy` mencatat sertifikat diperoleh. Bila `api` berulang restart, cek `DATABASE_URL` dan `logs api`.
 
-Jalankan impor berkas perkiraan dari Data Science tiap Minggu 23:30 WIB dan akhir bulan sesuai Q-05. Lihat [petunjuk impor API](../apps/api/README.md#perkiraan-ke-revenue_forecasts). Otomatisasi harian menunggu persetujuan Data Science.
+Perkiraan omzet diperbarui otomatis oleh service `forecast-job` (Q-05, disahkan 16 Des 2026): jalan sekali saat start, lalu setiap hari pukul `FORECAST_JOB_HOUR` WIB (bawaan 02). Cek hasil putaran terakhir:
+```bash
+sudo docker compose -f deploy/compose.gcp.yml --env-file /etc/sonysnacks/prod.env logs --tail=5 forecast-job
+```
+Harapan: baris `"event":"forecast_refresh","outcome":"ok"`. Status `insufficient_data` berarti data teramati kurang dari 14 hari dalam 28 hari terakhir (Q-05); pastikan `OPERATIONAL_START_DATE` sudah diisi tanggal go-live. Impor berkas manual tetap tersedia sebagai cadangan, lihat [petunjuk impor API](../apps/api/README.md#perkiraan-ke-revenue_forecasts).
 
 ## 14. Pindai QR di VM dengan nomor UJI
 
