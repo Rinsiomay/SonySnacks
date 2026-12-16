@@ -6,7 +6,7 @@ export function createReportsController({ prisma }) {
     return {
         async salesSummary(req, res, next) {
             try {
-                const { from, to } = req.query;
+                const { from, to } = req.validatedQuery;
                 const fromDate = parseYmd(from);
                 const toDate = parseYmd(to);
                 if (!fromDate || !toDate || from > to) {

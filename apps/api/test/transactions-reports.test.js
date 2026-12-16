@@ -273,3 +273,52 @@ test('koreksi diskon item lama melebihi subtotal baru ditolak 422 DISCOUNT_EXCEE
     assert.equal(okCommit.status, 201, JSON.stringify(okCommitBody));
     assert.equal(okCommitBody.transaction.revision, 2);
 });
+
+test('koreksi memakai body hasil Joi: diskon "50.000" tersimpan Rp50.000, angka berbentuk string diterima', async () => {
+    // Sebelumnya controller membaca req.body mentah: "50.000" terbaca Rp50, revision "1" ditolak 409,
+    // dan quantity "4" lolos dry-run lalu commit gagal 500.
+    const sale = await createSale([
+        { product_id: P['SKU-0002'], quantity: 1, price_mode: 'normal' },
+        { product_id: P['SKU-0001'], quantity: 5, price_mode: 'auto', discount: { type: 'rp', value: '60000' } },
+    ]);
+    const basrengItem = sale.items.find((it) => it.product_id === P['SKU-0001']);
+    const dryPayload = {
+        revision: '1',
+        items: [{ item_id: basrengItem.id, quantity: '4', discount: { type: 'rp', value: '50.000' } }],
+    };
+    const dryRes = await reqJson('POST', `/transactions/${sale.id}/corrections/dry-run`, dryPayload);
+    const dryBody = await dryRes.json();
+    assert.equal(dryRes.status, 200, JSON.stringify(dryBody));
+    assert.equal(dryBody.items_after.find((it) => it.id === basrengItem.id).quantity, 4);
+    assert.equal(dryBody.totals_after.net_sales, '16000');
+
+    const commitRes = await reqJson('POST', `/transactions/${sale.id}/corrections/commit`, {
+        ...dryPayload,
+        preview_token: dryBody.preview_token,
+    });
+    const commitBody = await commitRes.json();
+    assert.equal(commitRes.status, 201, JSON.stringify(commitBody));
+    const { rows: [item] } = await client.query(
+        'SELECT quantity, discount_amount::text AS discount_amount FROM transaction_items WHERE id = $1', [basrengItem.id]);
+    assert.equal(item.quantity, 4);
+    assert.equal(item.discount_amount, '50000');
+});
+
+test('commit koreksi yang dikirim ulang bersamaan dengan key sama: semua menerima 201 identik, stok berubah sekali', async () => {
+    const initialStock = await stockOf('SKU-0003');
+    const sale = await createSale([{ product_id: P['SKU-0003'], quantity: 5, price_mode: 'normal' }]);
+    const dryPayload = { revision: 1, items: [{ item_id: sale.items[0].id, quantity: 3 }] };
+    const dryRes = await reqJson('POST', `/transactions/${sale.id}/corrections/dry-run`, dryPayload);
+    const dryBody = await dryRes.json();
+    assert.equal(dryRes.status, 200, JSON.stringify(dryBody));
+
+    const key = randomUUID();
+    const commitPayload = { ...dryPayload, preview_token: dryBody.preview_token };
+    const responses = await Promise.all([1, 2, 3].map(() =>
+        reqJson('POST', `/transactions/${sale.id}/corrections/commit`, commitPayload, { key })));
+    const bodies = await Promise.all(responses.map((r) => r.json()));
+    assert.deepEqual(responses.map((r) => r.status), [201, 201, 201], JSON.stringify(bodies));
+    assert.deepEqual(bodies[1], bodies[0]);
+    assert.deepEqual(bodies[2], bodies[0]);
+    assert.equal(await stockOf('SKU-0003'), initialStock - 3);
+});
