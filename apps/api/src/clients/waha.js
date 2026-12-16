@@ -33,6 +33,43 @@ export function extractWahaMessage(body) {
     const { id, from, body: text, hasMedia } = value.payload;
     return { session: value.session, messageId: id, from, text: text ?? '', hasMedia: Boolean(hasMedia) };
 }
+const destinationSchema = Joi.object({
+    id: Joi.string().min(1).required(),
+    from: Joi.string().allow(''),
+    fromMe: Joi.boolean(),
+}).unknown(true);
+const pollVoteSchema = Joi.object({
+    event: Joi.string().valid('poll.vote').required(),
+    session: Joi.string().required(),
+    payload: Joi.object({
+        poll: destinationSchema.required(),
+        vote: destinationSchema.keys({
+            from: Joi.string().required(),
+            selectedOptions: Joi.array().items(Joi.string()).required(),
+        }).required(),
+    }).unknown(true).required(),
+}).unknown(true);
+// Event `poll.vote` dari orang lain atas polling yang dikirim nomor bot sendiri. Selain itu null.
+export function extractWahaPollVote(body) {
+    const { error, value } = pollVoteSchema.validate(body);
+    if (error) return null;
+    const { poll, vote } = value.payload;
+    if (vote.fromMe || poll.fromMe !== true) return null;
+    return {
+        session: value.session,
+        voteId: vote.id,
+        pollKey: messageKeyId(poll.id),
+        from: vote.from,
+        selectedOptions: vote.selectedOptions,
+    };
+}
+// Id pesan WhatsApp mentah dari id berseri WAHA `{fromMe}_{chatId}_{id}[_{participant}]`, atau id
+// itu sendiri bila sudah bentuk pendek. Chat id bisa berbeda (@c.us lawan @lid) antara jawaban
+// sendPoll dan event poll.vote, jadi pencocokan polling memakai bagian id saja.
+export function messageKeyId(serialized) {
+    const parts = String(serialized ?? '').split('_');
+    return parts.length >= 3 && (parts[0] === 'true' || parts[0] === 'false') ? parts[2] : String(serialized ?? '');
+}
 // 'c.us' = bentuk nomor telepon, 'lid' = id tersamar WhatsApp, 'other' = grup, status, saluran, dst.
 export function chatKind(from) {
     const m = /^[^@\s]+@(c\.us|lid)$/.exec(String(from));
@@ -48,6 +85,13 @@ export function createWahaClient({ baseURL, apiKey, session = 'default', timeout
     return {
         async sendText(chatId, text) {
             await http.post('/api/sendText', { session, chatId, text }, { headers });
+        },
+        // Polling satu pilihan; mengembalikan id pesan mentah polling (lihat messageKeyId), atau null.
+        async sendPoll(chatId, { name, options }) {
+            const res = await http.post('/api/sendPoll',
+                { session, chatId, poll: { name, options, multipleAnswers: false } }, { headers });
+            const id = messageKeyId(res.data?.id);
+            return id || null;
         },
         // Nomor (hanya angka) untuk id @lid, atau null. Tidak pernah melempar galat.
         async resolveLid(lid) {

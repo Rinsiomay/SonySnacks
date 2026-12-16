@@ -31,6 +31,9 @@ export const PROFILE_UNAVAILABLE_REPLY = 'Maaf, informasi itu belum tersedia.';
 export const AI_FAILURE_REPLY = 'Layanan AI belum tersedia. Tidak ada data berubah. Coba lagi nanti, atau catat lewat web.';
 export const CONFIRM_PROMPT = 'Balas YA untuk simpan atau BATAL untuk membatalkan.';
 export const CANCELLED_REPLY = 'Dibatalkan. Tidak ada data berubah.';
+// Pilihan pada polling konfirmasi yang ringkasannya sudah diganti, disimpan, dibatalkan, atau kedaluwarsa.
+export const POLL_STALE_REPLY = 'Polling itu sudah tidak berlaku, jadi tidak ada data berubah. '
+    + 'Pakai polling atau balasan untuk ringkasan terbaru.';
 export const DRAFT_EXPIRED_REPLY = 'Ringkasan penjualan sudah kedaluwarsa (lebih dari 10 menit). '
     + 'Tidak ada data berubah. Kirim ulang pesan penjualannya.';
 export const SALE_WEB_HINT = 'Silakan catat penjualan lewat web (Catat Penjualan).';
@@ -59,6 +62,7 @@ const MISSING_QUESTION = {
     penerima: "ke siapa (atau ketik 'langsung')",
 };
 // Daftar kata persetujuan tetap, sama untuk penjualan dan barang masuk (kontrak §12 butir 4).
+const CONFIRMABLE_KINDS = new Set(['penjualan', 'barang_masuk']);
 const YES_WORDS = new Set(['ya', 'y', 'ok', 'oke', 'setuju', 'simpan']);
 const NO_WORDS = new Set(['tidak', 'batal', 'gak', 'nggak']);
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -512,7 +516,15 @@ export function createBotConversation({
         console.info(JSON.stringify({ event: 'bot_message', at: new Date().toISOString(), ...fields }));
     }
     // trace menampung hasil penerjemah untuk log pesan ini saja (aman untuk pesan yang berjalan bersamaan).
-    async function reply({ messageId, sender, text }, trace = {}) {
+    async function reply({ messageId, sender, text, confirmDraftId }, trace = {}) {
+        // Pilihan polling (WAHA) hanya berlaku untuk draf yang dikonfirmasi polling itu.
+        if (confirmDraftId !== undefined) {
+            const pending = memory.getDraft(sender);
+            if (!pending || !CONFIRMABLE_KINDS.has(pending.kind) || pending.draftId !== confirmDraftId) {
+                return POLL_STALE_REPLY;
+            }
+            return answerDraft(sender, pending, text);
+        }
         if (text.trim().toLowerCase() === '/start') return START_REPLY;
         const businessDate = today();
         const draft = memory.getDraft(sender);
@@ -591,21 +603,35 @@ export function createBotConversation({
             ms: Date.now() - started,
         });
         if (answer) memory.rememberUserMessage?.(message.sender, message.text);
-        return answer;
+        return { reply: answer, confirm: pendingConfirmation(message.sender, answer) };
+    }
+    // Draf yang sedang menunggu YA/BATAL bila balasan ini meminta konfirmasi, atau null.
+    // Dibaca di dalam antrean per pengirim, jadi selalu draf yang ringkasannya ada di balasan ini.
+    function pendingConfirmation(sender, answer) {
+        if (typeof answer !== 'string' || !answer.endsWith(CONFIRM_PROMPT)) return null;
+        const draft = memory.getDraft(sender);
+        if (!draft || !CONFIRMABLE_KINDS.has(draft.kind) || memory.now() > draft.expiresAt) return null;
+        return { draftId: draft.draftId, kind: draft.kind };
+    }
+    // { reply, confirm }: reply teks balasan atau null; confirm { draftId, kind } bila balasan meminta YA/BATAL.
+    // message.confirmDraftId (opsional) menandai jawaban dari polling konfirmasi untuk draf itu.
+    async function handleDetailed(message) {
+        const { sender } = message;
+        const previous = inFlight.get(sender) ?? Promise.resolve();
+        // Klarifikasi harga, penggantian draf, dan YA harus diproses berurutan per pengirim.
+        const current = previous.catch(() => {}).then(() => handleOne(message));
+        inFlight.set(sender, current);
+        try {
+            return await current;
+        } finally {
+            if (inFlight.get(sender) === current) inFlight.delete(sender);
+        }
     }
     return {
+        handleDetailed,
         // Mengembalikan teks balasan, atau null bila tidak perlu membalas.
         async handle(message) {
-            const { sender } = message;
-            const previous = inFlight.get(sender) ?? Promise.resolve();
-            // Klarifikasi harga, penggantian draf, dan YA harus diproses berurutan per pengirim.
-            const current = previous.catch(() => {}).then(() => handleOne(message));
-            inFlight.set(sender, current);
-            try {
-                return await current;
-            } finally {
-                if (inFlight.get(sender) === current) inFlight.delete(sender);
-            }
+            return (await handleDetailed(message)).reply;
         },
     };
 }

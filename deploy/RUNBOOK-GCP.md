@@ -37,7 +37,7 @@ WAHA di laptop memanggil api di laptop lewat `host.docker.internal`. Pakai nomor
      -e WAHA_API_KEY=kunci-waha-lokal `
      -e WHATSAPP_START_SESSION=default `
      -e WHATSAPP_HOOK_URL=http://host.docker.internal:3001/api/v1/webhooks/waha `
-     -e WHATSAPP_HOOK_EVENTS=message `
+     -e WHATSAPP_HOOK_EVENTS=message,poll.vote `
      -e WHATSAPP_HOOK_HMAC_KEY=kunci-hmac-lokal `
      devlikeapro/waha
    ```

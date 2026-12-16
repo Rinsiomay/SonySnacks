@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 // Penyimpanan sementara bot di memori proses Express (keputusan AI-02 Q-AI-2):
 // draf penjualan per nomor pemilik dan id pesan yang sudah diproses, umur 10 menit
 // (masa berlaku preview kontrak §6). Hilang saat restart, hanya untuk satu proses.
@@ -31,8 +32,10 @@ export function createBotMemory({
         getDraft(sender) {
             return drafts.get(sender) ?? null;
         },
+        // Setiap draf baru mendapat draftId unik, supaya konfirmasi lewat polling WAHA terikat
+        // ke ringkasan yang benar-benar dilihat pemilik.
         setDraft(sender, draft) {
-            const stored = { ...draft, expiresAt: now() + ttlMs };
+            const stored = { ...draft, draftId: randomUUID(), expiresAt: now() + ttlMs };
             drafts.set(sender, stored);
             return stored;
         },
