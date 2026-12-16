@@ -317,6 +317,8 @@ salah catat gimana benerinnya?", atau "barang kadaluarsa dicatat gimana?". Kode 
 4. **Pagar:** bila Gemini menyatakan tidak ada, bot menjawab "info itu belum ada" dan tidak menebak. Bila Gemini
    gagal atau kuota habis, bot mengutip bagian teratas apa adanya, tetapi hanya bila bagian itu cocok kuat dengan
    pertanyaan. Stok, harga, omzet, dan laba tidak ada di dokumen dan tidak pernah dikirim ke model.
+   Selama baris `Status:` di dokumen masih DRAF, setiap jawaban diberi tanda "Catatan ini masih draf dan belum
+   disetujui Mas Sony."; tanda itu hilang sendiri setelah statusnya diganti.
 
 Evaluasi ([`eval/hasil-eval-rag.md`](../api/eval/hasil-eval-rag.md), `node eval/run-eval-rag.mjs`): 28 pertanyaan,
 18 ada jawabannya di dokumen dan 10 sengaja tidak ada (jam buka, hari libur, minimal order, *prompt injection*, angka

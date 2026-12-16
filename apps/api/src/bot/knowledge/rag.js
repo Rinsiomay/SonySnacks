@@ -8,7 +8,7 @@
 // Tidak ada stok, harga, omzet, laba, atau balasan bot berangka yang ikut terkirim.
 import axios from 'axios';
 import { LlmError } from '../nlu/llm.js';
-import { loadKnowledge, retrieve } from './knowledge.js';
+import { isDraft, loadKnowledge, readKnowledgeFile, retrieve } from './knowledge.js';
 
 export const PROFILE_NOT_FOUND_REPLY = 'Maaf, info itu belum ada di catatan profil dan SOP bot, jadi saya tidak '
     + 'mau menebak. Catatannya bisa ditambah lewat tim pengembang.';
@@ -91,14 +91,24 @@ export function createGeminiProfileComposer({ apiKey, models, timeoutMs = 8000, 
     };
 }
 
+export const DRAFT_NOTE = 'Catatan ini masih draf dan belum disetujui Mas Sony.';
 const quote = (section) => `Dari catatan "${section.title}":\n${section.text}`;
 const sourceLine = (sections) => `(Sumber: ${sections.map((s) => s.title).join('; ')})`;
 
 // mode: 'llm' (disusun Gemini dari catatan), 'kutipan' (cadangan tanpa LLM), atau 'tidak_ada'.
-export function createProfileAnswerer({ composer = null, sections = loadKnowledge(), limit = 3 } = {}) {
+// draft: tandai jawaban sebagai bahan awal selama dokumen belum disetujui (baris "Status: DRAF" di berkas).
+export function createProfileAnswerer({
+    composer = null, sections = loadKnowledge(), limit = 3, draft = isDraft(readKnowledgeFile()),
+} = {}) {
+    const mark = (res) => (draft && res.mode !== 'tidak_ada'
+        ? { ...res, answer_text: `${res.answer_text}\n${DRAFT_NOTE}` }
+        : res);
     return {
         sections,
         async answer(question) {
+            return mark(await this.answerRaw(question));
+        },
+        async answerRaw(question) {
             const hits = retrieve(question, sections, { limit });
             const notFound = { answer_text: PROFILE_NOT_FOUND_REPLY, sources: [], mode: 'tidak_ada' };
             if (hits.length === 0) return notFound;

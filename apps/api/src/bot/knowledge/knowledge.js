@@ -76,8 +76,18 @@ export function businessProfileSection(env = process.env) {
     };
 }
 
+// Dokumen masih draf selama baris "Status:" di bagian atas (sebelum "##" pertama) memuat kata DRAF.
+// Selama draf, jawaban bot diberi tanda bahwa isinya belum disetujui Mas Sony.
+export function isDraft(markdown) {
+    const head = String(markdown).split(/^## /m)[0];
+    return /^Status:.*\bDRAF\b/im.test(head);
+}
+export function readKnowledgeFile() {
+    return readFileSync(KNOWLEDGE_PATH, 'utf8');
+}
+
 export function loadKnowledge({ env = process.env, markdown } = {}) {
-    const sections = parseKnowledge(markdown ?? readFileSync(KNOWLEDGE_PATH, 'utf8'));
+    const sections = parseKnowledge(markdown ?? readKnowledgeFile());
     const profile = businessProfileSection(env);
     return profile ? [profile, ...sections] : sections;
 }

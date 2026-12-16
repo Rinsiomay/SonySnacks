@@ -2,9 +2,12 @@
 // penerjemah bot. Tanpa database dan tanpa jaringan.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { businessProfileSection, loadKnowledge, parseKnowledge, retrieve, tokenize } from '../src/bot/knowledge/knowledge.js';
 import {
-    buildRagRequest, createGeminiProfileComposer, createProfileAnswerer, parseRagResponse, PROFILE_NOT_FOUND_REPLY,
+    businessProfileSection, isDraft, loadKnowledge, parseKnowledge, readKnowledgeFile, retrieve, tokenize,
+} from '../src/bot/knowledge/knowledge.js';
+import {
+    buildRagRequest, createGeminiProfileComposer, createProfileAnswerer, DRAFT_NOTE, parseRagResponse,
+    PROFILE_NOT_FOUND_REPLY,
 } from '../src/bot/knowledge/rag.js';
 import { createLocalInterpreter, PROFILE_NOT_READY } from '../src/bot/nlu/interpreter.js';
 import { LlmError } from '../src/bot/nlu/llm.js';
@@ -73,7 +76,7 @@ test('retrieve: frasa kata kunci harus cocok utuh untuk dianggap kuat ("minggu" 
 
 test('answerer: jawaban Gemini dipakai bila menyebut sumber yang ikut diambil', async () => {
     let seen;
-    const answerer = createProfileAnswerer({
+    const answerer = createProfileAnswerer({ draft: false,
         sections,
         composer: { async compose(input) {
             seen = input;
@@ -90,7 +93,7 @@ test('answerer: jawaban Gemini dipakai bila menyebut sumber yang ikut diambil', 
 });
 
 test('answerer: ada_jawaban=false menjadi "belum ada info", tidak mengarang', async () => {
-    const answerer = createProfileAnswerer({
+    const answerer = createProfileAnswerer({ draft: false,
         sections, composer: { compose: async () => ({ ada_jawaban: false, jawaban: '', sumber: [] }) },
     });
     const res = await answerer.answer('jam buka gudang jam berapa?');
@@ -100,13 +103,13 @@ test('answerer: ada_jawaban=false menjadi "belum ada info", tidak mengarang', as
 
 test('answerer: tanpa bagian yang cocok, Gemini tidak dipanggil', async () => {
     let called = false;
-    const answerer = createProfileAnswerer({ sections, composer: { compose: async () => { called = true; } } });
+    const answerer = createProfileAnswerer({ draft: false, sections, composer: { compose: async () => { called = true; } } });
     assert.equal((await answerer.answer('berdiri tahun berapa')).mode, 'tidak_ada');
     assert.equal(called, false);
 });
 
 test('answerer: sumber yang tidak ikut diambil tidak dipercaya, turun ke kutipan', async () => {
-    const answerer = createProfileAnswerer({
+    const answerer = createProfileAnswerer({ draft: false,
         sections,
         composer: { compose: async () => ({ ada_jawaban: true, jawaban: 'Buka jam 8.', sumber: ['jam-buka'] }) },
     });
@@ -118,7 +121,7 @@ test('answerer: sumber yang tidak ikut diambil tidak dipercaya, turun ke kutipan
 });
 
 test('answerer: Gemini gagal -> kutip bagian kuat, atau belum ada info bila tidak ada yang kuat', async () => {
-    const answerer = createProfileAnswerer({
+    const answerer = createProfileAnswerer({ draft: false,
         sections, composer: { compose: async () => { throw new LlmError('LLM gagal (m: 429)'); } },
     });
     const strong = await answerer.answer('kapan stok bulanan dihitung');
@@ -127,6 +130,16 @@ test('answerer: Gemini gagal -> kutip bagian kuat, atau belum ada info bila tida
     assert.deepEqual(strong.sources, ['stok-bulanan-hitung-stok-fisik']);
     const weak = await answerer.answer('hari minggu buka ga?');
     assert.equal(weak.mode, 'tidak_ada');
+});
+
+test('dokumen berstatus DRAF: jawaban diberi tanda belum disetujui, "belum ada info" tidak', async () => {
+    assert.equal(isDraft(readKnowledgeFile()), true);
+    assert.equal(isDraft('# x\nStatus: disetujui Mas Sony 20 Des 2026\n\n## A\nisi'), false);
+    const composer = { compose: async () => ({ ada_jawaban: true, jawaban: 'Tidak ada.', sumber: ['tutup-buku'] }) };
+    const answered = await createProfileAnswerer({ sections, composer }).answer('ada tutup buku ga');
+    assert.ok(answered.answer_text.endsWith(`\n${DRAFT_NOTE}`));
+    const none = await createProfileAnswerer({ sections, composer }).answer('berdiri tahun berapa');
+    assert.equal(none.answer_text, PROFILE_NOT_FOUND_REPLY);
 });
 
 test('buildRagRequest: hanya pertanyaan dan catatan yang dikirim, keluaran JSON terstruktur', () => {
