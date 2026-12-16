@@ -28,7 +28,7 @@ $env:SONY_SNACK_CATALOG_DEMO = '1'
 npm run dev -- --hostname 127.0.0.1
 ```
 
-Mode ini memakai enam produk contoh saat `SONY_SNACK_API_ORIGIN` kosong. Pilih produk dari katalog untuk membuka dialog. Salin URL `/produk/[id]` dan buka di tab baru untuk melihat detail langsung. Coba ID yang tidak ditemukan untuk memeriksa tautan kembali ke katalog.
+Mode ini memakai enam produk contoh saat `SONY_SNACK_API_ORIGIN` kosong. Katalog dan detail menampilkan penanda bahwa isinya contoh. Pilih produk dari katalog untuk membuka dialog. Salin URL `/produk/[id]` dan buka di tab baru untuk melihat detail langsung. Coba ID yang tidak ditemukan untuk memeriksa tautan kembali ke katalog.
 
 Di HP, coba tautan **Lihat katalog** dari hero dan **Katalog** dari header, lalu pastikan judul katalog terlihat penuh. Coba juga masuk ke detail dengan Tab dan Enter, lalu tekan Escape untuk kembali ke kartu produk. Jika pengaturan Kurangi Gerakan aktif atau WebGL gagal, landing menampilkan satu frame basreng dari model 3D dengan akses langsung ke katalog. Tampilan statis melewati pemuatan tekstur 3D dan pemutaran lagu.
 
@@ -36,7 +36,23 @@ Untuk menguji lagu asli dalam demo lokal, simpan file dari arsip di `public/land
 
 Untuk menguji API, isi `SONY_SNACK_API_ORIGIN` dengan origin Express, misalnya `http://127.0.0.1:3001`, sebelum menjalankan mode pengembangan atau membuat build. Konfigurasi web meneruskan permintaan foto produk ke Express. Katalog membaca produk aktif, termasuk stok nol. WhatsApp dan Maps baru bisa dibuka setelah `GET /public/business-profile` menyediakan kontak resmi.
 
-Screenshot build produksi mencakup [landing desktop](docs/fs-02/landing-1440.png), [katalog di HP](docs/fs-02/katalog-390.png), dan [tampilan dengan Kurangi Gerakan](docs/fs-02/kurangi-gerakan-390.png).
+Produk tanpa foto memakai ilustrasi sesuai jenis camilannya: basreng, kacang, keripik, kerupuk, atau makaroni. Jenis dibaca dari nama produk di `src/lib/snack-kind.ts` karena respons publik tidak memuat kategori. Nama lain memakai gambar kemasan umum.
+
+Dua env web melengkapi kartu **Lokasi & Kontak**. Keduanya opsional dan dibaca saat halaman diminta.
+
+| Env | Isi | Bila kosong |
+| --- | --- | --- |
+| `SONY_SNACK_PUBLIC_HOURS` | Jam operasional gudang | Baris jam tidak ditampilkan |
+| `SONY_SNACK_PUBLIC_CITY` | Keterangan kecil di bawah alamat | Tertulis "Alamat gudang" |
+
+### Menyalakan katalog asli
+
+1. Di API, isi kelima env `PUBLIC_*` pada [`.env.example`](../api/.env.example). Profil dibalas `404` selama ada satu yang kosong atau tidak sah.
+2. Periksa produk aktif di database. Katalog menampilkan isi database, bukan produk contoh.
+3. Di web, isi `SONY_SNACK_API_ORIGIN` dan hapus `SONY_SNACK_CATALOG_DEMO`, lalu build ulang. Origin API dibaca saat build untuk meneruskan foto dan panggilan `/api/v1`.
+4. Pastikan `ALLOWED_ORIGINS` di API memuat setiap alamat web yang dipakai pengelola untuk masuk, termasuk domain khusus.
+
+Screenshot build produksi mencakup [landing desktop](docs/fs-02/landing-1440.png), [katalog desktop](docs/fs-02/katalog-1440.png), [katalog di HP](docs/fs-02/katalog-390.png), [detail produk](docs/fs-02/detail-390.png), dan [tampilan dengan Kurangi Gerakan](docs/fs-02/kurangi-gerakan-390.png).
 
 ## Demo FS-03
 

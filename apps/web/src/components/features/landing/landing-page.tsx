@@ -11,7 +11,7 @@ import { generalInquiryMessage, whatsappHref } from "@/lib/whatsapp-link";
 import { ContactAction } from "./contact-action";
 import styles from "./landing.module.css";
 import { LandingMotion } from "./landing-motion";
-import { ProductCatalog } from "./product-catalog";
+import { demoNotice, ProductCatalog } from "./product-catalog";
 
 const HERO_ID = "landing-hero";
 const CLOSING_ID = "landing-penutup";
@@ -47,6 +47,7 @@ interface LandingPageProps {
 
 export function LandingPage({ products, contact, demo, audioSrc }: LandingPageProps) {
   const chatHref = contact ? whatsappHref(contact.whatsapp_number, generalInquiryMessage) : null;
+  const hours = process.env.SONY_SNACK_PUBLIC_HOURS?.trim();
   const primary = buttonClassName({ className: `text-[15px] ${styles.ctaButton}` });
   const secondary = buttonClassName({ variant: "secondary", className: `text-[15px] ${styles.ctaButton}` });
 
@@ -126,7 +127,7 @@ export function LandingPage({ products, contact, demo, audioSrc }: LandingPagePr
             <h2 id="katalog-judul">
               Camilan yang <em>siap kamu stok.</em>
             </h2>
-            <p>{demo ? "Data contoh untuk review lokal." : "Ketuk produk untuk lihat detail dan tanya langsung via WhatsApp."}</p>
+            <p>{demo ? demoNotice : "Ketuk produk untuk lihat detail dan tanya langsung via WhatsApp."}</p>
           </div>
           <ProductCatalog products={products} />
         </section>
@@ -185,13 +186,15 @@ export function LandingPage({ products, contact, demo, audioSrc }: LandingPagePr
                   <small>Kontak pemesanan</small>
                 </span>
               </li>
-              <li>
-                <Clock size={20} aria-hidden="true" />
-                <span>
-                  <b>{process.env.SONY_SNACK_PUBLIC_HOURS || "Jam operasional belum tersedia"}</b>
-                  <small>Jam operasional gudang</small>
-                </span>
-              </li>
+              {hours && (
+                <li>
+                  <Clock size={20} aria-hidden="true" />
+                  <span>
+                    <b>{hours}</b>
+                    <small>Jam operasional gudang</small>
+                  </span>
+                </li>
+              )}
             </ul>
             <div className={styles.actions}>
               <ContactAction href={contact?.maps_url} className={primary}>

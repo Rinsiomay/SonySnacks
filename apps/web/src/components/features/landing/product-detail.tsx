@@ -4,12 +4,12 @@ import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 
 import { buttonClassName } from "@/components/shared/button";
-import { getPublicBusinessProfile, getPublicProduct } from "@/lib/public-catalog";
+import { getPublicBusinessProfile, getPublicProduct, isCatalogDemo } from "@/lib/public-catalog";
 import { productInquiryMessage, whatsappHref } from "@/lib/whatsapp-link";
 
 import { ContactAction } from "./contact-action";
 import styles from "./landing.module.css";
-import { emptyDescription, ProductPhoto } from "./product-catalog";
+import { demoNotice, emptyDescription, ProductPhoto } from "./product-catalog";
 
 export function ProductDetailPage({ children }: { children: ReactNode }) {
   return (
@@ -52,6 +52,7 @@ export async function ProductDetail({ id, inDialog = false }: { id: string; inDi
       <p className={styles.kicker}>Katalog Sony Snack</p>
       <Heading id="detail-produk-judul" className={styles.detailTitle}>{product.name}</Heading>
       <p className={styles.detailDescription}>{product.description || emptyDescription}</p>
+      {isCatalogDemo() && <p className={styles.note}>{demoNotice}</p>}
       <p className={styles.note}>
         {contact ? "Harga dan ketentuan pemesanan dibicarakan langsung, karena bisa berbeda untuk tiap pembeli." : "Nomor WhatsApp Sony Snack belum tersedia."}
       </p>
