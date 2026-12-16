@@ -225,6 +225,7 @@ export function createApiRouter({ prisma, bot, salePreviews = defaultSalePreview
     const wahaController = createWahaWebhookController({ prisma, bot, salePreviews });
 
     // Katalog publik (FS-02)
+    router.get('/public/business-profile', publicController.businessProfile);
     router.get('/public/products', validateQuery(listQuerySchema), publicController.listProducts);
     router.get('/public/products/:id', validateParams(idParamSchema), publicController.detailProduct);
 

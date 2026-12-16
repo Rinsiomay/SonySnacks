@@ -7,6 +7,7 @@ import { SESSION_COOKIE } from '../utils/session.js';
 // Ringkasan per route. Route yang terpasang tetapi tidak ada di sini tetap terdokumentasi (tanpa ringkasan),
 // dan test/openapi.test.js gagal supaya penambah route ikut menulis ringkasannya.
 export const ROUTE_META = {
+    'GET /public/business-profile': ['Katalog publik', 'Profil usaha dan kontak WhatsApp publik dari konfigurasi server (§2)'],
     'GET /public/products': ['Katalog publik', 'Daftar produk yang tampil di katalog (§2)'],
     'GET /public/products/{id}': ['Katalog publik', 'Detail produk katalog (§2)'],
     'POST /auth/login': ['Autentikasi', 'Login pengelola; sesi disimpan di cookie (§2)'],
