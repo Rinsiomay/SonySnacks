@@ -1,6 +1,6 @@
 # Staging satu paket
 
-Paket ini untuk staging. Hosting produksi (keputusan ketua tim 15 Desember 2026, tugas deploy H-05): frontend di Vercel, backend/bot/ai-service/WAHA di Google Cloud, database tetap Supabase. Kapso resmi dinyatakan tidak dapat dipakai, WAHA jalur produksi WhatsApp, Telegram fallback terakhir.
+Paket ini untuk staging. Hosting produksi (keputusan ketua tim 15 Desember 2026, tugas deploy H-05): frontend di Vercel, backend/bot/ai-service/WAHA dan job peramalan harian di Google Cloud, database tetap Supabase. Kapso resmi dinyatakan tidak dapat dipakai, WAHA jalur produksi WhatsApp, Telegram fallback terakhir.
 
 Satu mesin menjalankan semuanya dengan Docker Compose:
 
@@ -70,7 +70,7 @@ docker compose -f deploy/compose.yml --env-file deploy/.env logs -f api | grep b
 `outcome: "ai_unavailable"` berarti model utama dan cadangan sama-sama gagal; itu yang perlu dipantau.
 ## Produksi GCP (H-05)
 
-Satu VM Google Compute Engine menjalankan api (termasuk bot), ai-service, WAHA, dan Caddy melalui `compose.gcp.yml`. Database tetap Supabase dan web tetap Vercel. Perkiraan produksi mengikuti serah berkas Data Science untuk impor tiap Minggu 23:30 WIB dan akhir bulan sesuai Q-05. Otomatisasi harian menunggu persetujuan Data Science.
+Satu VM Google Compute Engine menjalankan api (termasuk bot), ai-service, WAHA, job peramalan harian, dan Caddy melalui `compose.gcp.yml`. Database tetap Supabase dan web tetap Vercel. Job peramalan harian buatan Faried disahkan ketua tim 16 Desember 2026 sebagai jalur pembaruan perkiraan produksi ke `revenue_forecasts`, menggantikan serah berkas mingguan Data Science dan impor Ridho; tim DS dikabari, bukan lagi penentu persetujuan. Ambang dan aturan pemilihan perkiraan Q-05 yang lain tetap.
 
 | Berkas | Isi |
 |---|---|

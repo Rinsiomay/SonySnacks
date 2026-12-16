@@ -190,8 +190,8 @@ Penerimaan manual mengikuti wizard satu produk. Pratinjau jumlah pada UI memakai
 - **Lihat transaksi** membuka filter `from`, `to` yang sama dengan `type=penjualan`. **Cetak rekap** memakai hasil rekap yang sudah dimuat, profil usaha, dan tata letak A4 di frontend. Cetak mempertahankan periode dan angka yang sedang ditinjau. Tidak ada tutup buku: transaksi dapat ditulis dan dikoreksi kapan saja, laporan memakai rentang tanggal bebas.
 - Analitik memakai pendapatan rupiah. Definisi setelah diskon = penjualan bersih sebelum dikurangi modal; histori dengan definisi kotor atau belum diketahui perlu dipetakan sebelum digabung. Tetapkan satu sumber per hari dan tanggal mulai operasional melalui konfigurasi. Sebelum cakupan operasional, gunakan satu sumber historis yang disetujui dan sepadan definisinya. Mulai tanggal cakupan operasional, gunakan transaksi operasional, termasuk hari nol yang cakupannya terverifikasi. Hari tanpa cakupan ditandai sebagai data absen. Koreksi tercermin melalui transaksi terbaru. Rekap dan riwayat transaksi tetap membaca data operasional.
 - `data_mode` bernilai `actual` atau `dummy`. Seri dummy hanya dipakai di lingkungan demo dan dipisahkan dari angka aktual. `source` periode di seri bisa `operational`, `historical`, `combined`, `dummy`, atau `missing`. `revenue` per periode bernilai `null` jika periode belum punya cakupan penuh. Pada kondisi itu, tampilkan jeda pada grafik dan nilai belum tersedia di tabel. Total pendapatan untuk rentang juga `null` jika ada cakupan yang belum lengkap. Agregasi mingguan mulai Senin. Kelompok pertama/terakhir dipotong sesuai rentang tanggal yang dipilih.
-- Proyeksi yang ditampilkan untuk tiap horizon adalah baris tersimpan yang periodenya belum berakhir (tanggal selesai periode >= hari ini di zona usaha), dipilih yang paling awal; biasanya baris itu adalah perkiraan minggu dan bulan berjalan dari impor terakhir. Bila tidak ada baris yang memenuhi, statusnya mengikuti data tersimpan. Status `available` memuat nilai dan tanggal pembaruan. `insufficient_data` atau `not_configured` memuat `revenue: null` serta `reason`. Tren tetap tersedia saat proyeksi belum bisa dibuat.
-- `method` pada `forecasts[]` adalah label sumber estimasi yang ditampilkan ke pengelola, misalnya nama model terpilih atau `baseline_rata_rata_bergerak` bila nilai berasal dari baseline sesuai FR-15. Hasil perkiraan disimpan di tabel `revenue_forecasts` pada ERD dan diperbarui oleh proses tim data, bukan dihitung ulang saat dashboard meminta. Jalur penulisannya mengikuti aturan repo bahwa hanya apps/api yang menulis ke database: tim data menjalankan model dan menyerahkan hasilnya sebagai berkas JSON, lalu script impor di apps/api yang memasukkannya ke `revenue_forecasts`; impor mingguan dijalankan sisi FS mengikuti jadwal Q-05.
+- Proyeksi yang ditampilkan untuk tiap horizon adalah baris tersimpan yang periodenya belum berakhir (tanggal selesai periode >= hari ini di zona usaha), dipilih yang paling awal; biasanya baris itu adalah perkiraan minggu dan bulan berjalan dari pembaruan job harian terakhir. Bila tidak ada baris yang memenuhi, statusnya mengikuti data tersimpan. Status `available` memuat nilai dan tanggal pembaruan. `insufficient_data` atau `not_configured` memuat `revenue: null` serta `reason`. Tren tetap tersedia saat proyeksi belum bisa dibuat.
+- `method` pada `forecasts[]` adalah label sumber estimasi yang ditampilkan ke pengelola, misalnya nama model terpilih atau `baseline_rata_rata_bergerak` bila nilai berasal dari baseline sesuai FR-15. Hasil perkiraan disimpan di tabel `revenue_forecasts` pada ERD dan diperbarui oleh job peramalan harian, bukan dihitung ulang saat dashboard meminta. Jalur penulisannya mengikuti aturan repo bahwa hanya apps/api yang menulis ke database: job harian buatan Faried, disahkan ketua tim 16 Desember 2026 sebagai jalur pembaruan produksi menggantikan serah berkas mingguan DS dan impor Ridho, memanggil model DS di ai-service dan menulis hasilnya ke `revenue_forecasts` (rincian di bagian 12).
 
 ## 10. Aturan skema dan contoh pengujian
 
@@ -334,12 +334,12 @@ ditambah tiga intent dan satu field:
 
 ### Express ke ai-service: perkiraan omzet
 
-Melengkapi bagian 9. Bentuk endpoint di bawah sudah terpasang, tetapi job peramalan harian
-(`scripts/forecast-job.mjs --daily`, sekali sehari pada jam `FORECAST_JOB_HOUR` WIB) hanya boleh menjadi
-jalur pembaruan `revenue_forecasts` bila tim Data Science menyetujui perubahan proses dari serah berkas
-mingguan (keputusan ketua tim 14 Desember 2026). Sebelum persetujuan itu, proses yang berlaku adalah
-tim data menyerahkan berkas hasil model dan Ridho mengimpornya mingguan sesuai Q-05. Job ini memanggil
-model DS yang dilayani ai-service. Yang menulis database tetap apps/api.
+Melengkapi bagian 9. Job peramalan harian (`scripts/forecast-job.mjs --daily`, sekali sehari pada jam
+`FORECAST_JOB_HOUR` WIB) disahkan ketua tim 16 Desember 2026 sebagai jalur pembaruan perkiraan produksi
+ke `revenue_forecasts`, menggantikan proses mingguan DS serah berkas dan Ridho impor. Tim DS dikabari,
+bukan lagi penentu persetujuan. Job berjalan di Google Cloud bersama api, ai-service, dan WAHA dalam
+H-05, memanggil model DS yang dilayani ai-service. Yang menulis database tetap apps/api. Ambang dan
+aturan pemilihan perkiraan Q-05 yang lain tetap.
 
 | Method dan route | Request | Respons |
 |---|---|---|
