@@ -62,11 +62,14 @@ Kata kunci yang biasa muncul: `stok`, `sisa`, `ada`, `masih`, `tinggal`, `brp`/`
 - Jawaban hanya dari RAG. Bila dokumen RAG tidak memuat jawabannya, bot menyatakan tidak tahu dan **tidak mengarang**.
 - Pertanyaan tentang angka yang berubah-ubah (stok, harga, omzet, laba) tidak pernah dijawab dari RAG.
 - Dokumen RAG: `apps/api/src/bot/knowledge/profil-sop.md` (profil usaha dan SOP pengelola), ditambah alamat dan
-  kontak dari konfigurasi `PUBLIC_*` yang sama dengan katalog publik. Mesin bawaan di Express mencari 3 bagian
-  yang paling cocok dengan kata kunci, lalu Gemini menyusun jawaban hanya dari bagian itu dan menyebut sumbernya.
+  kontak dari konfigurasi `PUBLIC_*` yang sama dengan katalog publik. Mesin bawaan di Express mengambil 3 bagian
+  terdekat lewat pencarian vektor ai-service (embedding Gemini + FAISS, `POST /internal/profile/search`), menambah
+  bagian teratas pencarian kata kunci yang terlewat, lalu Gemini menyusun jawaban hanya dari bagian itu dan menyebut
+  sumbernya. Bila ai-service gagal, pencarian kata kunci saja yang dipakai.
   Bila Gemini gagal, bot mengutip bagian teratas apa adanya, tetapi hanya bila pertanyaannya cocok kuat dengan
   judul atau kata kunci bagian itu. Rincian dan evaluasinya di README ai-service §3.
-- Mesin cadangan FastAPI belum memakai dokumen ini dan tetap menjawab "informasi belum tersedia".
+- `POST /internal/interpret` (mesin cadangan FastAPI) belum memakai dokumen ini dan tetap menjawab "informasi belum
+  tersedia".
 
 ### `di_luar_konteks`
 

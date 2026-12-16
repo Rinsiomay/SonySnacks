@@ -288,7 +288,7 @@ konfirmasi 10 menit, dan intent sama persis seperti gerbang WhatsApp yang sudah 
 - Untuk `catat_barang_masuk`, ai-service mengembalikan `items[]` berisi produk, `quantity`, dan `unit` seperti pada penjualan, tanpa penerima: `partner_name_raw` selalu `null`. Harga tidak dibaca dari pesan; pembukuan memakai harga beli tetap produk seperti penerimaan manual di bagian 5.
 - `stock` pada `items[]` wajib terisi bilangan bulat nol atau lebih untuk intent `cek_stok`; untuk intent lain field ini tidak dipakai.
 - `mentioned_date` diisi ai-service dari tanggal yang disebut pesan, termasuk kata relatif seperti "kemarin" yang diubah menjadi tanggal. Express membandingkannya dengan `business_date` untuk aturan tanggal pada butir 6 di bagian Konfirmasi dan penyimpanan. Selama ai-service belum mengisi field ini, Express memakai pemindaian teks pesan sebagai cadangan.
-- Untuk `tanya_profil`, `answer_text` berasal dari RAG atas informasi statis (profil UMKM, SOP). RAG tidak dipakai untuk stok, harga, omzet, atau laba. Mesin bawaan di Express mengisinya dari `apps/api/src/bot/knowledge/profil-sop.md` dan konfigurasi `PUBLIC_*`; bila jawabannya tidak ada di dokumen, `answer_text` berisi kalimat bahwa info belum ada, tidak pernah tebakan. Bentuk respons tidak berubah.
+- Untuk `tanya_profil`, `answer_text` berasal dari RAG atas informasi statis (profil UMKM, SOP). RAG tidak dipakai untuk stok, harga, omzet, atau laba. Mesin bawaan di Express mengisinya dari `apps/api/src/bot/knowledge/profil-sop.md` dan konfigurasi `PUBLIC_*`, dengan pencarian vektor lewat `POST /internal/profile/search` di bawah; bila jawabannya tidak ada di dokumen, `answer_text` berisi kalimat bahwa info belum ada, tidak pernah tebakan. Bentuk respons tidak berubah.
 - Untuk `di_luar_konteks`, `items[]` kosong dan Express membalas penolakan sopan.
 - Ai-service tidak menulis apa pun ke database pada jalur mana pun.
 
@@ -331,6 +331,28 @@ ditambah tiga intent dan satu field:
 - Bila Gemini gagal, terlalu lambat (batas 8 detik), atau kuotanya habis (429), Express mencoba model cadangan.
   Bila cadangan juga gagal, perilakunya sama dengan `503 AI_UNAVAILABLE` di atas: pemilik menerima "Layanan AI
   belum tersedia. Tidak ada data berubah."
+
+### Express ke ai-service: pencarian vektor RAG profil usaha dan SOP
+
+Disahkan ketua tim 16 Desember 2026 (pilihan "FAISS di ai-service + embedding Gemini") supaya RAG `tanya_profil`
+memakai embedding model dan vector database. Express tetap yang menyusun jawaban; ai-service hanya mencari bagian
+catatan yang paling mirip.
+
+| Method dan route | Request | Respons |
+|---|---|---|
+| `POST /internal/profile/search` | `question` (pesan pengelola, nama mitra sudah disamarkan `MITRA_n`, 1–1000 karakter), `sections[]` (1–50 bagian `{ id, title, text }` dari `apps/api/src/bot/knowledge/profil-sop.md` ditambah alamat dan kontak dari `PUBLIC_*`), `limit` (1–5, bawaan 3) | `hits[]` berisi `{ id, score }` urut dari paling mirip (`score` kemiripan kosinus −1 sampai 1), `embedding_model`, dan `vector_store` (`faiss`) |
+
+- Wajib header `X-Internal-Key` seperti endpoint internal lain. Tanpa kunci: `401 INTERNAL_KEY_INVALID`. Body tidak
+  sesuai: `422`.
+- Embedding memakai Gemini (`GEMINI_EMBEDDING_MODEL`, bawaan `gemini-embedding-001`, 768 dimensi, task
+  `RETRIEVAL_DOCUMENT` untuk bagian dan `RETRIEVAL_QUERY` untuk pertanyaan). Indeks FAISS disimpan di memori per
+  sidik jari isi catatan + model, jadi bagian hanya di-embed ulang bila isinya berubah. Tidak ada yang ditulis ke
+  database.
+- Embedding gagal (kunci kosong, kuota, jaringan): `503 AI_UNAVAILABLE`. Express lalu memakai pencarian kata kunci
+  dan tetap menjawab; pemilik tidak melihat kegagalan ini.
+- Express mengirim ke Gemini hasil vektor (paling banyak `limit`) ditambah bagian teratas pencarian kata kunci yang
+  belum ada, paling banyak 5 bagian. Isinya hanya catatan statis: stok, harga, omzet, dan laba tidak pernah lewat
+  endpoint ini.
 
 ### Express ke ai-service: perkiraan omzet
 

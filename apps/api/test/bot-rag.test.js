@@ -9,6 +9,8 @@ import {
     buildRagRequest, createGeminiProfileComposer, createProfileAnswerer, DRAFT_NOTE, parseRagResponse,
     PROFILE_NOT_FOUND_REPLY,
 } from '../src/bot/knowledge/rag.js';
+import { createServer } from 'node:http';
+import { createAiServiceClient } from '../src/clients/ai-service.js';
 import { createLocalInterpreter, PROFILE_NOT_READY } from '../src/bot/nlu/interpreter.js';
 import { LlmError } from '../src/bot/nlu/llm.js';
 
@@ -140,6 +142,90 @@ test('dokumen berstatus DRAF: jawaban diberi tanda belum disetujui, "belum ada i
     assert.ok(answered.answer_text.endsWith(`\n${DRAFT_NOTE}`));
     const none = await createProfileAnswerer({ sections, composer }).answer('berdiri tahun berapa');
     assert.equal(none.answer_text, PROFILE_NOT_FOUND_REPLY);
+});
+
+const okComposer = (sumber) => ({ compose: async ({ passages }) => ({
+    ada_jawaban: true, jawaban: 'Jawaban.', sumber: sumber ?? [passages[0].id], model: 'm1',
+}) });
+
+test('hibrida: bagian kata kunci yang terlewat vektor tetap ikut dikirim ke Gemini', async () => {
+    let passages;
+    const vectorSearch = { search: async () => [{ id: 'perkiraan-pendapatan', score: 0.5 }] };
+    const composer = { compose: async (input) => {
+        passages = input.passages;
+        return { ada_jawaban: true, jawaban: 'Tidak ada.', sumber: ['tutup-buku'] };
+    } };
+    const res = await createProfileAnswerer({ draft: false, sections, composer, vectorSearch }).answer('ada tutup buku ga');
+    assert.equal(passages[0].id, 'perkiraan-pendapatan');
+    assert.ok(passages.some((p) => p.id === 'tutup-buku'));
+    assert.deepEqual(res.sources, ['tutup-buku']);
+});
+
+test('vektor: urutan bagian dari FAISS dipakai dan seluruh catatan dikirim ke ai-service', async () => {
+    let sent;
+    let passages;
+    const vectorSearch = { async search(input) {
+        sent = input;
+        return [{ id: 'koreksi-transaksi', score: 0.81 }, { id: 'tidak-ada', score: 0.7 }, { id: 'tutup-buku', score: 0.5 }];
+    } };
+    const composer = { compose: async (input) => {
+        passages = input.passages;
+        return { ada_jawaban: true, jawaban: 'Lewat web.', sumber: ['koreksi-transaksi'] };
+    } };
+    const res = await createProfileAnswerer({ draft: false, sections, composer, vectorSearch })
+        .answer('barang yang kemarin kecatat kebanyakan gimana');
+    assert.equal(res.retrieval, 'hibrida');
+    assert.deepEqual(passages.slice(0, 2).map((p) => p.id), ['koreksi-transaksi', 'tutup-buku']);
+    assert.ok(passages.length <= 5);
+    assert.equal(sent.sections.length, sections.length);
+    assert.deepEqual(Object.keys(sent.sections[0]), ['id', 'title', 'text']);
+    assert.equal(sent.limit, 3);
+});
+
+test('vektor gagal: kembali ke kata kunci; kutipan cadangan tetap hanya untuk bagian yang cocok kuat', async () => {
+    const down = { search: async () => { throw new Error('ai-service 503'); } };
+    const viaKeyword = await createProfileAnswerer({ draft: false, sections, composer: okComposer(), vectorSearch: down })
+        .answer('ada tutup buku ga');
+    assert.equal(viaKeyword.retrieval, 'kata_kunci_cadangan');
+    assert.deepEqual(viaKeyword.sources, ['tutup-buku']);
+
+    // Vektor selalu mengembalikan bagian terdekat walau tidak relevan; tanpa LLM itu tidak boleh dikutip.
+    const nearest = { search: async () => [{ id: 'perkiraan-pendapatan', score: 0.42 }] };
+    const llmDown = { compose: async () => { throw new LlmError('429'); } };
+    const res = await createProfileAnswerer({ draft: false, sections, composer: llmDown, vectorSearch: nearest })
+        .answer('hari minggu buka ga?');
+    assert.equal(res.retrieval, 'hibrida');
+    assert.equal(res.mode, 'tidak_ada');
+});
+
+test('klien ai-service profileSearch: kunci internal dikirim, jawaban divalidasi', async () => {
+    let seen;
+    let reply = { hits: [{ id: 'tutup-buku', score: 0.9 }], embedding_model: 'gemini-embedding-001', vector_store: 'faiss' };
+    const server = createServer((req, res) => {
+        let body = '';
+        req.on('data', (c) => { body += c; });
+        req.on('end', () => {
+            seen = { url: req.url, key: req.headers['x-internal-key'], body: JSON.parse(body) };
+            res.setHeader('content-type', 'application/json');
+            res.end(JSON.stringify(reply));
+        });
+    });
+    await new Promise((r) => server.listen(0, '127.0.0.1', r));
+    const baseURL = `http://127.0.0.1:${server.address().port}`;
+    try {
+        const ai = createAiServiceClient({ baseURL, timeout: 2000, internalKey: 'kunci' });
+        const out = await ai.profileSearch({ question: 'q', sections: [{ id: 'a', title: 'A', text: 'x' }] });
+        assert.deepEqual(out.hits, reply.hits);
+        assert.equal(seen.url, '/internal/profile/search');
+        assert.equal(seen.key, 'kunci');
+        assert.deepEqual(seen.body, { question: 'q', sections: [{ id: 'a', title: 'A', text: 'x' }], limit: 3 });
+        reply = { hits: [{ id: 'a' }] };
+        await assert.rejects(ai.profileSearch({ question: 'q', sections: [] }), /tidak sesuai kontrak/);
+        await assert.rejects(createAiServiceClient({ baseURL, timeout: 2000, internalKey: '' })
+            .profileSearch({ question: 'q', sections: [] }), /AI_SERVICE_INTERNAL_KEY/);
+    } finally {
+        server.close();
+    }
 });
 
 test('buildRagRequest: hanya pertanyaan dan catatan yang dikirim, keluaran JSON terstruktur', () => {

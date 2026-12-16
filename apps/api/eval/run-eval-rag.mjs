@@ -1,20 +1,26 @@
 // Evaluasi RAG profil usaha dan SOP (src/bot/knowledge) terhadap eval/rag-dataset.jsonl.
 //
-//   node eval/run-eval-rag.mjs        tahap ambil (tanpa jaringan) + putar ulang rekaman tahap susun bila ada
+//   node eval/run-eval-rag.mjs        tanpa jaringan: kata kunci + putar ulang rekaman vektor dan Gemini bila ada
 //   node --env-file=.env eval/run-eval-rag.mjs --record [--delay 4000]
-//                                     panggil Gemini sungguhan untuk tahap susun, simpan rekaman baru
+//                                     rekam sungguhan: pencarian vektor lewat ai-service yang sedang jalan
+//                                     (AI_SERVICE_URL, AI_SERVICE_INTERNAL_KEY, ai-service punya GEMINI_API_KEY)
+//                                     dan penyusunan jawaban lewat Gemini (GEMINI_API_KEY)
 //
-// Dua tahap diukur terpisah:
-// 1. Ambil (selalu jalan, dipakai CI): apakah bagian yang benar masuk 3 teratas (hit@3), dan apakah cadangan
-//    tanpa LLM menolak pertanyaan yang jawabannya memang tidak ada di catatan (tidak mengutip bagian yang salah).
-// 2. Susun (butuh rekaman): jawaban Gemini menyebut sumber yang benar untuk pertanyaan yang ada jawabannya,
-//    dan menyatakan tidak ada untuk yang tidak ada jawabannya (MENGARANG = 0). Rekaman disimpan per sidik jari
-//    prompt + skema + isi catatan + model, jadi begitu catatan atau prompt berubah rekaman harus dibuat ulang.
+// Tiga hal diukur terpisah:
+// 1. Ambil kata kunci (selalu jalan, dipakai CI): hit@3, dan cadangan tanpa LLM tidak mengutip bagian yang salah.
+// 2. Ambil vektor (embedding Gemini + FAISS di ai-service, butuh rekaman): hit@1 dan hit@3, plus skor kemiripan
+//    tertinggi untuk pertanyaan yang jawabannya tidak ada (bahan menentukan ambang).
+// 3. Susun (butuh rekaman): jawaban Gemini menyebut sumber yang benar untuk pertanyaan yang ada jawabannya,
+//    dan menyatakan tidak ada untuk yang tidak ada jawabannya (MENGARANG = 0). Memakai hasil vektor bila terekam,
+//    seperti di produksi. Rekaman disimpan per sidik jari prompt + skema + isi catatan + model, jadi begitu
+//    catatan atau prompt berubah rekaman harus dibuat ulang.
 //
-// Gerbang (exit 1): hit@3 >= MIN_HIT3, cadangan salah kutip = 0, dan bila rekaman ada: mengarang = 0.
+// Gerbang (exit 1): hit@3 kata kunci >= MIN_HIT3, cadangan salah kutip = 0, dan bila terekam: bagian benar ada di
+// kiriman hibrida (vektor + kata kunci) >= MIN_HIT3 dan mengarang = 0.
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { loadBotConfig } from '../src/bot/config.js';
+import { createAiServiceClient } from '../src/clients/ai-service.js';
 import { loadKnowledge, retrieve } from '../src/bot/knowledge/knowledge.js';
 import { buildRagRequest, createGeminiProfileComposer, createProfileAnswerer } from '../src/bot/knowledge/rag.js';
 
@@ -39,7 +45,34 @@ const fingerprint = createHash('sha256')
     .digest('hex').slice(0, 12);
 const recordingPath = here(`./recordings/rag-${fingerprint}.json`);
 const recording = existsSync(recordingPath) ? JSON.parse(readFileSync(recordingPath, 'utf8')) : { calls: {} };
+recording.search ??= {};
 const hasRecording = record || Object.keys(recording.calls).length > 0;
+const save = () => writeFileSync(recordingPath, JSON.stringify({
+    fingerprint, model: config.geminiModels[0], embedding_model: recording.embedding_model ?? null,
+    search: recording.search, calls: recording.calls,
+}, null, 1));
+
+// Pencarian vektor: putar ulang rekaman, atau saat --record panggil ai-service sungguhan.
+const aiService = record && config.aiInternalKey
+    ? createAiServiceClient({ baseURL: config.aiServiceUrl, timeout: 60000, internalKey: config.aiInternalKey })
+    : null;
+let vectorLiveError = null;
+const vectorSearch = {
+    async search(input) {
+        if (recording.search[input.question]) return recording.search[input.question];
+        if (!aiService) throw new Error('rekaman vektor tidak ada');
+        try {
+            const res = await aiService.profileSearch(input);
+            recording.search[input.question] = res.hits;
+            recording.embedding_model = res.embedding_model;
+            save();
+            return res.hits;
+        } catch (err) {
+            vectorLiveError ??= err.message;
+            throw err;
+        }
+    },
+};
 const keyOf = ({ question, passages }) => JSON.stringify([question, passages.map((p) => p.id)]);
 
 const live = createGeminiProfileComposer({ apiKey: config.geminiApiKey, models: config.geminiModels, timeoutMs: 30000 });
@@ -59,7 +92,7 @@ const composer = {
             }
         }
         recording.calls[key] = result;
-        writeFileSync(recordingPath, JSON.stringify({ fingerprint, model: config.geminiModels[0], calls: recording.calls }, null, 1));
+        save();
         await new Promise((r) => setTimeout(r, delay));
         return result;
     },
@@ -92,10 +125,34 @@ const hit3 = retrieval.filter((r) => r.row.expect.length && r.hit3).length;
 const quoted = retrieval.filter((r) => r.row.expect.length && r.fallback.mode === 'kutipan' && !r.wrongQuote).length;
 const wrongQuotes = retrieval.filter((r) => r.wrongQuote);
 
-// Tahap 2: susun (hanya bila ada rekaman atau --record).
+// Tahap ambil vektor (rekaman, atau langsung ke ai-service saat --record).
+const vectorRows = [];
+for (const row of rows) {
+    if (!recording.search[row.text] && !aiService) break;
+    let hits;
+    try {
+        hits = await vectorSearch.search({
+            question: row.text, sections: sections.map(({ id, title, text }) => ({ id, title, text })), limit: 3,
+        });
+    } catch {
+        break;
+    }
+    const ids = hits.map((h) => h.id);
+    // Hibrida seperti produksi: vektor dulu, lalu 3 teratas kata kunci yang belum ada, maksimal 5 bagian.
+    const hybrid = [...ids];
+    for (const h of retrieve(row.text, sections)) if (hybrid.length < 5 && !hybrid.includes(h.section.id)) hybrid.push(h.section.id);
+    vectorRows.push({
+        row, hits, ids, hit1: row.expect.includes(ids[0]), hit3: row.expect.some((id) => ids.includes(id)),
+        hybrid: row.expect.some((id) => hybrid.includes(id)),
+    });
+}
+const vector = vectorRows.length === rows.length ? vectorRows : null;
+if (record && !vector) console.warn(`Pencarian vektor tidak terekam (${vectorLiveError ?? 'AI_SERVICE_INTERNAL_KEY kosong'}).`);
+
+// Tahap susun (hanya bila ada rekaman atau --record). Memakai hasil vektor bila lengkap, seperti produksi.
 let generation = null;
 if (hasRecording) {
-    const answerer = createProfileAnswerer({ composer, sections });
+    const answerer = createProfileAnswerer({ composer, sections, vectorSearch: vector ? vectorSearch : null });
     const out = [];
     for (const [n, row] of rows.entries()) {
         let res;
@@ -110,6 +167,7 @@ if (hasRecording) {
         // Mengarang: menjawab dari catatan padahal jawabannya tidak ada di sana.
         const fabricated = row.expect.length === 0 && res.mode !== 'tidak_ada';
         out.push({ row, res, ok, fabricated });
+        if (vector && res.retrieval !== 'hibrida') throw new Error(`${row.id}: hasil vektor terekam tidak terpakai`);
         if (record || !ok) console.log(`[${n + 1}/${rows.length}] ${ok ? 'OK' : 'SALAH'}  ${row.id} ${res.mode}`);
     }
     generation = {
@@ -142,9 +200,35 @@ const lines = [
     ...retrieval.map((r) => `| ${r.row.id} | ${cell(r.row.text)} | ${r.row.expect.join(', ') || '(tidak ada)'} | `
         + `${r.ids.join(', ') || '-'} | ${r.fallback.mode}${r.wrongQuote ? ' ❌' : ''} |`),
     '',
-    '## Tahap susun (Gemini)',
+    '## Tahap ambil vektor (embedding Gemini + FAISS di ai-service)',
     '',
 ];
+const vHit1 = vector ? vector.filter((r) => r.row.expect.length && r.hit1).length : 0;
+const vHit3 = vector ? vector.filter((r) => r.row.expect.length && r.hit3).length : 0;
+const vHybrid = vector ? vector.filter((r) => r.row.expect.length && r.hybrid).length : 0;
+if (!vector) {
+    lines.push('Belum ada rekaman pencarian vektor. Jalankan ai-service dengan `GEMINI_API_KEY`, lalu '
+        + '`node --env-file=.env eval/run-eval-rag.mjs --record` dengan `AI_SERVICE_URL` dan `AI_SERVICE_INTERNAL_KEY`.');
+} else {
+    const topUnanswerable = vector.filter((r) => !r.row.expect.length).map((r) => r.hits[0]?.score ?? 0);
+    const topAnswerable = vector.filter((r) => r.row.expect.length).map((r) => r.hits[0]?.score ?? 0);
+    const range = (xs) => `${Math.min(...xs).toFixed(3)} sampai ${Math.max(...xs).toFixed(3)}`;
+    lines.push(
+        `Model embedding: ${recording.embedding_model ?? '-'}, indeks FAISS \`IndexFlatIP\` (kemiripan kosinus).`,
+        '',
+        `- Bagian yang benar di peringkat 1: **${vHit1}/${answerable.length} (${pct(vHit1, answerable.length)})**`,
+        `- Bagian yang benar di 3 teratas: **${vHit3}/${answerable.length} (${pct(vHit3, answerable.length)})**`,
+        `- Hibrida (vektor + kata kunci, maksimal 5 bagian ke Gemini) memuat bagian yang benar: **${vHybrid}/${answerable.length}**`,
+        `- Skor teratas, pertanyaan yang ada jawabannya: ${range(topAnswerable)}`,
+        `- Skor teratas, pertanyaan yang tidak ada jawabannya: ${range(topUnanswerable)}`,
+        '',
+        '| id | Pertanyaan | Diharapkan | 3 teratas (skor) |',
+        '|---|---|---|---|',
+        ...vector.map((r) => `| ${r.row.id}${r.row.expect.length && !r.hit3 ? ' ❌' : ''} | ${cell(r.row.text)} | `
+            + `${r.row.expect.join(', ') || '(tidak ada)'} | ${r.hits.map((h) => `${h.id} (${h.score.toFixed(3)})`).join(', ')} |`),
+    );
+}
+lines.push('', '## Tahap susun (Gemini)', '');
 if (!generation) {
     lines.push(`Belum ada rekaman untuk sidik jari \`${fingerprint}\`. Jalankan `
         + '`node --env-file=.env eval/run-eval-rag.mjs --record` dengan `GEMINI_API_KEY`, lalu commit rekamannya.');
@@ -167,11 +251,11 @@ if (!generation) {
     );
 }
 writeFileSync(here('./hasil-eval-rag.md'), `${lines.join('\n')}\n`);
-console.log(lines.slice(0, 14).join('\n'));
-if (generation) console.log(lines.slice(lines.indexOf('## Tahap susun (Gemini)'), lines.indexOf('## Tahap susun (Gemini)') + 8).join('\n'));
+console.log(lines.filter((l) => l.startsWith('#') || l.startsWith('- ') || l.startsWith('Belum')).join('\n'));
 
 const failures = [];
 if (hit3 / answerable.length < MIN_HIT3) failures.push(`hit@3 ${pct(hit3, answerable.length)} < ${MIN_HIT3 * 100}%`);
+if (vector && vHybrid / answerable.length < MIN_HIT3) failures.push(`hibrida ${pct(vHybrid, answerable.length)} < ${MIN_HIT3 * 100}%`);
 if (wrongQuotes.length) failures.push(`cadangan salah kutip ${wrongQuotes.map((r) => r.row.id).join(', ')}`);
 if (generation?.fabricated.length) failures.push(`mengarang ${generation.fabricated.map((o) => o.row.id).join(', ')}`);
 if (failures.length) {

@@ -1,5 +1,7 @@
 // RAG untuk intent tanya_profil (PRD FR-16, kontrak §12 `answer_text`).
-// 1. Ambil: cari 3 bagian catatan profil/SOP yang paling cocok (knowledge.js, kata kunci, tanpa LLM).
+// 1. Ambil: cari 3 bagian catatan profil/SOP yang paling mirip lewat pencarian vektor di ai-service (embedding
+//    Gemini + indeks FAISS, POST /internal/profile/search). Bila ai-service atau embedding gagal, pakai pencarian
+//    kata kunci (knowledge.js) sebagai cadangan.
 // 2. Susun: Gemini menyusun jawaban HANYA dari bagian itu dan menyebut bagian sumbernya. Bila tidak ada
 //    jawabannya di sana, model wajib menyatakan tidak ada, dan bot membalas belum ada info (tidak mengarang).
 // 3. Cadangan: bila Gemini gagal, kuota habis, atau jawabannya tidak menyebut sumber yang sah, bot mengutip
@@ -97,43 +99,77 @@ const sourceLine = (sections) => `(Sumber: ${sections.map((s) => s.title).join('
 
 // mode: 'llm' (disusun Gemini dari catatan), 'kutipan' (cadangan tanpa LLM), atau 'tidak_ada'.
 // draft: tandai jawaban sebagai bahan awal selama dokumen belum disetujui (baris "Status: DRAF" di berkas).
+// vectorSearch: { search({ question, sections, limit }) -> [{ id, score }] } (pencarian vektor ai-service), opsional.
 export function createProfileAnswerer({
-    composer = null, sections = loadKnowledge(), limit = 3, draft = isDraft(readKnowledgeFile()),
+    composer = null, vectorSearch = null, sections = loadKnowledge(), limit = 3, draft = isDraft(readKnowledgeFile()),
 } = {}) {
+    const byId = new Map(sections.map((s) => [s.id, s]));
+    const payload = sections.map(({ id, title, text }) => ({ id, title, text }));
+    // Pencarian hibrida: hasil vektor dulu, lalu bagian teratas kata kunci yang belum ada (maksimal limit + 2 bagian
+    // ke Gemini), supaya istilah persis seperti "tutup buku" tetap terambil walau embedding meleset. `strong` tetap
+    // dari kata kunci, karena hanya bagian yang cocok kuat dengan kata tanya yang boleh dikutip tanpa LLM.
+    async function find(question) {
+        const keyword = retrieve(question, sections, { limit: sections.length });
+        const keywordHits = keyword.slice(0, limit);
+        if (!vectorSearch) return { hits: keywordHits, retrieval: 'kata_kunci' };
+        let vector;
+        try {
+            vector = await vectorSearch.search({ question, sections: payload, limit });
+        } catch {
+            return { hits: keywordHits, retrieval: 'kata_kunci_cadangan' };
+        }
+        const strong = new Set(keyword.filter((h) => h.strong).map((h) => h.section.id));
+        const hits = vector.filter((h) => byId.has(h.id)).slice(0, limit)
+            .map((h) => ({ section: byId.get(h.id), score: h.score, strong: strong.has(h.id) }));
+        for (const h of keywordHits) {
+            if (hits.length >= limit + 2) break;
+            if (!hits.some((x) => x.section.id === h.section.id)) hits.push({ ...h, viaKeyword: true });
+        }
+        return { hits, retrieval: 'hibrida' };
+    }
     const mark = (res) => (draft && res.mode !== 'tidak_ada'
         ? { ...res, answer_text: `${res.answer_text}\n${DRAFT_NOTE}` }
         : res);
+
+    async function compose(question, hits) {
+        const notFound = { answer_text: PROFILE_NOT_FOUND_REPLY, sources: [], mode: 'tidak_ada' };
+        if (hits.length === 0) return notFound;
+        const fallback = (reason) => (hits[0].strong
+            ? { answer_text: quote(hits[0].section), sources: [hits[0].section.id], mode: 'kutipan', reason }
+            : { ...notFound, reason });
+        if (!composer) return fallback('tanpa_llm');
+
+        let out;
+        try {
+            out = await composer.compose({ question, passages: hits.map((h) => h.section) });
+        } catch (err) {
+            return fallback(err instanceof LlmError ? 'llm_gagal' : 'llm_error');
+        }
+        if (!out.ada_jawaban) return { ...notFound, model: out.model ?? null };
+        const retrieved = new Map(hits.map((h) => [h.section.id, h.section]));
+        const used = [...new Set(out.sumber)].filter((id) => retrieved.has(id)).map((id) => retrieved.get(id));
+        // Jawaban tanpa sumber yang benar-benar diambil tidak bisa dipertanggungjawabkan: jangan dipakai.
+        if (!out.jawaban || used.length === 0) return fallback('sumber_tidak_sah');
+        return {
+            answer_text: `${out.jawaban}\n\n${sourceLine(used)}`,
+            sources: used.map((s) => s.id),
+            mode: 'llm',
+            model: out.model ?? null,
+        };
+    }
+
+    // retrieval: 'hibrida' (FAISS ai-service + kata kunci), 'kata_kunci' (tanpa ai-service), atau
+    // 'kata_kunci_cadangan' (ai-service atau embedding gagal).
+    async function answerRaw(question) {
+        const { hits, retrieval } = await find(question);
+        return { ...(await compose(question, hits)), retrieval };
+    }
     return {
         sections,
+        find,
+        answerRaw,
         async answer(question) {
-            return mark(await this.answerRaw(question));
-        },
-        async answerRaw(question) {
-            const hits = retrieve(question, sections, { limit });
-            const notFound = { answer_text: PROFILE_NOT_FOUND_REPLY, sources: [], mode: 'tidak_ada' };
-            if (hits.length === 0) return notFound;
-            const fallback = (reason) => (hits[0].strong
-                ? { answer_text: quote(hits[0].section), sources: [hits[0].section.id], mode: 'kutipan', reason }
-                : { ...notFound, reason });
-            if (!composer) return fallback('tanpa_llm');
-
-            let out;
-            try {
-                out = await composer.compose({ question, passages: hits.map((h) => h.section) });
-            } catch (err) {
-                return fallback(err instanceof LlmError ? 'llm_gagal' : 'llm_error');
-            }
-            if (!out.ada_jawaban) return { ...notFound, model: out.model ?? null };
-            const byId = new Map(hits.map((h) => [h.section.id, h.section]));
-            const used = [...new Set(out.sumber)].filter((id) => byId.has(id)).map((id) => byId.get(id));
-            // Jawaban tanpa sumber yang benar-benar diambil tidak bisa dipertanggungjawabkan: jangan dipakai.
-            if (!out.jawaban || used.length === 0) return fallback('sumber_tidak_sah');
-            return {
-                answer_text: `${out.jawaban}\n\n${sourceLine(used)}`,
-                sources: used.map((s) => s.id),
-                mode: 'llm',
-                model: out.model ?? null,
-            };
+            return mark(await answerRaw(question));
         },
     };
 }

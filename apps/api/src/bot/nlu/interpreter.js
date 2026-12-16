@@ -109,6 +109,7 @@ export function createLocalInterpreter({ prisma, chooser, profileAnswerer = null
                     answer_text: unmask(rag.answer_text, mapping) ?? PROFILE_NOT_READY,
                     profile_sources: rag.sources,
                     profile_mode: rag.mode,
+                    profile_retrieval: rag.retrieval,
                 };
             }
 

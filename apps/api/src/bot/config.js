@@ -51,6 +51,8 @@ export function loadBotConfig(env = process.env) {
         // function calling. BOT_ENGINE=ai-service: jalur lama lewat HTTP ke apps/ai-service.
         engine: env.BOT_ENGINE === 'ai-service' ? 'ai-service' : 'local',
         geminiApiKey: env.GEMINI_API_KEY || '',
+        // RAG profil/SOP memakai pencarian vektor ai-service (FAISS) bila kunci internal ada; 0 = kata kunci saja.
+        ragVector: env.BOT_RAG_VECTOR !== '0',
         // Model utama lalu cadangan (dipakai bila utama 429/5xx/timeout).
         geminiModels: [env.GEMINI_MODEL || 'gemini-3.5-flash-lite', env.GEMINI_FALLBACK_MODEL || 'gemini-3.1-flash-lite']
             .filter((m, i, all) => m && all.indexOf(m) === i),

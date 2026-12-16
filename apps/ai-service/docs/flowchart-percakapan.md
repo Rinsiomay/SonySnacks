@@ -46,7 +46,7 @@ flowchart TD
     H -- di_luar_konteks --> O1([Bot: tolak sopan, arahkan ke dashboard web untuk koreksi, perkiraan, rekap barang masuk, pertanyaan atau ubah harga acuan. Diskon dan harga khusus di pesan penjualan bukan di sini: dicatat lewat catat_penjualan, bagian 3])
     H -- bantuan --> BA([Bot: perkenalan dan contoh cara pakai])
     H -- daftar_mitra --> DM([Bot: nama mitra aktif saja, tanpa kontak])
-    H -- tanya_profil --> P0[Ambil 3 bagian profil/SOP yang cocok dengan kata kunci]
+    H -- tanya_profil --> P0[Ambil bagian profil/SOP: vektor FAISS di ai-service + kata kunci; vektor gagal = kata kunci saja]
     P0 --> P1{Gemini menemukan jawaban di bagian itu?}
     P1 -- ya, dengan sumber yang sah --> P2([Bot: jawaban + sumber])
     P1 -- tidak ada di catatan --> P3([Bot: info itu belum ada, tidak menebak])

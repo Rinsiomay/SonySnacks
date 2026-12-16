@@ -587,6 +587,7 @@ export function createBotConversation({
             model: trace.result?.llm_model ?? null,
             missing: trace.result?.missing_fields?.length ? trace.result.missing_fields : undefined,
             rag: trace.result?.profile_mode,
+            rag_retrieval: trace.result?.profile_retrieval,
             ms: Date.now() - started,
         });
         if (answer) memory.rememberUserMessage?.(message.sender, message.text);

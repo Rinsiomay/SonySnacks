@@ -6,6 +6,7 @@ Layanan FastAPI milik divisi Gen AI. Ada dua kemampuan AI yang dipakai aplikasi:
 |---|---|---|---|
 | **Perkiraan omzet** minggu dan bulan berikutnya | Model deret waktu yang dilatih (SARIMAX + MA-56 kalender) | Dashboard Analitik, lewat job harian di apps/api | `POST /internal/forecast`, [`app/forecast.py`](app/forecast.py) |
 | **Bot pemilik** di Telegram/WhatsApp: catat penjualan dan barang masuk, cek stok, rekap per toko | Gen AI: Gemini *function calling* + pagar kode | Webhook di apps/api | [`apps/api/src/bot/nlu`](../api/src/bot/nlu), `POST /internal/interpret` (jalur lama) |
+| **RAG profil usaha dan SOP** untuk pertanyaan pengelola | Embedding Gemini + vector database FAISS (ambil), Gemini (susun jawaban) | Bot, intent `tanya_profil` | `POST /internal/profile/search`, [`app/rag.py`](app/rag.py), [`apps/api/src/bot/knowledge`](../api/src/bot/knowledge) |
 
 Dokumentasi API yang bisa dicoba langsung (Swagger/OpenAPI):
 - **ai-service (FastAPI):** jalankan layanan lalu buka `http://127.0.0.1:8001/docs`. Skema mentah ada di
@@ -302,19 +303,41 @@ dataset ini, masing-masing perlu minimal 20 contoh supaya batas rasio tetap terp
 
 Pengelola (Mas Sony dan ibunya) bisa bertanya hal statis ke bot, misalnya "kapan stok bulanan dihitung?", "kalau
 salah catat gimana benerinnya?", atau "barang kadaluarsa dicatat gimana?". Kode di
-[`apps/api/src/bot/knowledge`](../api/src/bot/knowledge):
+[`apps/api/src/bot/knowledge`](../api/src/bot/knowledge) (dokumen, kata kunci, susun jawaban) dan
+[`app/rag.py`](app/rag.py) (embedding dan FAISS):
+
+```
+pesan pengelola ─▶ Express: pilih tool info_usaha (Gemini)
+                     │  pertanyaan (MITRA_n) + bagian catatan
+                     ▼
+                   ai-service POST /internal/profile/search
+                     embedding gemini-embedding-001 (768 dim) ─▶ FAISS IndexFlatIP (kosinus) ─▶ 3 bagian terdekat
+                     │
+                     ▼
+                   Express: + bagian teratas kata kunci (hibrida, maks 5) ─▶ Gemini susun jawaban JSON + sumber
+                     │  ai-service/embedding gagal: kata kunci saja      │  Gemini gagal: kutip bagian yang cocok kuat
+                     ▼                                                    ▼
+                   balasan bot dengan judul sumber (dan tanda draf selama dokumen belum disetujui)
+```
+
 
 1. **Dokumen:** [`profil-sop.md`](../api/src/bot/knowledge/profil-sop.md), 16 bagian, ditambah bagian alamat dan
    kontak dari konfigurasi `PUBLIC_*` yang sama dengan katalog publik (satu sumber). Isinya hanya fakta yang sudah
    pasti dari PRD dan keputusan tim. Statusnya **draf sampai disetujui Mas Sony**. Jam buka, cara pesan, cara bayar,
    aturan retur, dan asal pabrik belum diketahui, jadi sengaja tidak ditulis.
-2. **Ambil** ([`knowledge.js`](../api/src/bot/knowledge/knowledge.js)): 3 bagian dengan skor kata kunci tertinggi,
-   tanpa vector DB karena dokumennya kecil. Kata yang muncul di banyak bagian diberi bobot kecil (IDF), dan frasa
-   kata kunci harus cocok utuh ("minggu" saja tidak cocok dengan "minggu depan").
-3. **Susun** ([`rag.js`](../api/src/bot/knowledge/rag.js)): Gemini menerima pertanyaan (nama mitra sudah disamarkan)
-   dan 3 bagian itu saja, lalu mengembalikan JSON `{ada_jawaban, jawaban, sumber}`. Jawaban dipakai hanya bila
+2. **Ambil, vektor** ([`app/rag.py`](app/rag.py)): tiap bagian diubah menjadi embedding Gemini
+   `gemini-embedding-001` (768 dimensi, task `RETRIEVAL_DOCUMENT`, dinormalkan) lalu disimpan di indeks FAISS
+   `IndexFlatIP` di memori ai-service. Indeks dibuat sekali per isi catatan (sidik jari SHA-256 isi + model), jadi
+   bagian hanya di-embed ulang bila dokumennya berubah. Pertanyaan di-embed dengan task `RETRIEVAL_QUERY`, lalu
+   FAISS mengembalikan 3 bagian dengan kemiripan kosinus tertinggi.
+3. **Ambil, kata kunci** ([`knowledge.js`](../api/src/bot/knowledge/knowledge.js)): skor kata kunci dengan bobot
+   IDF, frasa kata kunci harus cocok utuh ("minggu" saja tidak cocok dengan "minggu depan"). Dipakai dua cara:
+   menambah bagian yang terlewat vektor (pencarian hibrida, paling banyak 5 bagian dikirim ke Gemini), dan
+   menggantikan vektor seluruhnya bila ai-service atau embedding gagal.
+4. **Susun** ([`rag.js`](../api/src/bot/knowledge/rag.js)): Gemini menerima pertanyaan (nama mitra sudah disamarkan)
+   dan bagian-bagian itu saja, lalu mengembalikan JSON `{ada_jawaban, jawaban, sumber}`. Jawaban dipakai hanya bila
    menyebut sumber yang memang ikut diambil, dan balasan bot selalu menyertakan judul sumbernya.
-4. **Pagar:** bila Gemini menyatakan tidak ada, bot menjawab "info itu belum ada" dan tidak menebak. Bila Gemini
+5. **Pagar:** bila Gemini menyatakan tidak ada, bot menjawab "info itu belum ada" dan tidak menebak. Bila Gemini
    gagal atau kuota habis, bot mengutip bagian teratas apa adanya, tetapi hanya bila bagian itu cocok kuat dengan
    pertanyaan. Stok, harga, omzet, dan laba tidak ada di dokumen dan tidak pernah dikirim ke model.
    Selama baris `Status:` di dokumen masih DRAF, setiap jawaban diberi tanda "Catatan ini masih draf dan belum
@@ -326,18 +349,28 @@ stok).
 
 | Ukuran | Hasil |
 |---|---|
-| Ambil: bagian yang benar di peringkat 1 | 18/18 |
-| Ambil: bagian yang benar di 3 teratas (yang dikirim ke Gemini) | 18/18 |
+| Ambil kata kunci: bagian yang benar di peringkat 1 | 18/18 |
+| Ambil kata kunci: bagian yang benar di 3 teratas | 18/18 |
 | Cadangan tanpa LLM: salah kutip (mengutip bagian yang bukan jawabannya) | 0 dari 28 |
 | Cadangan tanpa LLM: pertanyaan yang tidak ada jawabannya ditolak | 10/10 |
+| Ambil vektor (embedding Gemini + FAISS): hit@1, hit@3, dan hibrida | belum direkam |
 | Susun: jawaban dengan sumber benar, penolakan benar, dan MENGARANG | belum direkam |
+
+Logika FAISS dan cache embedding diuji di `tests/test_rag.py` dengan embedding tiruan (tanpa jaringan). Angka vektor
+sungguhan butuh embedding Gemini, jadi diukur lewat rekaman seperti eval bot.
 
 Catatan jujur:
 - Kata kunci dan daftar kata umum disetel sambil melihat pertanyaan yang sama, jadi angka tahap ambil adalah uji
   regresi (CI gagal bila turun), bukan perkiraan akurasi untuk pertanyaan baru. Pertanyaan nyata dari uji Mas Sony
   perlu ditambahkan ke dataset.
-- Tahap susun butuh `GEMINI_API_KEY`. Rekam dengan `node --env-file=.env eval/run-eval-rag.mjs --record`, lalu
-  commit `eval/recordings/rag-*.json`. Gerbangnya: MENGARANG harus 0.
+- Tahap vektor dan susun butuh `GEMINI_API_KEY`. Cara merekam: jalankan ai-service lokal dengan `GEMINI_API_KEY`
+  dan `AI_SERVICE_INTERNAL_KEY`, lalu di `apps/api` jalankan `node --env-file=.env eval/run-eval-rag.mjs --record`
+  (`.env` berisi `GEMINI_API_KEY`, `AI_SERVICE_URL`, dan `AI_SERVICE_INTERNAL_KEY` yang sama), lalu commit
+  `eval/recordings/rag-*.json` dan `eval/hasil-eval-rag.md`. Gerbangnya: bagian benar ada di kiriman hibrida minimal
+  90% dan MENGARANG harus 0.
+- Dokumen hanya 17 bagian, jadi vector database di sini lebih untuk memenuhi arsitektur RAG yang lengkap daripada
+  karena kata kunci tidak cukup. Manfaatnya terasa pada pertanyaan dengan kata yang berbeda dari dokumen, misalnya
+  "barang jelek dibuang gimana".
 - Pemilihan tool tidak diubah, jadi 2 pertanyaan profil yang masih salah dibaca sebagai di luar konteks di eval bot
   (`tp-010`, dan `tp-008` di dataset ai-service) tetap salah. Memperbaikinya berarti mengubah prompt pemilih tool
   dan merekam ulang eval bot.
@@ -366,7 +399,7 @@ Di sana ai-service hanya bisa dicapai dari jaringan internal oleh api dan job.
 ## 5. Pengujian
 
 ```sh
-.venv/bin/python -m pytest -q       # 96 tes: forecast (model DS sungguhan), kontrak, tanggal, katalog
+.venv/bin/python -m pytest -q       # 108 tes: forecast (model DS sungguhan), kontrak, tanggal, katalog, RAG FAISS
 cd ../api && npm test               # termasuk job perkiraan, bot, webhook Telegram
 node eval/run-eval.mjs              # evaluasi bot dari rekaman (CI)
 node eval/run-eval-rag.mjs          # evaluasi RAG profil/SOP: tahap ambil selalu, tahap susun dari rekaman (CI)
@@ -393,8 +426,9 @@ CI GitHub Actions:
 
 ## 7. Belum dikerjakan
 
-- **RAG profil usaha dan SOP:** sudah jalan di Express dengan dokumen draf. Yang tersisa: persetujuan isi oleh Mas
-  Sony, isi yang belum diketahui (jam buka, cara pesan, cara bayar, retur, asal pabrik), rekaman eval tahap susun,
-  dan mesin cadangan FastAPI yang masih menjawab "belum tersedia".
+- **RAG profil usaha dan SOP:** sudah jalan (embedding Gemini + FAISS di ai-service, susun jawaban di Express)
+  dengan dokumen draf. Yang tersisa: persetujuan isi oleh Mas Sony, isi yang belum diketahui (jam buka, cara pesan,
+  cara bayar, retur, asal pabrik), rekaman eval tahap vektor dan susun, dan `POST /internal/interpret` (mesin
+  cadangan) yang masih menjawab `tanya_profil` dengan "belum tersedia".
 - **Rekap barang masuk lewat bot:** belum didukung; bot menolak dengan sopan dan mengarahkan ke web.
 - **WhatsApp (WAHA):** Kapso resmi dinyatakan tidak dapat dipakai pada 15 Desember 2026, jadi WAHA jalur produksi WhatsApp dan Telegram fallback terakhir (kontrak §12). Adaptor WAHA sudah ada di `apps/api/src/controllers/waha-webhook.js` (`POST /webhooks/waha`, H-05, PR #57) dan deploy-nya di `deploy/compose.gcp.yml`; kode Kapso lama tidak dipakai di produksi.
