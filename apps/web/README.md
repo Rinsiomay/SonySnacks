@@ -50,6 +50,8 @@ Dashboard membaca ringkasan dan aktivitas dari `getDashboardOverview()` di `src/
 
 Screenshot build produksi: login [1280 px](docs/fs-03/login-1280.png) dan [390 px](docs/fs-03/login-390.png), dashboard [1280 px](docs/fs-03/dashboard-1280.png) dan [390 px](docs/fs-03/dashboard-390.png).
 
+Bila Express mati atau tidak menjawab, panggilan server ke API berhenti setelah 10 detik (`src/lib/private-api.ts`). Halaman Dashboard, Riwayat, Rekap, Catat Penjualan, dan Koreksi Transaksi lalu menampilkan **Data belum bisa dimuat** dengan tombol **Coba lagi** (`src/app/dashboard/error.tsx`), bukan layar galat bawaan Next. Produk, Mitra, dan Analitik tetap memakai pesan galatnya sendiri. Cara menguji: jalankan web dengan `SONY_SNACK_API_ORIGIN` ke port yang tidak menjawab, masuk dengan cookie sesi apa saja, lalu buka `/dashboard`. Screenshot: [1280 px](docs/fs-03-galat/dashboard-galat-1280.png) dan [390 px](docs/fs-03-galat/dashboard-galat-390.png).
+
 ## Demo FS-06 · Catat Penjualan
 
 Jalankan Express dengan database lokal khusus demo sesuai [panduan API](../api/README.md). Terapkan migrasi dan jalankan seed di database tersebut. Atur `SONY_SNACK_API_ORIGIN` ke origin Express sebelum menjalankan atau membangun web.
