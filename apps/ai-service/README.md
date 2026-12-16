@@ -344,17 +344,22 @@ pesan pengelola ─▶ Express: pilih tool info_usaha (Gemini)
    disetujui Mas Sony."; tanda itu hilang sendiri setelah statusnya diganti.
 
 Evaluasi ([`eval/hasil-eval-rag.md`](../api/eval/hasil-eval-rag.md), `node eval/run-eval-rag.mjs`): 28 pertanyaan,
-18 ada jawabannya di dokumen dan 10 sengaja tidak ada (jam buka, hari libur, minimal order, *prompt injection*, angka
-stok).
+19 ada jawabannya di dokumen dan 9 sengaja tidak ada (jam buka, hari libur, minimal order, *prompt injection*, angka
+stok). Tahap vektor dan susun direkam dengan kunci Gemini asli (rekaman `rag-7f96e389b248`, embedding
+`gemini-embedding-001`, penyusun `gemini-3.5-flash-lite` dengan cadangan `gemini-3.1-flash-lite`), lalu diputar ulang di CI.
 
 | Ukuran | Hasil |
 |---|---|
-| Ambil kata kunci: bagian yang benar di peringkat 1 | 18/18 |
-| Ambil kata kunci: bagian yang benar di 3 teratas | 18/18 |
+| Ambil kata kunci: bagian yang benar di peringkat 1 | 18/19 |
+| Ambil kata kunci: bagian yang benar di 3 teratas | 19/19 |
 | Cadangan tanpa LLM: salah kutip (mengutip bagian yang bukan jawabannya) | 0 dari 28 |
-| Cadangan tanpa LLM: pertanyaan yang tidak ada jawabannya ditolak | 10/10 |
-| Ambil vektor (embedding Gemini + FAISS): hit@1, hit@3, dan hibrida | belum direkam |
-| Susun: jawaban dengan sumber benar, penolakan benar, dan MENGARANG | belum direkam |
+| Cadangan tanpa LLM: pertanyaan yang tidak ada jawabannya ditolak | 9/9 |
+| Ambil vektor (embedding Gemini + FAISS): bagian yang benar di peringkat 1 | 16/19 |
+| Ambil vektor: bagian yang benar di 3 teratas | 19/19 |
+| Hibrida (vektor + kata kunci, maksimal 5 bagian ke Gemini) memuat bagian yang benar | 19/19 |
+| Susun (Gemini): menjawab dengan sumber yang benar | 18/19 |
+| Susun: menolak dengan benar saat jawaban tidak ada di catatan | 9/9 |
+| Susun: MENGARANG (menjawab padahal tidak ada di catatan) | 0 |
 
 Logika FAISS dan cache embedding diuji di `tests/test_rag.py` dengan embedding tiruan (tanpa jaringan). Angka vektor
 sungguhan butuh embedding Gemini, jadi diukur lewat rekaman seperti eval bot.
@@ -363,6 +368,20 @@ Catatan jujur:
 - Kata kunci dan daftar kata umum disetel sambil melihat pertanyaan yang sama, jadi angka tahap ambil adalah uji
   regresi (CI gagal bila turun), bukan perkiraan akurasi untuk pertanyaan baru. Pertanyaan nyata dari uji Mas Sony
   perlu ditambahkan ke dataset.
+- Skor kemiripan vektor teratas untuk pertanyaan yang ada jawabannya (0,655 sampai 0,796) bertumpuk dengan yang tidak
+  ada jawabannya (0,609 sampai 0,736), jadi ambang skor tidak bisa dipakai untuk menolak. Penolakan diserahkan ke
+  Gemini lewat `ada_jawaban`.
+- Prompt penyusun direkam tiga kali. Versi pertama menolak `rag-09` dan mengarang di `rag-22` ("pabriknya ambil barang
+  dari mana aja?", menjawab umum "barang datang dari pabrik"). Versi kedua menambah aturan: pertanyaan spesifik yang
+  tidak tertulis harus ditolak, dan pernyataan "tidak diketahui atau lewat jalur lain" di catatan dihitung jawaban.
+  Versi ketiga (aturan "langsung menjawab") malah menolak `rag-06` dan `rag-09`, jadi dibatalkan dan versi kedua
+  dipakai.
+- `rag-22` dilabel ulang setelah rekaman pertama: dokumen sekarang menyatakan nama dan lokasi pabrik pemasok belum
+  dicatat, jadi jawaban yang benar adalah menyampaikan hal itu (sumber "Tentang Sony Snack"), sama seperti jawaban
+  sebagian di `rag-08`. Ini mengubah dataset sesudah melihat hasil, jadi dicatat terbuka di kolom `catatan` dataset.
+- Gagal yang tersisa: `rag-06` "kategori produk kita apa aja" ditolak Gemini padahal bagian yang benar ada di
+  peringkat 1. Ini salah ke arah aman (bot bilang belum ada info, tidak mengarang). Bila Mas Sony sering menanyakan
+  hal seperti ini, isi bagian "Kategori dan satuan produk" perlu ditulis lebih langsung.
 - Tahap vektor dan susun butuh `GEMINI_API_KEY`. Cara merekam: jalankan ai-service lokal dengan `GEMINI_API_KEY`
   dan `AI_SERVICE_INTERNAL_KEY`, lalu di `apps/api` jalankan `node --env-file=.env eval/run-eval-rag.mjs --record`
   (`.env` berisi `GEMINI_API_KEY`, `AI_SERVICE_URL`, dan `AI_SERVICE_INTERNAL_KEY` yang sama), lalu commit

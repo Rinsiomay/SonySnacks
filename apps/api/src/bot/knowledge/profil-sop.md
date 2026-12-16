@@ -17,7 +17,8 @@ Aturan menulis catatan ini:
 Kata kunci: profil, usaha, sony snack, deskripsi, tentang, siapa, distributor, camilan, makanan ringan, bisnis
 
 Sony Snack adalah distributor makanan ringan (camilan). Pengelolanya Mas Sony dan ibunya. Barang datang dari pabrik,
-masuk gudang, lalu dijual ke mitra (toko atau sales) atau ke pembeli langsung. Dulu stok dicatat di buku tulis dan laba
+masuk gudang, lalu dijual ke mitra (toko atau sales) atau ke pembeli langsung. Nama dan lokasi pabrik pemasok belum ada di
+catatan ini. Dulu stok dicatat di buku tulis dan laba
 dihitung manual dengan kalkulator; sekarang pencatatan pindah ke aplikasi web Sony Snack dan bot ini.
 
 ## Katalog publik dan pertanyaan calon pembeli

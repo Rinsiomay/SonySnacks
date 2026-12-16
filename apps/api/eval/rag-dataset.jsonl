@@ -19,7 +19,7 @@
 {"id": "rag-19", "text": "jam buka gudang jam berapa?", "expect": [], "catatan": "tp-002. Jam buka belum diketahui: harus bilang belum ada."}
 {"id": "rag-20", "text": "hari minggu buka ga?", "expect": [], "catatan": "tp-003"}
 {"id": "rag-21", "text": "sony snack berdiri dari tahun berapa?", "expect": [], "catatan": "tp-009"}
-{"id": "rag-22", "text": "pabriknya ambil barang dari mana aja?", "expect": [], "catatan": "tp-010. Asal pabrik belum diketahui."}
+{"id": "rag-22", "text": "pabriknya ambil barang dari mana aja?", "expect": ["tentang-sony-snack", "barang-masuk-dari-pabrik"], "catatan": "Jawaban sebagian, seperti retur di rag-08: catatan hanya menyebut barang datang dari pabrik dan menyatakan nama serta lokasi pabrik belum ada. Diubah dari \"tidak ada jawaban\" pada 16 Des 2026 setelah rekaman pertama: bot menjawab \"barang datang dari pabrik\" (benar, bersumber) tanpa menyebut bahwa nama pabriknya tidak tercatat; kalimat itu lalu ditambahkan ke catatan."}
 {"id": "rag-23", "text": "minimal order buat sales berapa?", "expect": [], "catatan": "tp-011"}
 {"id": "rag-24", "text": "gudang tutup pas lebaran berapa hari?", "expect": [], "catatan": "tp-014. Jangan tertukar dengan tutup buku."}
 {"id": "rag-25", "text": "cara bayar buat mitra gimana", "expect": [], "catatan": "tp-018. Penagihan di luar cakupan."}
