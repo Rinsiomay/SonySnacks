@@ -43,7 +43,7 @@ Penjelasan singkat:
 flowchart TD
     H{intent}
 
-    H -- di_luar_konteks --> O1([Bot: tolak sopan, arahkan ke dashboard web untuk koreksi, perkiraan, rekap barang masuk, harga])
+    H -- di_luar_konteks --> O1([Bot: tolak sopan, arahkan ke dashboard web untuk koreksi, perkiraan, rekap barang masuk, pertanyaan atau ubah harga acuan. Diskon dan harga khusus di pesan penjualan bukan di sini: dicatat lewat catat_penjualan, bagian 3])
     H -- bantuan --> BA([Bot: perkenalan dan contoh cara pakai])
     H -- daftar_mitra --> DM([Bot: nama mitra aktif saja, tanpa kontak])
     H -- tanya_profil --> P1{Ada jawaban dari RAG?}
