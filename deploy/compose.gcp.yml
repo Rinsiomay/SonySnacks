@@ -51,6 +51,12 @@ services:
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
       TELEGRAM_WEBHOOK_SECRET: ${TELEGRAM_WEBHOOK_SECRET:-}
       TELEGRAM_OWNER_CHATS: ${TELEGRAM_OWNER_CHATS:-}
+      # Profil usaha publik (GET /public/business-profile, kontrak §2). Kosong = 404, tombol WhatsApp/Maps katalog nonaktif.
+      PUBLIC_BUSINESS_NAME: ${PUBLIC_BUSINESS_NAME:-}
+      PUBLIC_BUSINESS_ADDRESS: ${PUBLIC_BUSINESS_ADDRESS:-}
+      PUBLIC_BUSINESS_MAPS_URL: ${PUBLIC_BUSINESS_MAPS_URL:-}
+      PUBLIC_CONTACT_NAME: ${PUBLIC_CONTACT_NAME:-}
+      PUBLIC_WHATSAPP_NUMBER: ${PUBLIC_WHATSAPP_NUMBER:-}
       UPLOAD_DIR: /data/uploads
     volumes: [uploads:/data/uploads]
     healthcheck:
