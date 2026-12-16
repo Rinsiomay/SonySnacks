@@ -13,7 +13,8 @@ import { createApp } from '../src/app.js';
 import { createPrisma } from '../src/db.js';
 import { createSaleBooker } from '../src/bot/sale-booker.js';
 import { messageIdempotencyKey } from '../src/bot/idempotency-key.js';
-import { verifyWahaSignature } from '../src/clients/waha.js';
+import { messageKeyId, verifyWahaSignature } from '../src/clients/waha.js';
+import { POLL_NO, POLL_PROMPT, POLL_YES } from '../src/controllers/waha-webhook.js';
 import { connect } from './helpers/db.js';
 const KEY = 'tes-hmac-key';
 const WAHA_KEY = 'tes-waha-api-key';
@@ -25,6 +26,8 @@ let prisma, client, app, emptyKeyApp, fakeAi, fakeWaha, basreng, adminId;
 const aiCalls = [];
 const aiQueue = [];
 const wahaSends = [];
+const wahaPolls = [];
+const wahaPollResponses = []; // id berseri yang dijawab sendPoll palsu
 const lidLookups = [];
 const lidAnswers = new Map(); // lid -> { status, body }
 const extraServers = [];
@@ -56,6 +59,13 @@ function startFakeWaha() {
             if (fakeWaha.beforeSend) await fakeWaha.beforeSend();
             if (fakeWaha.failSend) return json(500, {});
             return json(201, {});
+        }
+        if (req.method === 'POST' && req.url === '/api/sendPoll') {
+            wahaPolls.push({ headers: req.headers, body });
+            if (fakeWaha.failPoll) return json(500, {});
+            const id = `true_${body.chatId}_POLL${randomUUID().slice(0, 8)}`;
+            wahaPollResponses.push(id);
+            return json(201, { id });
         }
         const lid = req.url.match(new RegExp(`^/api/${SESSION}/lids/(.+)$`));
         if (req.method === 'GET' && lid) {
@@ -114,6 +124,9 @@ beforeEach(() => {
     aiCalls.length = 0;
     aiQueue.length = 0;
     wahaSends.length = 0;
+    wahaPolls.length = 0;
+    wahaPollResponses.length = 0;
+    fakeWaha.failPoll = false;
     lidLookups.length = 0;
     lidAnswers.clear();
     fakeWaha.failSend = false;
@@ -343,7 +356,7 @@ test('YA membukukan penjualan tepat sekali; pengiriman ulang dan YA kedua tidak 
     aiQueue.push(saleBody());
     const summary = await say(SALE_TEXT, { id });
     assert.match(summary, /Ringkasan penjualan/);
-    assert.match(summary, /Balas YA/);
+    assert.ok(summary.endsWith(POLL_PROMPT));
     assert.deepEqual(await counts(), start, 'belum ada yang disimpan sebelum YA');
     // Pengiriman ulang pesan yang sama dibuang.
     const sends = wahaSends.length;
@@ -505,14 +518,14 @@ test('potongan rupiah ambigu meminta cakupan, dan YA sebelum klarifikasi tidak m
     aiQueue.push(saleBody());
     const question = await say(SALE_TEXT + ' potong 2 ribu');
     assert.match(question, /untuk total transaksi, satu produk, atau per satuan/);
-    assert.doesNotMatch(question, /Balas YA/);
+    assert.doesNotMatch(question, /Pilih YA atau BATAL di polling/);
     assert.match(await say('YA'), /Belum ada penjualan yang siap disimpan/);
     assert.deepEqual(await counts(), start);
 
     const summary = await say('per bal');
     assert.match(summary, /Potongan item Rp10\.000/);
     assert.match(summary, /Total bersih: Rp60\.000/);
-    assert.match(summary, /Balas YA/);
+    assert.match(summary, /Pilih YA atau BATAL di polling/);
     assert.equal(aiCalls.length, 1);
     assert.deepEqual(await counts(), start);
     assert.match(await say('YA'), /^Penjualan tersimpan/);
@@ -547,8 +560,165 @@ test('potongan di luar batas tidak menyiapkan konfirmasi atau mengubah stok', as
     aiQueue.push(saleBody());
     const rejected = await say(SALE_TEXT + ' diskon 110% total');
     assert.match(rejected, /Potongan melebihi nilai yang bisa dipotong/);
-    assert.doesNotMatch(rejected, /Balas YA/);
+    assert.doesNotMatch(rejected, /Pilih YA atau BATAL di polling/);
     assert.match(await say('YA'), /Belum ada penjualan yang siap disimpan/);
     assert.match(await say('BATAL'), /Dibatalkan/);
     assert.deepEqual(await counts(), start);
+});
+
+// ---- Polling konfirmasi YA/BATAL (pengganti tombol; GOWS tidak mendukung sendButtons) ----
+
+// Event poll.vote WAHA untuk polling `pollId` (id berseri dari jawaban sendPoll).
+function voteEnvelope(pollId, options, { from = chat(OWNER), id = newId(), session = SESSION, fromMe = false, pollFromMe = true } = {}) {
+    return {
+        id: `evt_${randomUUID()}`, timestamp: Date.now(), event: 'poll.vote', session, engine: 'GOWS',
+        payload: {
+            poll: { id: pollId, from: chat('6281111111111'), fromMe: pollFromMe, to: from },
+            vote: { id, from, fromMe, to: chat('6281111111111'), selectedOptions: options, timestamp: Date.now() },
+        },
+    };
+}
+// Pilih opsi pada polling dan kembalikan teks balasan terakhir (atau null).
+async function vote(pollId, option, opts = {}) {
+    const before = wahaSends.length;
+    const res = await post(voteEnvelope(pollId, [option], opts));
+    assert.equal(res.status, 200);
+    return wahaSends.length > before ? wahaSends.at(-1).body.text : null;
+}
+
+test('messageKeyId mengambil id mentah dari id berseri WAHA, termasuk @lid, dan membiarkan id pendek', () => {
+    assert.equal(messageKeyId('true_6280000000001@c.us_3EB0ABC'), '3EB0ABC');
+    assert.equal(messageKeyId('false_111@lid_AAAA_participant@c.us'), 'AAAA');
+    assert.equal(messageKeyId('3EB0ABC'), '3EB0ABC');
+    assert.equal(messageKeyId(undefined), '');
+});
+
+test('ringkasan konfirmasi diikuti polling YA/BATAL ke chat yang sama; balasan lain tanpa polling', async () => {
+    const start = await counts();
+    aiQueue.push(stockInBody());
+    const summary = await say('masuk 20 bal basreng dari pabrik');
+    assert.ok(summary.endsWith(POLL_PROMPT));
+    assert.doesNotMatch(summary, /Balas YA/);
+    assert.equal(wahaPolls.length, 1);
+    const poll = wahaPolls[0];
+    assert.equal(poll.headers['x-api-key'], WAHA_KEY);
+    assert.deepEqual(poll.body, {
+        session: SESSION, chatId: chat(OWNER),
+        poll: { name: 'Simpan barang masuk ini?', options: [POLL_YES, POLL_NO], multipleAnswers: false },
+    });
+    assert.match(await say('BATAL'), /Dibatalkan/);
+    aiQueue.push(saleBody());
+    await say(SALE_TEXT);
+    assert.equal(wahaPolls.length, 2);
+    assert.equal(wahaPolls.at(-1).body.poll.name, 'Simpan penjualan ini?');
+    // Balasan yang tidak meminta konfirmasi tidak membawa polling.
+    const polls = wahaPolls.length;
+    aiQueue.push(aiBody('cek_stok', { items: [aiItem(basreng, { stock: 50 })] }));
+    assert.match(await say('stok basreng', { from: chat(OWNER_READONLY) }), /Basreng/);
+    assert.equal(wahaPolls.length, polls);
+    assert.deepEqual(await counts(), start);
+    await say('BATAL');
+});
+
+test('memilih YA di polling membukukan barang masuk tepat sekali; event ulang dan ganti pilihan tidak menulis', async () => {
+    const start = await counts();
+    const stock0 = await basrengStock();
+    aiQueue.push(stockInBody());
+    await say('masuk 20 bal basreng dari pabrik');
+    // Event poll.vote memakai chat id @lid untuk polling yang sama: tetap cocok lewat id mentah.
+    const pollId = `true_222@lid_${messageKeyId(wahaPollResponses.at(-1))}`;
+    const voteId = newId();
+    assert.match(await vote(pollId, POLL_YES, { id: voteId }), /^Barang masuk tersimpan: /);
+    assert.equal(await basrengStock(), stock0 + 20);
+    const after = await counts();
+    assert.equal(after.movements, start.movements + 1);
+    // WAHA mengirim ulang event yang sama: tidak diproses dua kali.
+    const sends = wahaSends.length;
+    assert.equal((await post(voteEnvelope(pollId, [POLL_YES], { id: voteId }))).status, 200);
+    assert.equal(wahaSends.length, sends);
+    // Pemilik mengganti pilihan setelah tersimpan: polling sudah tidak berlaku.
+    assert.match(await vote(pollId, POLL_NO), /sudah tidak berlaku/);
+    assert.match(await vote(pollId, POLL_YES), /sudah tidak berlaku/);
+    assert.deepEqual(await counts(), after);
+    assert.equal(aiCalls.length, 1, 'pilihan polling tidak lewat penerjemah');
+});
+
+test('memilih BATAL di polling membatalkan penjualan tanpa tulis DB', async () => {
+    const start = await counts();
+    aiQueue.push(saleBody());
+    await say(SALE_TEXT);
+    const pollId = wahaPollResponses.at(-1);
+    assert.match(await vote(pollId, POLL_NO), /^Dibatalkan\. Tidak ada data berubah\./);
+    assert.match(await vote(pollId, POLL_YES), /sudah tidak berlaku/);
+    assert.deepEqual(await counts(), start);
+});
+
+test('polling lama tidak bisa menyimpan ringkasan yang lebih baru; polling terbaru dan ketik YA tetap jalan', async () => {
+    const start = await counts();
+    const stock0 = await basrengStock();
+    aiQueue.push(stockInBody());
+    await say('masuk 20 bal basreng dari pabrik');
+    const oldPoll = wahaPollResponses.at(-1);
+    assert.match(await say('batal'), /Dibatalkan/);
+    aiQueue.push(saleBody());
+    await say(SALE_TEXT);
+    const salePoll = wahaPollResponses.at(-1);
+    // Polling barang masuk yang sudah dibatalkan tidak boleh menyimpan penjualan yang baru.
+    assert.match(await vote(oldPoll, POLL_YES), /sudah tidak berlaku/);
+    assert.deepEqual(await counts(), start);
+    assert.equal(await basrengStock(), stock0);
+    // Polling tak dikenal (misalnya dikirim sebelum server restart) juga basi.
+    assert.match(await vote('true_6280000000001@c.us_TIDAKDIKENAL', POLL_YES), /sudah tidak berlaku/);
+    assert.deepEqual(await counts(), start);
+    // Balasan ketik selain YA/BATAL mengulang permintaan konfirmasi dengan polling baru untuk draf yang sama.
+    const polls = wahaPolls.length;
+    assert.equal(await say('hmm'), POLL_PROMPT);
+    assert.equal(wahaPolls.length, polls + 1);
+    // Ketik YA tetap membukukan draf; polling penjualan sesudahnya basi.
+    assert.match(await say('ya'), /^Penjualan tersimpan/);
+    assert.equal(await basrengStock(), stock0 - 5);
+    assert.match(await vote(salePoll, POLL_YES), /sudah tidak berlaku/);
+    assert.equal((await counts()).transactions, start.transactions + 1);
+});
+
+test('pilihan polling dari luar whitelist, fromMe, polling bukan milik bot, sesi lain, atau opsi asing diabaikan', async () => {
+    const start = await counts();
+    aiQueue.push(stockInBody());
+    await say('masuk 20 bal basreng dari pabrik');
+    const pollId = wahaPollResponses.at(-1);
+    const sends = wahaSends.length;
+    const cases = [
+        voteEnvelope(pollId, [POLL_YES], { from: chat(STRANGER) }),
+        voteEnvelope(pollId, [POLL_YES], { fromMe: true }),
+        voteEnvelope(pollId, [POLL_YES], { pollFromMe: false }),
+        voteEnvelope(pollId, [POLL_YES], { session: 'sesi-lain' }),
+        voteEnvelope(pollId, [POLL_YES], { from: `${OWNER}-1234567890@g.us` }),
+        voteEnvelope(pollId, []),
+        voteEnvelope(pollId, [POLL_YES, POLL_NO]),
+        voteEnvelope(pollId, ['Simpan semua']),
+        { event: 'poll.vote', session: SESSION, payload: { poll: { id: pollId } } },
+    ];
+    for (const payload of cases) assert.equal((await post(payload)).status, 200);
+    // Pemilik lain di whitelist tidak bisa memakai polling milik nomor pertama.
+    assert.match(await vote(pollId, POLL_YES, { from: chat(OWNER_READONLY) }), /sudah tidak berlaku/);
+    assert.equal(wahaSends.length, sends + 1);
+    // Tanda tangan salah ditolak seperti pesan biasa.
+    await expectForbidden(await post(voteEnvelope(pollId, [POLL_YES]), { signature: sign('lain') }));
+    assert.deepEqual(await counts(), start);
+    assert.match(await vote(pollId, POLL_YES), /^Barang masuk tersimpan/);
+    assert.equal((await counts()).movements, start.movements + 1);
+});
+
+test('polling gagal dikirim: ringkasan tetap terkirim dan ketik YA tetap menyimpan', async (t) => {
+    const start = await counts();
+    fakeWaha.failPoll = true;
+    const warn = t.mock.method(console, 'warn', () => {});
+    aiQueue.push(stockInBody());
+    const summary = await say('masuk 20 bal basreng dari pabrik');
+    assert.ok(summary.endsWith(POLL_PROMPT));
+    assert.equal(wahaPolls.length, 1);
+    assert.ok(warn.mock.calls.some((c) => /polling konfirmasi gagal/.test(c.arguments[0])));
+    assert.deepEqual(await counts(), start);
+    assert.match(await say('YA'), /^Barang masuk tersimpan/);
+    assert.equal((await counts()).movements, start.movements + 1);
 });

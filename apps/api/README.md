@@ -270,7 +270,7 @@ Nilai `OPERATIONAL_START_DATE`, `ANALYTICS_DATA_MODE`, atau `OPERATIONAL_UNVERIF
 Sejak Kapso resmi dinyatakan tidak dapat dipakai (15 Desember 2026), WhatsApp produksi lewat WAHA. Telegram adalah fallback terakhir. Alamat lengkapnya `POST /api/v1/webhooks/waha` (format di kontrak §12 "Format WAHA"). Endpoint ini tidak memakai sesi atau pemeriksaan Origin karena kliennya WAHA, bukan browser. Percakapan, konfirmasi YA, dan pembukuan memakai inti yang sama dengan kanal lain (`src/bot/conversation.js`). Urutan pemeriksaan:
 
 1. `X-Webhook-Hmac` harus sama dengan HMAC-SHA512 heksadesimal (128 karakter) atas body mentah memakai `WAHA_WEBHOOK_HMAC_KEY`, dibandingkan constant-time. Header hilang, tanda tangan salah bentuk atau salah, atau kunci belum diisi: `403 FORBIDDEN`, tidak diteruskan ke mana pun. Body yang bukan JSON sah ditolak `400` oleh parser sebelum sampai ke gerbang ini.
-2. Hanya event `message` dari orang lain dengan `session` yang cocok dengan `WAHA_SESSION` yang diproses. Sesi hilang atau berbeda, event lain, `fromMe`, grup (`@g.us`), status (`status@broadcast`), saluran, dan isi kosong dijawab `200` lalu diabaikan.
+2. Hanya event `message` dari orang lain dan event `poll.vote` (lihat "Polling konfirmasi" di bawah) dengan `session` yang cocok dengan `WAHA_SESSION` yang diproses. Sesi hilang atau berbeda, event lain, `fromMe`, grup (`@g.us`), status (`status@broadcast`), saluran, dan isi kosong dijawab `200` lalu diabaikan.
 3. Nomor pengirim diambil dari `from` berbentuk `nomor@c.us`. Bila `from` berbentuk `...@lid` (id tersamar WhatsApp), nomornya dicari lewat `GET {WAHA_BASE_URL}/api/{sesi}/lids/{lid}` (dengan `X-Api-Key`). Bila WAHA tidak mengenal nomornya atau pencarian gagal, pesan dibuang tanpa balasan dan log hanya mencatat `[waha] pengirim @lid tidak bisa dipetakan ke nomor`.
 4. Nomor harus ada di `WHATSAPP_OWNER_NUMBERS` (daftar yang sama dengan jalur lama, format `nomor:username`). Di luar whitelist: `200`, dibuang, tanpa penerjemah, tanpa balasan, tanpa tulis DB.
 5. Media dengan caption dari pemilik mendapat arahan mengirim ulang sebagai teks. Caption tidak diteruskan ke penerjemah. Penjualan dan barang masuk baru tersimpan setelah pemilik membalas YA.
@@ -286,7 +286,18 @@ Pengiriman ulang dengan `payload.id` yang sama berbagi satu hasil selama pesan s
 | `WAHA_SESSION` | Nama sesi WAHA. Bawaan `default`. |
 | `WHATSAPP_OWNER_NUMBERS` | Whitelist nomor pemilik (`nomor` atau `nomor:username`). |
 
-Belum terbukti sampai ada sesi WAHA sungguhan: apakah engine yang dipakai mengirim `@lid` dan apakah `pn` terisi.
+#### Polling konfirmasi YA/BATAL
+
+Tombol balasan WhatsApp tidak bisa dipakai lewat WAHA: `POST /api/sendButtons` ditandai usang oleh WAHA dan engine GOWS menolaknya, karena WhatsApp memblokir tombol dari jalur WhatsApp Web. Penggantinya polling WhatsApp biasa, yang didukung GOWS (`sendPoll` dan event `poll.vote`, sumber: https://waha.devlike.pro/docs/how-to/engines/).
+
+1. Bila balasan meminta YA/BATAL untuk draf penjualan atau barang masuk, kalimat penutupnya menjadi "Pilih YA atau BATAL di polling berikut, atau ketik YA / BATAL." dan api mengirim `POST {WAHA_BASE_URL}/api/sendPoll` dengan nama "Simpan penjualan ini?" atau "Simpan barang masuk ini?" serta pilihan `YA, simpan` dan `BATAL` (satu pilihan saja). Polling yang gagal dikirim hanya dicatat `[waha] polling konfirmasi gagal dikirim`; ringkasan tetap berlaku dan pemilik tetap bisa mengetik.
+2. Id polling dari jawaban `sendPoll` diikat ke id draf yang ringkasannya baru dikirim (memori proses, 10 menit). Pencocokan memakai bagian id pesan saja, karena chat id di event bisa berbentuk `@lid`.
+3. Event `poll.vote` lewat tanda tangan, sesi, pemetaan `@lid`, dan whitelist yang sama dengan pesan. Hanya pilihan dari pemilik (`vote.fromMe` salah) pada polling milik bot (`poll.fromMe` benar) yang diproses; `vote.id` dipakai untuk idempotensi. Tepat satu pilihan `YA, simpan` sama dengan mengetik YA, `BATAL` sama dengan mengetik BATAL. Pilihan ditarik, ganda, atau teks lain diabaikan.
+4. Pilihan pada polling yang drafnya sudah disimpan, dibatalkan, kedaluwarsa, diganti, milik nomor lain, atau tidak dikenal (misalnya setelah restart) dijawab "Polling itu sudah tidak berlaku..." tanpa perubahan data. Jadi mengganti pilihan setelah tersimpan tidak membatalkan apa pun.
+
+WAHA harus mengirim kedua event: `WHATSAPP_HOOK_EVENTS=message,poll.vote` (dipisah koma tanpa spasi).
+
+Belum terbukti sampai ada sesi WAHA sungguhan: apakah engine yang dipakai mengirim `@lid` dan apakah `pn` terisi, dan bagaimana polling tampil di HP pemilik.
 
 #### Mencoba WAHA di lokal
 
@@ -300,7 +311,7 @@ Pakai nomor UJI, bukan nomor pemilik. Contoh ini memakai api di port 3001 dan WA
       -e WAHA_API_KEY=kunci-waha-lokal \
       -e WHATSAPP_START_SESSION=default \
       -e WHATSAPP_HOOK_URL=http://host.docker.internal:3001/api/v1/webhooks/waha \
-      -e WHATSAPP_HOOK_EVENTS=message \
+      -e WHATSAPP_HOOK_EVENTS=message,poll.vote \
       -e WHATSAPP_HOOK_HMAC_KEY=kunci-hmac-lokal \
       devlikeapro/waha
     ```

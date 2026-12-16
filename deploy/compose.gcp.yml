@@ -106,7 +106,8 @@ services:
     logging: *logging
   # WAHA (edisi gratis, tanpa lisensi). Engine GOWS (tanpa browser). Tidak ada port publik dan dashboard
   # hanya di jaringan compose (tanpa port terbuka). Untuk memindai QR pakai compose.gcp.qr.yml (sementara).
-  # Webhook diatur lewat env global: semua pesan 'message' dikirim ke api dengan tanda tangan HMAC-SHA512.
+  # Webhook diatur lewat env global: event 'message' dan 'poll.vote' (pilihan polling konfirmasi YA/BATAL)
+  # dikirim ke api dengan tanda tangan HMAC-SHA512.
   waha:
     image: ${WAHA_IMAGE:-devlikeapro/waha:gows}
     restart: unless-stopped
@@ -123,7 +124,7 @@ services:
       WHATSAPP_START_SESSION: ${WAHA_SESSION:-default}
       WHATSAPP_RESTART_ALL_SESSIONS: "True"
       WHATSAPP_HOOK_URL: http://api:3000/api/v1/webhooks/waha
-      WHATSAPP_HOOK_EVENTS: message
+      WHATSAPP_HOOK_EVENTS: message,poll.vote
       WHATSAPP_HOOK_HMAC_KEY: ${WAHA_WEBHOOK_HMAC_KEY:?isi WAHA_WEBHOOK_HMAC_KEY}
       WHATSAPP_HOOK_RETRIES_POLICY: constant
       WHATSAPP_HOOK_RETRIES_DELAY_SECONDS: "2"

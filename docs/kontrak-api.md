@@ -265,7 +265,7 @@ konfirmasi 10 menit, dan intent sama persis seperti gerbang WhatsApp yang sudah 
   dihitung dengan kunci bersama yang hanya diketahui WAHA dan Express. Perbandingan tanda tangan
   memakai perbandingan constant-time. Header hilang atau tanda tangan tidak sah ditolak dengan
   status 403 dan pesan dibuang, tanpa perubahan data.
-- Hanya event `message` yang diproses. Event lain dijawab 200 lalu diabaikan.
+- Hanya event `message` dan `poll.vote` yang diproses. Event lain dijawab 200 lalu diabaikan.
 - Bentuk payload adalah amplop `{ event, session, payload: { id, from, body, fromMe } }`. Field
   `from` berbentuk `nomor@c.us`. Pesan dengan `fromMe` bernilai benar dan pesan grup (`@g.us`)
   diabaikan.
@@ -275,6 +275,24 @@ konfirmasi 10 menit, dan intent sama persis seperti gerbang WhatsApp yang sudah 
   supaya pengiriman ulang webhook tidak memproses pesan yang sama dua kali.
 - Kirim balasan: `POST {WAHA_BASE_URL}/api/sendText` dengan header `X-Api-Key` dan body
   `{ session, chatId, text }`, dengan `chatId` berbentuk `nomor@c.us` milik penerima.
+- Polling konfirmasi (pengganti tombol balasan, yang tidak didukung WAHA engine GOWS): setiap
+  balasan yang meminta YA atau BATAL untuk draf penjualan atau barang masuk diikuti
+  `POST {WAHA_BASE_URL}/api/sendPoll` dengan body `{ session, chatId, poll: { name, options,
+  multipleAnswers: false } }`. `options` selalu `["YA, simpan", "BATAL"]`. Kalimat penutup
+  ringkasan menjadi "Pilih YA atau BATAL di polling berikut, atau ketik YA / BATAL." Mengetik YA
+  atau BATAL tetap berlaku seperti biasa. Bila polling gagal dikirim, ringkasan tetap berlaku dan
+  tidak ada pengiriman ulang.
+- Pilihan polling datang sebagai event `poll.vote` dengan amplop `{ event, session, payload: { poll:
+  { id, fromMe }, vote: { id, from, fromMe, selectedOptions } } }`. Event diproses hanya bila tanda
+  tangan, sesi, dan whitelist lolos seperti pesan biasa, `vote.fromMe` salah, dan `poll.fromMe`
+  benar (polling dikirim nomor bot). `vote.id` menjadi id pesan untuk idempotensi. Tepat satu
+  pilihan `YA, simpan` diperlakukan sebagai YA dan `BATAL` sebagai BATAL. Pilihan kosong (ditarik),
+  ganda, atau teks lain diabaikan tanpa balasan.
+- Setiap polling terikat ke satu draf (id draf di memori proses, umur 10 menit). Pilihan pada polling
+  yang drafnya sudah disimpan, dibatalkan, kedaluwarsa, diganti, milik nomor lain, atau tidak dikenal
+  (misalnya setelah api restart) dijawab "Polling itu sudah tidak berlaku, jadi tidak ada data
+  berubah." tanpa perubahan data. Polling tidak pernah menyimpan draf yang ringkasannya tidak
+  dikirim bersama polling itu.
 
 ### Express ke ai-service: terjemahkan pesan (mesin cadangan)
 
