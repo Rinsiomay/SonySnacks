@@ -1,6 +1,6 @@
 # apps/api
 
-Backend Express Sony Snack. Isi saat ini: database (tugas FS-01) berupa skema Prisma dari `docs/erd.md`, migrasi, dan seed sementara; katalog publik (FS-02); login, sesi, dan dashboard privat (FS-03); produk, foto produk, barang masuk, dan mutasi stok (FS-04); mitra dan harga acuan (FS-05); pilihan produk dan penyesuaian stok (FS-10); skrip impor histori dan perkiraan dari Data Science dan endpoint tren-perkiraan `GET /analytics/trends-forecast` (FS-11); serta gerbang webhook bot WhatsApp (FS-08; Kapso resmi dinyatakan tidak dapat dipakai pada 15 Desember 2026, WAHA jalur produksi lewat POST /webhooks/waha, tugas H-05) dengan penjualan dan barang masuk lewat bot; catat penjualan dengan diskon dua tingkat dan laba (FS-06); serta riwayat transaksi, koreksi jumlah, dan rekap penjualan (FS-07).
+Backend Express Sony Snack. Isi saat ini: database (tugas FS-01) berupa skema Prisma dari `docs/erd.md`, migrasi, dan seed sementara; katalog publik dan profil usaha publik (FS-02); login, sesi, dan dashboard privat (FS-03); produk, foto produk, barang masuk, dan mutasi stok (FS-04); mitra dan harga acuan (FS-05); pilihan produk dan penyesuaian stok (FS-10); skrip impor histori dan perkiraan dari Data Science dan endpoint tren-perkiraan `GET /analytics/trends-forecast` (FS-11); serta gerbang webhook bot WhatsApp (FS-08; Kapso resmi dinyatakan tidak dapat dipakai pada 15 Desember 2026, WAHA jalur produksi lewat POST /webhooks/waha, tugas H-05) dengan penjualan dan barang masuk lewat bot; catat penjualan dengan diskon dua tingkat dan laba (FS-06); serta riwayat transaksi, koreksi jumlah, dan rekap penjualan (FS-07).
 
 ## Kebutuhan
 
@@ -118,6 +118,18 @@ OpenAPI 3.1 mentahnya ada di `/api/v1/openapi.json`.
 - Bentuk respons lengkap tetap mengacu ke `docs/kontrak-api.md`.
 - `API_DOCS` mengatur akses: `off` = tidak dipasang (404), `admin` = hanya sesi admin yang sah (401 tanpa sesi), `open` = terbuka. Kosong = `admin` bila `NODE_ENV=production`, selain itu `open`. Dibuktikan `test/docs-protection.test.js`.
 - Layanan AI (FastAPI) punya Swagger sendiri di `/docs` milik `apps/ai-service`.
+
+## Endpoint FS-02 (katalog publik)
+
+Tanpa sesi. Hanya data publik: harga, stok, dan data mitra tidak pernah ikut (kontrak §2).
+
+| Method | Route | Keterangan |
+|---|---|---|
+| `GET` | `/public/business-profile` | `name`, `address`, `maps_url`, `contact_name`, `whatsapp_number` dari env `PUBLIC_BUSINESS_NAME`, `PUBLIC_BUSINESS_ADDRESS`, `PUBLIC_BUSINESS_MAPS_URL`, `PUBLIC_CONTACT_NAME`, `PUBLIC_WHATSAPP_NUMBER`. `404 NOT_FOUND` bila salah satu kosong atau tidak sah (Maps wajib `https:`, nomor 8-15 digit tanpa awalan 0; spasi, `+`, dan strip dibuang). Web lalu menonaktifkan tombol WhatsApp dan Maps. |
+| `GET` | `/public/products` | `PublicProduct[]` aktif urut nama, paginasi. |
+| `GET` | `/public/products/{id}` | `PublicProduct` aktif, atau `404 NOT_FOUND`. |
+
+Nilai alamat, URL Maps, dan nomor kontak yang sah masih menunggu Q-07 (PRD). Selama itu isi env dengan data uji yang ditandai, atau biarkan kosong.
 
 ## Endpoint FS-03
 

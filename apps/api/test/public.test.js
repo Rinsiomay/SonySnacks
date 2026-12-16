@@ -62,3 +62,52 @@ test('id bukan UUID dan page_size di luar batas ditolak 422', async () => {
     assert.equal(badPage.status, 422);
     assert.equal((await badPage.json()).code, 'VALIDATION_ERROR');
 });
+
+const PROFILE_ENV = {
+    PUBLIC_BUSINESS_NAME: 'Sony Snack (data uji)',
+    PUBLIC_BUSINESS_ADDRESS: 'Alamat uji, belum resmi (Q-07)',
+    PUBLIC_BUSINESS_MAPS_URL: 'https://maps.google.com/?q=uji',
+    PUBLIC_CONTACT_NAME: 'Kontak uji',
+    PUBLIC_WHATSAPP_NUMBER: '+62 812-0000-0000',
+};
+async function withEnv(values, fn) {
+    const saved = Object.fromEntries(Object.keys(values).map((k) => [k, process.env[k]]));
+    Object.assign(process.env, values);
+    try {
+        return await fn();
+    } finally {
+        for (const [k, v] of Object.entries(saved)) {
+            if (v === undefined) delete process.env[k];
+            else process.env[k] = v;
+        }
+    }
+}
+
+test('GET /public/business-profile tanpa sesi: lima field kontrak §2 dari konfigurasi, nomor hanya digit', async () => {
+    await withEnv(PROFILE_ENV, async () => {
+        const res = await fetch(`${base}/public/business-profile`);
+        assert.equal(res.status, 200);
+        assert.deepEqual(await res.json(), {
+            name: 'Sony Snack (data uji)',
+            address: 'Alamat uji, belum resmi (Q-07)',
+            maps_url: 'https://maps.google.com/?q=uji',
+            contact_name: 'Kontak uji',
+            whatsapp_number: '6281200000000',
+        });
+    });
+});
+
+test('GET /public/business-profile: konfigurasi kosong atau tidak sah -> 404 NOT_FOUND, bukan kontak setengah jadi', async () => {
+    const cases = [
+        { PUBLIC_BUSINESS_NAME: '' },
+        { PUBLIC_WHATSAPP_NUMBER: '0812' },
+        { PUBLIC_BUSINESS_MAPS_URL: 'http://maps.google.com/?q=uji' },
+    ];
+    for (const override of cases) {
+        await withEnv({ ...PROFILE_ENV, ...override }, async () => {
+            const res = await fetch(`${base}/public/business-profile`);
+            assert.equal(res.status, 404, JSON.stringify(override));
+            assert.equal((await res.json()).code, 'NOT_FOUND');
+        });
+    }
+});
