@@ -230,6 +230,16 @@ Setiap model diukur sendiri tanpa model cadangan (`node eval/run-eval.mjs --reco
 Model cadangan sudah terbukti mencapai 98,8% saat berjalan sendiri, jadi bot tetap akurat ketika model utama
 terkena batas kuota. Keduanya varian *lite*: cepat (sekitar 1 detik) dan masuk tier gratis.
 
+### Evaluasi mesin cadangan ai-service (dataset AI-02)
+
+Pembaca pesan cadangan di ai-service (`app/llm.py`, `POST /internal/interpret`) diukur terhadap
+[`data/intent_dataset_v0.jsonl`](data/intent_dataset_v0.jsonl) dengan `eval/run_eval.py`. Pembacanya adalah Gemini
+dengan prompt tetap, bukan model yang dilatih, jadi setiap kali dataset bertambah langkahnya adalah evaluasi ulang.
+Pengukuran 16 Des 2026 memakai 152 contoh, termasuk 27 contoh `catat_barang_masuk`, dengan model `gemini-3.1-flash-lite`.
+Hasilnya akurasi intent 145/152 (95,4%), benar penuh 142/152 (93,4%), `catat_barang_masuk` 25/27 benar penuh, dan nol
+salah catat. Model utama hanya sempat menjawab 108 contoh karena kuota gratis habis.
+Rincian dan daftar kesalahan ada di [`eval/hasil_eval.md`](eval/hasil_eval.md).
+
 ### Uji pertanyaan di luar konteks (20 pertanyaan)
 
 **20 dari 20** ditolak dengan sopan: "Maaf, bot ini untuk cek stok, catat penjualan, catat barang masuk, dan rekap penjualan
