@@ -47,13 +47,11 @@ async function readProductData<T>(path: string): Promise<T> {
 
 async function readAllPages<T>(path: string): Promise<T[]> {
   const first = await readProductData<PageResult<T>>(listPath(path, { page: 1, page_size: 100 }));
-  const entries = [...first.data];
   const lastPage = Math.ceil(first.total / first.page_size);
-  for (let page = 2; page <= lastPage; page += 1) {
-    const result = await readProductData<PageResult<T>>(listPath(path, { page, page_size: first.page_size }));
-    entries.push(...result.data);
-  }
-  return entries;
+  // Halaman berikutnya dibaca bersamaan, bukan satu per satu, supaya waktu tunggu tidak bertambah per halaman.
+  const rest = await Promise.all(Array.from({ length: Math.max(0, lastPage - 1) }, (_, index) =>
+    readProductData<PageResult<T>>(listPath(path, { page: index + 2, page_size: first.page_size }))));
+  return [first, ...rest].flatMap(result => result.data);
 }
 
 export async function getProducts(query: ProductQuery = {}): Promise<ProductList> {

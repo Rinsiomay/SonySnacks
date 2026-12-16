@@ -118,13 +118,10 @@ export async function getTransactions({ from, to, type, product_id, partner_name
 
 export async function getAllProductTransactions(productId: string): Promise<TransactionRow[]> {
   const first = await getTransactions({ product_id: productId, page_size: 100 });
-  const rows = [...first.data];
   const lastPage = Math.ceil(first.total / first.page_size);
-  for (let page = 2; page <= lastPage; page += 1) {
-    const next = await getTransactions({ product_id: productId, page, page_size: first.page_size });
-    rows.push(...next.data);
-  }
-  return rows;
+  const rest = await Promise.all(Array.from({ length: Math.max(0, lastPage - 1) }, (_, index) =>
+    getTransactions({ product_id: productId, page: index + 2, page_size: first.page_size })));
+  return [first, ...rest].flatMap(result => result.data);
 }
 
 export async function getTransaction(id: string): Promise<TransactionDetail | null> {
