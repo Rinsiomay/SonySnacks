@@ -5,10 +5,12 @@ import Link from "next/link";
 import type { PublicProduct } from "@/lib/public-catalog";
 
 import styles from "./landing.module.css";
+import { ProductIllustration } from "./product-illustration";
 
 export const emptyDescription = "Tanyakan detail produk ini ke Sony Snack.";
+export const demoNotice = "Ini contoh produk. Daftar resmi Sony Snack segera menyusul.";
 
-// Foto produk, atau ilustrasi pengganti ala desain Sony Snack (kotak cream, lingkaran, pita).
+// Foto produk, atau ilustrasi pengganti sesuai jenis camilannya.
 export function ProductPhoto({ product, large = false }: { product: PublicProduct; large?: boolean }) {
   const className = [styles.photo, large ? styles.photoLarge : ""].join(" ");
   if (product.photo_url) {
@@ -24,9 +26,8 @@ export function ProductPhoto({ product, large = false }: { product: PublicProduc
     );
   }
   return (
-    <span className={`${className} ${styles.photoPlaceholder}`} role="img" aria-label={`Belum ada foto ${product.name}`}>
-      <span className={styles.phSun} />
-      <span className={styles.phBand} />
+    <span className={className} role="img" aria-label={`Ilustrasi ${product.name}, foto belum tersedia`}>
+      <ProductIllustration name={product.name} />
     </span>
   );
 }
