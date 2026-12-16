@@ -62,7 +62,8 @@ function cleanQuantity(q) {
     return typeof q === 'number' && Number.isFinite(q) ? q : null;
 }
 
-export function createLocalInterpreter({ prisma, chooser, historyLimit = 8 }) {
+// profileAnswerer: RAG profil usaha dan SOP (bot/knowledge/rag.js). Tanpa itu, tanya_profil menjawab belum tersedia.
+export function createLocalInterpreter({ prisma, chooser, profileAnswerer = null, historyLimit = 8 }) {
     async function loadCatalog() {
         const [products, partners] = await Promise.all([
             prisma.product.findMany({
@@ -99,7 +100,18 @@ export function createLocalInterpreter({ prisma, chooser, historyLimit = 8 }) {
             const args = call.args ?? {};
             const base = { intent, items: [], partner_name_raw: null, missing_fields: [], llm_model: call.model ?? null };
             if (['di_luar_konteks', 'bantuan', 'daftar_mitra'].includes(intent)) return base;
-            if (intent === 'tanya_profil') return { ...base, answer_text: PROFILE_NOT_READY };
+            if (intent === 'tanya_profil') {
+                if (!profileAnswerer) return { ...base, answer_text: PROFILE_NOT_READY };
+                // Yang dicari dan dikirim ke Gemini adalah pesan sekarang yang nama mitranya sudah disamarkan.
+                const rag = await profileAnswerer.answer(masked.at(-1));
+                return {
+                    ...base,
+                    answer_text: unmask(rag.answer_text, mapping) ?? PROFILE_NOT_READY,
+                    profile_sources: rag.sources,
+                    profile_mode: rag.mode,
+                    profile_retrieval: rag.retrieval,
+                };
+            }
 
             const matchName = (raw) => {
                 const name = unmask(raw, mapping);

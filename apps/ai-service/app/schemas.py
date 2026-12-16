@@ -93,3 +93,30 @@ class ForecastResponse(BaseModel):
     forecasts: List[ForecastRecord]
     intervals: List[ForecastInterval]
     guidance: str
+
+
+# --- RAG profil usaha dan SOP (POST /internal/profile/search) -------------------------------------
+
+class ProfileSection(BaseModel):
+    """Satu bagian catatan profil/SOP. Sumbernya apps/api/src/bot/knowledge/profil-sop.md."""
+    id: str = Field(min_length=1, max_length=100)
+    title: str = Field(min_length=1, max_length=200)
+    text: str = Field(min_length=1, max_length=4000)
+
+
+class ProfileSearchRequest(BaseModel):
+    # Pesan pengelola yang nama mitranya sudah disamarkan (MITRA_n) oleh apps/api.
+    question: str = Field(min_length=1, max_length=1000)
+    sections: List[ProfileSection] = Field(min_length=1, max_length=50)
+    limit: int = Field(default=3, ge=1, le=5)
+
+
+class ProfileHit(BaseModel):
+    id: str
+    score: float = Field(description="Kemiripan kosinus embedding pertanyaan dan bagian, -1 sampai 1.")
+
+
+class ProfileSearchResponse(BaseModel):
+    hits: List[ProfileHit]
+    embedding_model: str
+    vector_store: Literal["faiss"] = "faiss"

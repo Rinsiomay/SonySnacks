@@ -42,6 +42,8 @@ services:
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
       GEMINI_FALLBACK_MODEL: ${GEMINI_FALLBACK_MODEL:-gemini-3.1-flash-lite}
+      # RAG profil/SOP: 1 = pencarian vektor lewat ai-service, kata kunci sebagai cadangan; 0 = kata kunci saja.
+      BOT_RAG_VECTOR: ${BOT_RAG_VECTOR:-1}
       WHATSAPP_OWNER_NUMBERS: ${WHATSAPP_OWNER_NUMBERS:?isi WHATSAPP_OWNER_NUMBERS (nomor:username)}
       WAHA_BASE_URL: http://waha:3000
       WAHA_API_KEY: ${WAHA_API_KEY:?isi WAHA_API_KEY (kunci polos)}
@@ -75,6 +77,8 @@ services:
       AI_SERVICE_INTERNAL_KEY: ${AI_SERVICE_INTERNAL_KEY:?isi AI_SERVICE_INTERNAL_KEY}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
+      # RAG profil/SOP: embedding untuk indeks FAISS (POST /internal/profile/search).
+      GEMINI_EMBEDDING_MODEL: ${GEMINI_EMBEDDING_MODEL:-gemini-embedding-001}
       # Kosong = katalog contoh. Bila diisi, pakai user Supabase yang hanya punya SELECT (ai_readonly).
       DATABASE_URL: ${AI_DATABASE_URL:-}
     healthcheck:

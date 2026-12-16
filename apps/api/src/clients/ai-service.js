@@ -32,6 +32,16 @@ const forecastResponseSchema = Joi.object({
     guidance: Joi.string().allow('').required(),
 }).unknown(true);
 
+// Pencarian vektor RAG profil/SOP (POST /internal/profile/search): hanya id bagian dan skor kemiripan.
+const profileSearchResponseSchema = Joi.object({
+    hits: Joi.array().items(Joi.object({
+        id: Joi.string().required(),
+        score: Joi.number().min(-1.001).max(1.001).required(),
+    }).unknown(true)).required(),
+    embedding_model: Joi.string().required(),
+    vector_store: Joi.string().required(),
+}).unknown(true);
+
 export class AiServiceError extends Error {
     constructor(message, cause) {
         super(message);
@@ -56,6 +66,20 @@ export function createAiServiceClient({ baseURL, timeout, internalKey }) {
             }
             const { error, value } = interpretResponseSchema.validate(res.data);
             if (error) throw new AiServiceError(`jawaban ai-service tidak sesuai kontrak: ${error.message}`, error);
+            return value;
+        },
+        // RAG profil/SOP: embedding Gemini + FAISS di ai-service. sections = [{ id, title, text }].
+        async profileSearch({ question, sections, limit = 3 }) {
+            if (!internalKey) throw new AiServiceError('AI_SERVICE_INTERNAL_KEY belum diisi');
+            let res;
+            try {
+                res = await http.post('/internal/profile/search', { question, sections, limit },
+                    { headers: { 'X-Internal-Key': internalKey } });
+            } catch (err) {
+                throw new AiServiceError(`ai-service profile search gagal: ${err.response?.status ?? err.code ?? 'network'}`, err);
+            }
+            const { error, value } = profileSearchResponseSchema.validate(res.data);
+            if (error) throw new AiServiceError(`jawaban profile search tidak sesuai kontrak: ${error.message}`, error);
             return value;
         },
         // Perkiraan omzet (POST /internal/forecast). Fitting model butuh beberapa detik: timeout sendiri.

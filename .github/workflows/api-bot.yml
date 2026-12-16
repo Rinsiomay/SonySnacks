@@ -65,9 +65,16 @@ jobs:
       # declarations changed without a fresh recording, or if accuracy gates are not met.
       - name: Run eval
         run: node eval/run-eval.mjs
+      # RAG profil/SOP: retrieval is always checked offline; the Gemini answer stage replays a
+      # committed recording when one exists (fabricated answers must be 0).
+      - name: Run RAG eval
+        if: always()
+        run: node eval/run-eval-rag.mjs
       - name: Publish report
         if: always()
-        run: cat eval/hasil-eval.md >> "$GITHUB_STEP_SUMMARY"
+        run: |
+          cat eval/hasil-eval.md >> "$GITHUB_STEP_SUMMARY"
+          cat eval/hasil-eval-rag.md >> "$GITHUB_STEP_SUMMARY"
 
   eval-live:
     name: Bot eval (live model)
@@ -104,6 +111,9 @@ jobs:
         run: |
           rm -f eval/recordings/*.json
           node eval/run-eval.mjs --record --delay 4000
+          node eval/run-eval-rag.mjs --record --delay 4000
       - name: Publish report
         if: always() && steps.secret.outputs.ok == 'true'
-        run: cat eval/hasil-eval.md >> "$GITHUB_STEP_SUMMARY"
+        run: |
+          cat eval/hasil-eval.md >> "$GITHUB_STEP_SUMMARY"
+          cat eval/hasil-eval-rag.md >> "$GITHUB_STEP_SUMMARY"

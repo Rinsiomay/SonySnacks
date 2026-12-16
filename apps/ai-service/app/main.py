@@ -12,7 +12,11 @@ from .catalog import Catalog, db_catalog, fixture_catalog
 from .config import env
 from .llm import GeminiExtractor, LLMError
 from .forecast import ForecastError, forecast
-from .schemas import ForecastRequest, ForecastResponse, InterpretRequest, InterpretResponse
+from .rag import GeminiEmbedder, ProfileVectorStore
+from .schemas import (
+    ForecastRequest, ForecastResponse, InterpretRequest, InterpretResponse, ProfileSearchRequest,
+    ProfileSearchResponse,
+)
 from .service import Extractor, interpret
 
 app = FastAPI(
@@ -22,11 +26,14 @@ app = FastAPI(
         "Layanan AI internal untuk apps/api. Semua endpoint /internal/* butuh header X-Internal-Key.\n\n"
         "- `POST /internal/interpret`: pesan pemilik menjadi intent dan data terstruktur (Gemini).\n"
         "- `POST /internal/forecast`: perkiraan omzet minggu dan bulan berikutnya "
-        "(model SARIMAX + MA-56 dari tim Data Science)."
+        "(model SARIMAX + MA-56 dari tim Data Science).\n"
+        "- `POST /internal/profile/search`: pencarian vektor (embedding Gemini + FAISS) untuk RAG profil usaha "
+        "dan SOP."
     ),
 )
 
 _extractor = None
+_profile_store = None
 
 
 def get_catalog() -> Catalog:
@@ -39,6 +46,13 @@ def get_extractor() -> Extractor:
     if _extractor is None:
         _extractor = GeminiExtractor()
     return _extractor
+
+
+def get_profile_store() -> ProfileVectorStore:
+    global _profile_store
+    if _profile_store is None:
+        _profile_store = ProfileVectorStore(GeminiEmbedder())
+    return _profile_store
 
 
 class InternalKeyError(Exception):
@@ -124,3 +138,19 @@ def forecast_endpoint(req: ForecastRequest) -> ForecastResponse:
     """
     history = [{"date": h.date, "revenue": h.revenue} for h in req.history]
     return forecast(history, req.as_of_date, req.model)
+
+
+@app.post("/internal/profile/search", response_model=ProfileSearchResponse,
+          dependencies=[Depends(require_internal_key)])
+def profile_search_endpoint(
+    req: ProfileSearchRequest,
+    store: ProfileVectorStore = Depends(get_profile_store),
+) -> ProfileSearchResponse:
+    """Cari bagian catatan profil/SOP yang paling mirip dengan pertanyaan (RAG, tahap ambil).
+
+    Bagian di-embed sekali per isi catatan lalu disimpan di indeks FAISS di memori. Embedding gagal membalas
+    503 AI_UNAVAILABLE dan apps/api kembali ke pencarian kata kunci.
+    """
+    sections = [s.model_dump() for s in req.sections]
+    hits = store.search(req.question, sections, req.limit)
+    return ProfileSearchResponse(hits=hits, embedding_model=store.embedder.model)
