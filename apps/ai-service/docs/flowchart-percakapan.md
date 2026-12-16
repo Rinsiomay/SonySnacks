@@ -1,6 +1,6 @@
 # Flowchart percakapan bot pemilik (AI-02)
 
-**Status** Draf, menunggu persetujuan ketua tim. Isi diselaraskan dengan kode `main` per 16 Des 2026. Definisi tiap intent ada di [definisi-intent.md](definisi-intent.md).
+**Status** Disetujui ketua tim lewat merge PR AI-02 (16 Des 2026). Isi diselaraskan dengan kode `main` per 16 Des 2026. Definisi tiap intent ada di [definisi-intent.md](definisi-intent.md).
 **Dasar** PRD FR-16, kontrak API §5, §6, dan §12.
 
 Pembagian peran mengikuti batas arsitektur repo: Express (`apps/api`) adalah satu-satunya gerbang WhatsApp dan satu-satunya penulis database. Sejak keputusan ketua tim 14 Des 2026, penerjemah bawaan berjalan di Express dan memanggil Gemini langsung (`BOT_ENGINE=local`). ai-service (`POST /internal/interpret`) adalah mesin cadangan (`BOT_ENGINE=ai-service`) dan hanya membaca database. Kedua mesin mengembalikan bentuk hasil yang sama, jadi alur di bawah berlaku untuk keduanya.
