@@ -20,6 +20,8 @@ MISSING_FIELDS = {"produk", "jumlah", "penerima"}
 REQUIRED_KEYS = {"id", "text", "intent", "items", "partner_name_raw", "missing_fields", "catatan"}
 ITEM_KEYS = {"product_name_raw", "quantity", "unit"}
 MIN_DI_LUAR_KONTEKS = 10  # PRD FR-16: minimal 10 pertanyaan di luar konteks
+# Keseimbangan kelas (AI-03): kelas terkecil minimal separuh kelas terbesar. Alasannya di README ai-service.
+MIN_RASIO_KELAS = 0.5
 
 DEFAULT_PATH = Path(__file__).resolve().parent.parent / "data" / "intent_dataset_v0.jsonl"
 
@@ -129,6 +131,10 @@ def main() -> int:
     per_intent = Counter(r.get("intent") for r in rows)
     if per_intent["di_luar_konteks"] < MIN_DI_LUAR_KONTEKS:
         errors.append(f"di_luar_konteks minimal {MIN_DI_LUAR_KONTEKS}, ada {per_intent['di_luar_konteks']}")
+    counts = [per_intent[i] for i in INTENTS]
+    rasio = min(counts) / max(counts) if max(counts) else 0.0
+    if rasio < MIN_RASIO_KELAS:
+        errors.append(f"kelas tidak seimbang: rasio terkecil/terbesar {rasio:.2f}, minimal {MIN_RASIO_KELAS}")
     for intent in sorted(INTENTS - set(per_intent)):
         errors.append(f"intent {intent} belum punya contoh")
 
@@ -138,6 +144,7 @@ def main() -> int:
     print(f"Total contoh: {len(rows)}")
     for intent in sorted(INTENTS):
         print(f"  {intent:<18} {per_intent[intent]}")
+    print(f"Rasio kelas terkecil/terbesar: {rasio:.2f} (minimal {MIN_RASIO_KELAS})")
     print(f"Menunggu keputusan ketua tim: {menunggu}")
 
     if errors:

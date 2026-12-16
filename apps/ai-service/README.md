@@ -235,10 +235,48 @@ terkena batas kuota. Keduanya varian *lite*: cepat (sekitar 1 detik) dan masuk t
 Pembaca pesan cadangan di ai-service (`app/llm.py`, `POST /internal/interpret`) diukur terhadap
 [`data/intent_dataset_v0.jsonl`](data/intent_dataset_v0.jsonl) dengan `eval/run_eval.py`. Pembacanya adalah Gemini
 dengan prompt tetap, bukan model yang dilatih, jadi setiap kali dataset bertambah langkahnya adalah evaluasi ulang.
-Pengukuran 16 Des 2026 memakai 152 contoh, termasuk 27 contoh `catat_barang_masuk`, dengan model `gemini-3.1-flash-lite`.
-Hasilnya akurasi intent 145/152 (95,4%), benar penuh 142/152 (93,4%), `catat_barang_masuk` 25/27 benar penuh, dan nol
-salah catat. Model utama hanya sempat menjawab 108 contoh karena kuota gratis habis.
-Rincian dan daftar kesalahan ada di [`eval/hasil_eval.md`](eval/hasil_eval.md).
+Pengukuran terakhir (16 Des 2026, setelah penyeimbangan kelas) memakai 165 contoh dengan model `gemini-3.1-flash-lite`.
+Hasilnya akurasi intent 158/165 (95,8%), benar penuh 155/165 (93,9%), **macro F1 0,953**, dan nol salah catat. Model
+utama `gemini-3.5-flash-lite` hanya sempat menjawab 108 contoh karena kuota gratis habis.
+Rincian per kelas dan daftar kesalahan ada di [`eval/hasil_eval.md`](eval/hasil_eval.md).
+
+#### Keseimbangan kelas
+
+Jumlah contoh per intent diperiksa sebelum dan sesudah penanganan:
+
+| Intent | Sebelum (`main`, 5 Des) | Sesudah AI-02 barang masuk | Sesudah penyeimbangan |
+|---|---:|---:|---:|
+| `catat_penjualan` | 38 | 39 | 39 |
+| `catat_barang_masuk` | 15 | 27 | 27 |
+| `cek_stok` | 27 | 27 | 27 |
+| `di_luar_konteks` | 22 | 24 | 24 |
+| `tanya_profil` | 20 | 20 | 24 |
+| `tanya_ringkasan` | 15 | 15 | 24 |
+| **Rasio terkecil/terbesar** | **0,39** | 0,38 | **0,62** |
+
+**Mengapa perlu ditangani.** Pembaca pesan ini tidak dilatih dari dataset, jadi ketidakseimbangan tidak membuat model
+condong ke kelas besar. Masalahnya ada di **pengukuran**. Kelas kecil dengan 15 contoh berarti satu kesalahan
+menggeser skornya hampir 7 poin. Selain itu, akurasi total didominasi `catat_penjualan`, jadi kelemahan di kelas kecil
+tertutup. Contohnya terlihat pada pengukuran terakhir: akurasi intent 95,8%, tetapi F1 `tanya_profil` hanya 0,889 dan
+`di_luar_konteks` 0,863.
+
+**Cara menangani:**
+1. **Menambah contoh kelas kecil, bukan membuang contoh kelas besar.** Ada 12 contoh `catat_barang_masuk` (PR AI-02), 9
+   `tanya_ringkasan`, dan 4 `tanya_profil` baru. Semuanya ditulis manual dengan variasi ejaan, singkatan, alias produk,
+   dan pasangan kontras antarintent (misalnya "toko B kemarin ambil kerupuk brp bal" sebagai rekap dibanding
+   pencatatan). Contoh `catat_penjualan` tidak dikurangi karena setiap contohnya menguji pola yang berbeda (penerima,
+   diskon, satuan, data kurang), dan pencatatan adalah intent yang paling berisiko bila salah.
+   Oversampling dengan menggandakan contoh tidak dipakai, karena teks ganda dilarang validator dan tidak menambah
+   informasi pada data uji.
+2. **Batas di validator.** `scripts/validate_dataset.py` gagal bila kelas terkecil kurang dari separuh kelas terbesar
+   (`MIN_RASIO_KELAS = 0.5`). Batas ini cukup longgar untuk `catat_penjualan` yang memang perlu lebih banyak variasi,
+   tetapi menangkap keadaan seperti di `main` (rasio 0,39).
+3. **Metrik yang tidak bias ke kelas besar.** `eval/run_eval.py` kini menulis precision, recall, dan F1 per intent serta
+   **macro F1**, yang memberi bobot sama ke setiap kelas. Macro F1 dipakai sebagai angka utama di samping akurasi.
+
+Sisa ketidakseimbangan (39 dibanding 24) disengaja, karena `catat_penjualan` adalah satu-satunya intent dengan banyak
+parameter yang semuanya perlu diuji. Bila nanti intent `bantuan` atau `daftar_mitra` dari mesin Express ditambahkan ke
+dataset ini, masing-masing perlu minimal 20 contoh supaya batas rasio tetap terpenuhi.
 
 ### Uji pertanyaan di luar konteks (20 pertanyaan)
 

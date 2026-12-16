@@ -140,6 +140,21 @@ def main() -> None:
     for k in INTENTS:
         ok, n = per_intent[k]
         lines.append(f"| `{k}` | {ok}/{n} ({ok / n:.1%}) |")
+    # Precision, recall, dan F1 intent per kelas. Macro F1 memberi bobot sama ke tiap kelas, jadi kelas
+    # yang contohnya lebih banyak tidak menutupi kelas kecil (keseimbangan kelas, README ai-service).
+    f1s = []
+    lines += ["", "## Precision, recall, dan F1 intent per kelas", "",
+              "| Intent | Jumlah | Precision | Recall | F1 |", "|---|---:|---:|---:|---:|"]
+    for k in INTENTS:
+        tp = confusion[k][k]
+        predicted = sum(confusion[label][k] for label in INTENTS)
+        actual = sum(confusion[k].values())
+        prec = tp / predicted if predicted else 0.0
+        rec = tp / actual if actual else 0.0
+        f1 = 2 * prec * rec / (prec + rec) if prec + rec else 0.0
+        f1s.append(f1)
+        lines.append(f"| `{k}` | {actual} | {prec:.3f} | {rec:.3f} | {f1:.3f} |")
+    lines.append(f"| **Macro F1** | {total} | | | **{sum(f1s) / len(f1s):.3f}** |")
     lines += ["", "## Matriks kebingungan (baris = label, kolom = prediksi)", "", "| | " + " | ".join(f"`{k}`" for k in INTENTS) + " |", "|---|" + "---|" * len(INTENTS)]
     for k in INTENTS:
         lines.append(f"| `{k}` | " + " | ".join(str(confusion[k][p]) for p in INTENTS) + " |")
@@ -155,7 +170,7 @@ def main() -> None:
             cell = lambda d: json.dumps(d, ensure_ascii=False).replace("|", "\\|")
             lines.append(f"| {row['id']} | {row['text']} | {', '.join(wrong)} | `{cell(exp)}` | `{cell(got)}` |")
     (EVAL_DIR / "hasil_eval.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
-    print(f"\nAkurasi intent {intent_ok}/{total}, benar penuh {exact_ok}/{total}. Hasil: eval/hasil_eval.md")
+    print(f"\nAkurasi intent {intent_ok}/{total}, benar penuh {exact_ok}/{total}, macro F1 {sum(f1s) / len(f1s):.3f}. Hasil: eval/hasil_eval.md")
 
 
 if __name__ == "__main__":
