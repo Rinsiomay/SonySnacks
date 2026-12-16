@@ -1,6 +1,6 @@
 // Job perkiraan omzet. Sekali jalan:
 //   node --env-file=.env scripts/forecast-job.mjs [--as-of YYYY-MM-DD] [--model hybrid|sarimax]
-// Terus-menerus (dipakai service forecast-job di deploy/compose.yml): jalan saat start lalu setiap hari
+// Terus-menerus (dipakai service forecast-job di deploy/compose.yml dan deploy/compose.gcp.yml): jalan saat start lalu setiap hari
 // pukul FORECAST_JOB_HOUR WIB (bawaan 02):
 //   node scripts/forecast-job.mjs --daily
 import { createPrisma } from '../src/db.js';
@@ -42,7 +42,8 @@ function msUntilNextRun(hour) {
 
 await runOnce();
 if (args.includes('--daily')) {
-    const hour = Number(process.env.FORECAST_JOB_HOUR ?? 2);
+    // Kosong dianggap bawaan 2, bukan jam 0 (Number("") === 0).
+    const hour = Number(process.env.FORECAST_JOB_HOUR || 2);
     for (;;) {
         await new Promise((r) => setTimeout(r, msUntilNextRun(hour)));
         await runOnce();
