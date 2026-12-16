@@ -50,12 +50,10 @@ export type SaleProductOption = Pick<Product, "id" | "name" | "sku" | "unit" | "
 
 export async function getSaleBuyers() {
   const first = await getPartners({ page_size: 100 });
-  const partners = [...first.data];
   const lastPage = Math.ceil(first.total / first.page_size);
-  for (let page = 2; page <= lastPage; page += 1) {
-    partners.push(...(await getPartners({ page, page_size: first.page_size })).data);
-  }
-  return partners.map(({ id, name, code, type }) => ({ id, name, code, type }));
+  const rest = await Promise.all(Array.from({ length: Math.max(0, lastPage - 1) }, (_, index) =>
+    getPartners({ page: index + 2, page_size: first.page_size })));
+  return [first, ...rest].flatMap(result => result.data).map(({ id, name, code, type }) => ({ id, name, code, type }));
 }
 
 export async function getSaleProducts(buyer: SaleBuyerDraft): Promise<SaleProductOption[]> {

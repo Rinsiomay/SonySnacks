@@ -66,12 +66,10 @@ export async function getAllPriceReferences(id: string): Promise<PriceReference[
   const first = await getPriceReferences(id, { page_size: 100 });
   if ("status" in first) return first;
 
-  const references = [...first.data];
   const lastPage = Math.ceil(first.total / first.page_size);
-  for (let page = 2; page <= lastPage; page += 1) {
-    const next = await getPriceReferences(id, { page, page_size: first.page_size });
-    if ("status" in next) return next;
-    references.push(...next.data);
-  }
-  return references;
+  const rest = await Promise.all(Array.from({ length: Math.max(0, lastPage - 1) }, (_, index) =>
+    getPriceReferences(id, { page: index + 2, page_size: first.page_size })));
+  const problem = rest.find(next => "status" in next);
+  if (problem && "status" in problem) return problem;
+  return [first, ...rest].flatMap(next => "status" in next ? [] : next.data);
 }

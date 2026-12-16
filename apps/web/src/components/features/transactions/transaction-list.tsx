@@ -61,6 +61,16 @@ function DetailLink({ row, query }: { row: TransactionRow; query: TransactionQue
   );
 }
 
+export function HistoryHeading() {
+  return (
+    <PageHeader
+      title="Riwayat Transaksi" variant="plain"
+      breadcrumb={<span className="font-bold">WORKSPACE INVENTORI</span>}
+      description="Telusuri penjualan dan barang masuk yang sudah dicatat."
+    />
+  );
+}
+
 export async function TransactionList({ result, query, products }: {
   result: TransactionListResult;
   query: TransactionQuery;
@@ -78,11 +88,7 @@ export async function TransactionList({ result, query, products }: {
   })));
   return (
     <>
-      <PageHeader
-        title="Riwayat Transaksi" variant="plain"
-        breadcrumb={<span className="font-bold">WORKSPACE INVENTORI</span>}
-        description="Telusuri penjualan dan barang masuk yang sudah dicatat."
-      />
+      <HistoryHeading />
       <section aria-labelledby="transaction-list" className="grid min-w-0 gap-asah-14 rounded-2xl border border-asah-line bg-asah-white p-asah-14 min-[810px]:p-asah-18">
         <div className="flex flex-wrap items-center justify-between gap-asah-8">
           <h2 id="transaction-list" className="text-xl font-bold tracking-tight">Daftar transaksi</h2>

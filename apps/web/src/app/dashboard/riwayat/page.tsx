@@ -1,14 +1,15 @@
 import type { Metadata } from "next";
 import { redirect, unstable_rethrow } from "next/navigation";
-import { Suspense } from "react";
-
 import { AdminShell } from "@/components/features/navigation/admin-shell";
 import { historyHref } from "@/components/features/navigation/navigation-link";
 import { TransactionDetails } from "@/components/features/transactions/transaction-detail";
-import { TransactionList } from "@/components/features/transactions/transaction-list";
+import { HistoryHeading, TransactionList } from "@/components/features/transactions/transaction-list";
 import { firstParam, readTransactionQuery, transactionCorrectionUrl, transactionsUrl, type HistorySearchParams } from "@/components/features/transactions/transaction-url";
 import { FeedbackState } from "@/components/shared/feedback-state";
-import { CenteredLoading } from "@/components/shared/page-data";
+import { PageData } from "@/components/shared/page-data";
+import { PageDataSnapshot } from "@/components/shared/page-data-cache";
+import { PageBackLink } from "@/components/shared/page-header";
+import { pageDataKey } from "@/lib/page-data-key";
 import { getActiveProducts, getProduct } from "@/lib/products";
 import { getCurrentSession } from "@/lib/session";
 import { getTransaction, getTransactions, type TransactionQuery } from "@/lib/transactions";
@@ -21,18 +22,21 @@ export default async function HistoryPage({ searchParams }: { searchParams: Prom
   const params = await searchParams;
   const query = readTransactionQuery(params);
   const transactionId = firstParam(params.transaction);
-  const href = transactionsUrl(query, transactionId);
+  const cacheKey = await pageDataKey(transactionsUrl(query, transactionId));
+  const heading = transactionId
+    ? <PageBackLink href={transactionsUrl(query)} label="Riwayat Transaksi" />
+    : <HistoryHeading />;
 
   return (
     <AdminShell name={session.name} currentHref={historyHref} mainClassName="gap-asah-16 py-asah-24">
-      <Suspense key={href} fallback={<CenteredLoading title={transactionId ? "Memuat detail transaksi" : "Memuat riwayat transaksi"} />}>
-        <HistoryData query={query} transactionId={transactionId} />
-      </Suspense>
+      <PageData cacheKey={cacheKey} heading={heading} loading={transactionId ? "Memuat detail transaksi" : "Memuat riwayat transaksi"}>
+        <HistoryData cacheKey={cacheKey} query={query} transactionId={transactionId} />
+      </PageData>
     </AdminShell>
   );
 }
 
-async function HistoryData({ query, transactionId }: { query: TransactionQuery; transactionId?: string }) {
+async function HistoryData({ cacheKey, query, transactionId }: { cacheKey: string; query: TransactionQuery; transactionId?: string }) {
   if (transactionId) {
     const detail = await getTransaction(transactionId).catch(error => {
       unstable_rethrow(error);
@@ -41,8 +45,12 @@ async function HistoryData({ query, transactionId }: { query: TransactionQuery; 
     if (detail === undefined) return <FeedbackState state="error" title="Detail transaksi belum bisa dimuat"
       action={{ label: "Coba lagi", href: transactionsUrl(query, transactionId) }} />;
     if (!detail) redirect(transactionsUrl(query));
-    return <TransactionDetails detail={detail} backHref={transactionsUrl(query)}
-      correctionHref={detail.type === "penyesuaian_stok" ? undefined : transactionCorrectionUrl(detail.id, query)} />;
+    return (
+      <PageDataSnapshot cacheKey={cacheKey}>
+        <TransactionDetails detail={detail} backHref={transactionsUrl(query)}
+          correctionHref={detail.type === "penyesuaian_stok" ? undefined : transactionCorrectionUrl(detail.id, query)} />
+      </PageDataSnapshot>
+    );
   }
 
   const list = await loadHistoryList(query).catch(error => {
@@ -51,7 +59,11 @@ async function HistoryData({ query, transactionId }: { query: TransactionQuery; 
   });
   if (!list) return <FeedbackState state="error" title="Riwayat transaksi belum bisa dimuat"
     action={{ label: "Coba lagi", href: transactionsUrl(query) }} />;
-  return <TransactionList result={list.result} query={list.query} products={list.options} />;
+  return (
+    <PageDataSnapshot cacheKey={cacheKey}>
+      <TransactionList result={list.result} query={list.query} products={list.options} />
+    </PageDataSnapshot>
+  );
 }
 
 async function loadHistoryList(query: TransactionQuery) {

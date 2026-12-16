@@ -8,7 +8,9 @@ import { ReportScreen } from "@/components/features/reports/report-screen";
 import { firstParam, type HistorySearchParams } from "@/components/features/transactions/transaction-url";
 import { FeedbackState } from "@/components/shared/feedback-state";
 import { CenteredLoading } from "@/components/shared/page-data";
+import { PageDataSnapshot, PreviousPageData } from "@/components/shared/page-data-cache";
 import { PageHeader } from "@/components/shared/page-header";
+import { pageDataKey } from "@/lib/page-data-key";
 import { defaultReportPeriod, readReportPeriod, type ReportPeriod } from "@/lib/report-period";
 import { getSalesSummary } from "@/lib/reports";
 import { getCurrentSession } from "@/lib/session";
@@ -27,9 +29,17 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
 
   if (!period) return <ReportScreen name={session.name} dates={dates} report={null} />;
 
+  // Saat kembali ke Rekap dari halaman lain, tampilkan rekap terakhir untuk periode yang sama sambil data baru
+  // dimuat, seperti Dashboard, Produk, dan Mitra. Suspense sengaja tanpa key supaya ganti tanggal di layar ini
+  // tetap memakai transisi ReportScreen (rekap lama tetap tampil, bukan diganti layar memuat).
+  const cacheKey = await pageDataKey(reportsHref, period);
   return (
-    <Suspense fallback={<ReportFeedback name={session.name}><CenteredLoading title="Memuat rekap penjualan" /></ReportFeedback>}>
-      <ReportData name={session.name} period={period} />
+    <Suspense fallback={
+      <PreviousPageData cacheKey={cacheKey} readOnly={false}>
+        <ReportFeedback name={session.name}><CenteredLoading title="Memuat rekap penjualan" /></ReportFeedback>
+      </PreviousPageData>
+    }>
+      <ReportData cacheKey={cacheKey} name={session.name} period={period} />
     </Suspense>
   );
 }
@@ -43,7 +53,7 @@ function ReportFeedback({ name, children }: { name: string; children: React.Reac
   );
 }
 
-async function ReportData({ name, period }: { name: string; period: ReportPeriod }) {
+async function ReportData({ cacheKey, name, period }: { cacheKey: string; name: string; period: ReportPeriod }) {
   const report = await getSalesSummary(period).catch(error => {
     unstable_rethrow(error);
     return null;
@@ -56,5 +66,9 @@ async function ReportData({ name, period }: { name: string; period: ReportPeriod
       </ReportFeedback>
     );
   }
-  return <ReportScreen name={name} dates={period} report={report} />;
+  return (
+    <PageDataSnapshot cacheKey={cacheKey}>
+      <ReportScreen name={name} dates={period} report={report} />
+    </PageDataSnapshot>
+  );
 }
