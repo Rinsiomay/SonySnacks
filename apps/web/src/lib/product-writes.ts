@@ -67,6 +67,11 @@ export async function updateProduct(id: string, input: UpdateProductInput) {
   return "problem" in result ? writeError(result.problem) : { product: result.data };
 }
 
+export async function setProductArchived(id: string, archived: boolean) {
+  const result = await request<Product>(`${productPath(id)}/${archived ? "archive" : "restore"}`, { method: "POST" });
+  return "problem" in result ? writeError(result.problem) : { product: result.data };
+}
+
 export async function uploadPhoto(form: FormData) {
   const result = await request<{ upload_id: string; expires_at: string }>("/products/photo-uploads", {
     method: "POST",

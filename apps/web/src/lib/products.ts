@@ -21,10 +21,11 @@ export function getInventoryBusinessDate() {
   return businessDate.format(new Date());
 }
 
-function listPath(path: string, { q, category, page, page_size }: ProductQuery) {
+function listPath(path: string, { q, category, status, page, page_size }: ProductQuery) {
   const params = new URLSearchParams();
   if (q?.trim()) params.set("q", q.trim());
   if (category?.trim()) params.set("category", category.trim());
+  if (status) params.set("status", status);
   if (page && Number.isSafeInteger(page) && page > 0) params.set("page", String(page));
   if (page_size && Number.isSafeInteger(page_size) && page_size > 0) params.set("page_size", String(Math.min(page_size, 100)));
   return `${path}?${params}`;

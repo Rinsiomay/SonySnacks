@@ -7,7 +7,7 @@ import { Button } from "@/components/shared/button";
 import { photoMimeTypes } from "./product-draft";
 
 export function ProductPhotoField({
-  photo, error, uploading, busy = uploading, choosePhoto, removePhoto, editing = false, removeLabel,
+  photo, error, uploading, busy = uploading, choosePhoto, removePhoto, editing = false, removeLabel, savedPhotoHidden = false,
 }: {
   photo: { preview: string; name?: string } | null;
   error?: string;
@@ -17,12 +17,13 @@ export function ProductPhotoField({
   removePhoto: () => void;
   editing?: boolean;
   removeLabel?: string;
+  savedPhotoHidden?: boolean;
 }) {
   const input = useRef<HTMLInputElement>(null);
   return (
     <fieldset className="grid min-w-0 content-start gap-asah-8">
       <legend className="mb-asah-6 text-[13px] font-semibold">Foto produk{editing ? " (opsional)" : ""}</legend>
-      {photo ? (
+      {photo && !savedPhotoHidden ? (
         <>
           <Image
             src={photo.preview} alt="Pratinjau foto produk" unoptimized width={640} height={400}
@@ -33,7 +34,7 @@ export function ProductPhotoField({
       ) : (
         <div className={`grid place-content-center justify-items-center gap-asah-6 rounded-lg bg-asah-surface ${editing ? "h-[140px] border border-asah-line text-asah-text-secondary min-[810px]:h-[165px]" : "aspect-[5/2] text-asah-muted min-[810px]:aspect-[5/3]"}`}>
           <ImagePlus aria-hidden="true" size={editing ? 24 : 28} />
-          {editing && <p className="text-[13px]">Belum ada foto</p>}
+          {editing && <p className="px-asah-12 text-center text-[13px]">{photo ? "Foto tersimpan. Tampil lagi setelah produk diaktifkan." : "Belum ada foto"}</p>}
         </div>
       )}
       <input

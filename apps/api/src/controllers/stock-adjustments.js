@@ -28,6 +28,11 @@ export function createStockAdjustmentController({ prisma }) {
                     const products = await tx.$queryRaw`
                         SELECT id, sku, name, unit, stock, purchase_price, active FROM products
                         WHERE id = ${productId}::uuid FOR UPDATE`;
+                    // Hasil tersimpan diulang sebelum cek arsip: kiriman ulang yang sudah tercatat tetap
+                    // sukses walau produknya diarsipkan sesudahnya (kontrak §1).
+                    const replay = await findReplay(tx, idem);
+                    if (replay) return replay;
+
                     // Produk nonaktif diperlakukan sama seperti produk tidak ada (keputusan pemilik kontrak).
                     if (products.length === 0 || !products[0].active) {
                         throw new HttpException({
@@ -35,9 +40,6 @@ export function createStockAdjustmentController({ prisma }) {
                         });
                     }
                     const product = products[0];
-
-                    const replay = await findReplay(tx, idem);
-                    if (replay) return replay;
 
                     if (product.stock !== expected) {
                         throw new HttpException({

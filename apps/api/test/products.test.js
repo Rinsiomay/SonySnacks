@@ -169,6 +169,158 @@ test('detail produk: 200, id bukan UUID 422, produk tidak ada 404', async () => 
     await expectProblem(await api('/products/bukan-uuid'), 422, 'VALIDATION_ERROR');
 });
 
+// ---------- Arsip & aktifkan kembali ----------
+
+const names = (body) => body.data.map((p) => p.name);
+const post = (path, opts = {}) => api(path, { method: 'POST', ...opts });
+
+async function productRow(id) {
+    const { rows } = await client.query('SELECT * FROM products WHERE id = $1', [id]);
+    return rows[0];
+}
+
+test('daftar produk: status default active, archived hanya arsip, nilai lain 422 di /status', async () => {
+    for (const value of ['semua', 'ACTIVE', '', 'active&status=archived']) {
+        const problem = await expectProblem(await api(`/products?status=${value}`), 422, 'VALIDATION_ERROR');
+        assert.ok(problem.errors.some((e) => e.path === '/status'), `status=${value} harus memuat /status`);
+    }
+
+    // Belum ada arsip: daftar kosong tetap membawa options.
+    let body = await (await api('/products?status=archived')).json();
+    assert.equal(body.total, 0);
+    assert.deepEqual(body.data, []);
+    const { options } = await (await api('/products')).json();
+    assert.ok(options.categories.length > 0 && options.units.length > 0);
+    assert.deepEqual(body.options, options);
+
+    try {
+        assert.equal((await post(`/products/${kerupuk.id}/archive`)).status, 200);
+        const active = ['Basreng', 'Kacang Atom', 'Keripik Singkong Balado', 'Makaroni Pedas'];
+        for (const query of ['', '?status=active']) {
+            body = await (await api(`/products${query}`)).json();
+            assert.deepEqual(names(body), active);
+            assert.equal(body.total, 4);
+        }
+        const res = await api('/products?status=archived');
+        assert.equal(res.headers.get('cache-control'), 'no-store');
+        body = await res.json();
+        assert.deepEqual(names(body), ['Kerupuk']);
+        assert.equal(body.total, 1);
+        assert.equal(body.data[0].active, false);
+        assert.deepEqual(body.options, options);
+    } finally {
+        await post(`/products/${kerupuk.id}/restore`);
+    }
+    assert.equal((await (await api('/products')).json()).total, 5);
+});
+
+test('daftar produk: pencarian, kategori, dan paginasi bekerja di status active dan archived', async () => {
+    const all = (await (await api('/products')).json()).data;
+    const archived = all.filter((p) => ['Basreng', 'Keripik Singkong Balado', 'Kerupuk'].includes(p.name));
+    try {
+        // Keripik: satu tetap aktif supaya filter kategori terbukti memisahkan status.
+        for (const { id } of archived.filter((p) => p.name !== 'Basreng')) await post(`/products/${id}/archive`);
+        const get = async (query) => (await api(`/products?${query}`)).json();
+        assert.deepEqual(names(await get('category=keripik')), ['Basreng']);
+        assert.deepEqual(names(await get('status=archived&category=keripik')), ['Keripik Singkong Balado']);
+
+        await post(`/products/${basreng.id}/archive`);
+        assert.deepEqual(names(await get('status=archived&q=KERUP')), ['Kerupuk']);
+        assert.equal((await get('status=active&q=KERUP')).total, 0);
+        assert.equal((await get('status=archived&q=kacang')).total, 0);
+        assert.deepEqual(names(await get('status=active&q=kacang')), ['Kacang Atom']);
+        assert.deepEqual(names(await get('status=archived&q=bas&category=keripik')), ['Basreng']);
+
+        let body = await get('status=archived&page=2&page_size=2');
+        assert.deepEqual([body.total, body.page, body.page_size], [3, 2, 2]);
+        assert.deepEqual(names(body), ['Kerupuk']);
+        body = await get('status=active&page=2&page_size=1');
+        assert.deepEqual([body.total, body.page, body.page_size], [2, 2, 1]);
+        assert.deepEqual(names(body), ['Makaroni Pedas']);
+    } finally {
+        for (const { id } of archived) await post(`/products/${id}/restore`);
+    }
+});
+
+test('arsip & aktifkan kembali: 200 Product terbaru, hanya active dan updated_at berubah', async () => {
+    const before = await productRow(kerupuk.id);
+    const rowsBefore = await counts();
+    const shape = Object.keys(await (await api(`/products/${kerupuk.id}`)).json()).sort();
+    let previous = before;
+    for (const [action, active] of [['archive', false], ['restore', true]]) {
+        const res = await post(`/products/${kerupuk.id}/${action}`);
+        assert.equal(res.status, 200);
+        assert.equal(res.headers.get('cache-control'), 'no-store');
+        const body = await res.json();
+        assert.deepEqual(Object.keys(body).sort(), shape);
+        assert.equal(body.active, active);
+        assert.deepEqual(body, await (await api(`/products/${kerupuk.id}`)).json());
+
+        const row = await productRow(kerupuk.id);
+        assert.deepEqual(row, { ...before, active, updated_at: row.updated_at });
+        assert.ok(row.updated_at > previous.updated_at, 'updated_at harus maju');
+        previous = row;
+    }
+    assert.deepEqual(await counts(), rowsBefore);
+});
+
+test('arsip & aktifkan kembali: diulang tetap 200 tanpa menulis apa pun', async () => {
+    // xmin berganti pada setiap UPDATE, termasuk yang nilainya sama.
+    const version = async () => (await client.query(
+        'SELECT xmin::text, updated_at FROM products WHERE id = $1', [kerupuk.id])).rows[0];
+    for (const action of ['restore', 'archive', 'restore']) {
+        const first = await (await post(`/products/${kerupuk.id}/${action}`)).json();
+        const before = await version();
+        const again = await post(`/products/${kerupuk.id}/${action}`);
+        assert.equal(again.status, 200);
+        assert.deepEqual(await again.json(), first);
+        assert.deepEqual(await version(), before);
+    }
+});
+
+test('arsip saat stok sedang diubah transaksi lain: menunggu kunci dan tidak menimpa stok baru', async () => {
+    const { stock } = await productRow(kerupuk.id);
+    let pending;
+    try {
+        await client.query('BEGIN');
+        await client.query('SELECT id FROM products WHERE id = $1 FOR UPDATE', [kerupuk.id]);
+        await client.query('UPDATE products SET stock = stock - 1 WHERE id = $1', [kerupuk.id]);
+        pending = post(`/products/${kerupuk.id}/archive`);
+        const early = await Promise.race([pending, new Promise((r) => setTimeout(r, 300, 'menunggu'))]);
+        assert.equal(early, 'menunggu');
+        await client.query('COMMIT');
+        const res = await pending;
+        assert.equal(res.status, 200);
+        const body = await res.json();
+        assert.deepEqual([body.active, body.stock], [false, stock - 1]);
+        assert.equal((await productRow(kerupuk.id)).stock, stock - 1);
+    } finally {
+        await client.query('ROLLBACK');
+        await pending?.catch(() => {});
+        await client.query('UPDATE products SET stock = $2, active = true WHERE id = $1', [kerupuk.id, stock]);
+    }
+});
+
+test('arsip & aktifkan kembali: 401 tanpa sesi, 403 Origin asing, 404 tidak ada, 422 bukan UUID', async () => {
+    const before = await productRow(kerupuk.id);
+    for (const action of ['archive', 'restore']) {
+        const path = `/products/${kerupuk.id}/${action}`;
+        await expectProblem(await post(path, { withCookie: false }), 401, 'AUTH_REQUIRED');
+        await expectProblem(await post(path, { headers: { origin: 'https://jahat.example' } }), 403, 'FORBIDDEN');
+        await expectProblem(await post(`/products/${randomUUID()}/${action}`), 404, 'NOT_FOUND');
+        const problem = await expectProblem(await post(`/products/bukan-uuid/${action}`), 422, 'VALIDATION_ERROR');
+        assert.equal(problem.errors[0].path, '/id');
+    }
+    assert.deepEqual(await productRow(kerupuk.id), before);
+});
+
+test('produk tidak bisa dihapus permanen: DELETE /products/{id} bukan endpoint', async () => {
+    const before = await productRow(kerupuk.id);
+    const res = await api(`/products/${kerupuk.id}`, { method: 'DELETE' });
+    assert.equal(res.status, 404);
+    assert.deepEqual(await productRow(kerupuk.id), before);
+});
+
 // ---------- Tambah produk ----------
 
 const VALID = {

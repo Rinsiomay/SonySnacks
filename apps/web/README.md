@@ -66,7 +66,7 @@ Dashboard membaca ringkasan dan aktivitas dari `getDashboardOverview()` di `src/
 
 Screenshot build produksi: login [1280 px](docs/fs-03/login-1280.png) dan [390 px](docs/fs-03/login-390.png), dashboard [1280 px](docs/fs-03/dashboard-1280.png) dan [390 px](docs/fs-03/dashboard-390.png).
 
-Saat pindah antarhalaman dashboard, layar yang pernah dibuka di tab yang sama langsung menampilkan data terakhirnya sambil data baru dimuat di belakang (`src/components/shared/page-data.tsx` dan `page-data-cache.tsx`). Tulisan **Memuat …** hanya muncul pada kunjungan pertama ke sebuah layar, filter, atau periode. Di Riwayat Transaksi dan Rekap Penjualan, data lama itu hanya-baca sampai data baru tiba: isian dan tombol (termasuk **Cetak rekap**) nonaktif, supaya angka sebelum koreksi tidak ikut tercetak. Ini berlaku untuk Dashboard, Produk & Stok, Mitra, Analitik, Riwayat Transaksi, dan Rekap Penjualan. Cara menguji: buka Riwayat Transaksi, pindah ke Rekap Penjualan, lalu kembali ke Riwayat. Daftar transaksi langsung tampil, bukan **Memuat riwayat transaksi**. Screenshot: kunjungan pertama Riwayat [1280 px](docs/fs-03-pindah-halaman/riwayat-pertama-1280.png) dan [390 px](docs/fs-03-pindah-halaman/riwayat-pertama-390.png), kembali ke Rekap [1280 px](docs/fs-03-pindah-halaman/rekap-kembali-1280.png) dan [390 px](docs/fs-03-pindah-halaman/rekap-kembali-390.png).
+Saat pindah antarhalaman dashboard, layar yang pernah dibuka di tab yang sama langsung menampilkan data terakhirnya sambil data baru dimuat di belakang (`src/components/shared/page-data.tsx` dan `page-data-cache.tsx`). Tulisan **Memuat …** hanya muncul pada kunjungan pertama ke sebuah layar, filter, atau periode. Di Riwayat Transaksi dan Rekap Penjualan, data lama itu hanya-baca sampai data baru tiba: isian dan tombol (termasuk **Cetak rekap**) nonaktif, supaya angka sebelum koreksi tidak ikut tercetak. Tombol **Arsipkan produk** dan **Aktifkan kembali** di Detail Produk juga nonaktif sampai data baru tiba, supaya panel konfirmasi dan pesan gagal tidak hilang saat data berganti. Ini berlaku untuk Dashboard, Produk & Stok, Mitra, Analitik, Riwayat Transaksi, dan Rekap Penjualan. Cara menguji: buka Riwayat Transaksi, pindah ke Rekap Penjualan, lalu kembali ke Riwayat. Daftar transaksi langsung tampil, bukan **Memuat riwayat transaksi**. Screenshot: kunjungan pertama Riwayat [1280 px](docs/fs-03-pindah-halaman/riwayat-pertama-1280.png) dan [390 px](docs/fs-03-pindah-halaman/riwayat-pertama-390.png), kembali ke Rekap [1280 px](docs/fs-03-pindah-halaman/rekap-kembali-1280.png) dan [390 px](docs/fs-03-pindah-halaman/rekap-kembali-390.png).
 
 Fungsi server web di Vercel berjalan di region `sin1` (Singapura, diatur di `vercel.json`) karena API berjalan di Google Cloud Jakarta (`asia-southeast2`), lihat `deploy/RUNBOOK-GCP.md`. Setiap halaman dashboard memanggil API beberapa kali (cek sesi lalu data), jadi region yang jauh dari API memperlambat setiap pindah halaman. Bila API pindah region, sesuaikan nilai ini.
 
@@ -147,6 +147,31 @@ Perubahan dan foto yang tersimpan memakai inventori akun demo di `src/lib/produc
 | Validasi harga beli | [1280 px](docs/fs-04-edit-produk/validasi-1280.png) | [390 px](docs/fs-04-edit-produk/validasi-390.png) |
 | Gagal memastikan penyimpanan | [1280 px](docs/fs-04-edit-produk/gagal-simpan-1280.png) | [390 px](docs/fs-04-edit-produk/gagal-simpan-390.png) |
 | Detail setelah simpan | [1280 px](docs/fs-04-edit-produk/detail-1280.png) | [390 px](docs/fs-04-edit-produk/detail-390.png) |
+
+### Arsip produk
+
+Alur ini memerlukan `apps/api` (`SONY_SNACK_API_ORIGIN`). Produk tidak pernah dihapus permanen, arsip hanya menyembunyikannya.
+
+1. Di **Produk & Stok**, pilih tab **Arsip**. Tab ini memakai `GET /products?status=archived` dengan pencarian dan filter kategori yang sama. Alamatnya memuat `status=archived`, sehingga tab tetap sama setelah muat ulang dan saat kembali dari Detail atau Edit.
+2. Buka Detail produk aktif, lalu pilih **Arsipkan produk**. Panel peringatan muncul di bawah tombol. **Batal** menutupnya tanpa perubahan. Konfirmasi memanggil `POST /products/{id}/archive`, lalu membuka tab **Arsip**. Baris sisa stok hanya tampil bila stok lebih dari 0.
+3. Buka produk itu dari tab **Arsip**. Detail diberi penanda **Arsip** dan hanya menawarkan **Aktifkan kembali** dan **Edit produk**. Foto diganti gambar pengganti, karena API tidak menyajikan foto produk arsip.
+4. **Aktifkan kembali** langsung memanggil `POST /products/{id}/restore` dan tetap di Detail. Stok, harga, foto, dan riwayat tampil seperti sebelum diarsipkan.
+
+Kedua panggilan aman diulang. Bila gagal, pesan tampil di tempat yang sama dan tombolnya bisa ditekan lagi.
+
+| Keadaan build produksi | Desktop | HP |
+| --- | --- | --- |
+| Tab Aktif | [1280 px](docs/fs-04-arsip/tab-aktif-1280.png) | [390 px](docs/fs-04-arsip/tab-aktif-390.png) |
+| Tab Arsip terisi | [1280 px](docs/fs-04-arsip/arsip-terisi-1280.png) | [390 px](docs/fs-04-arsip/arsip-terisi-390.png) |
+| Tab Arsip kosong | [1280 px](docs/fs-04-arsip/arsip-kosong-1280.png) | [390 px](docs/fs-04-arsip/arsip-kosong-390.png) |
+| Pencarian Arsip tanpa hasil | [1280 px](docs/fs-04-arsip/arsip-cari-kosong-1280.png) | [390 px](docs/fs-04-arsip/arsip-cari-kosong-390.png) |
+| Detail dengan tombol Arsipkan produk | [1280 px](docs/fs-04-arsip/detail-aktif-1280.png) | [390 px](docs/fs-04-arsip/detail-aktif-390.png) |
+| Konfirmasi arsipkan | [1280 px](docs/fs-04-arsip/konfirmasi-1280.png) | [390 px](docs/fs-04-arsip/konfirmasi-390.png) |
+| Konfirmasi sedang memproses | [1280 px](docs/fs-04-arsip/konfirmasi-memproses-1280.png) | [390 px](docs/fs-04-arsip/konfirmasi-memproses-390.png) |
+| Gagal mengarsipkan | [1280 px](docs/fs-04-arsip/konfirmasi-gagal-1280.png) | [390 px](docs/fs-04-arsip/konfirmasi-gagal-390.png) |
+| Detail produk arsip | [1280 px](docs/fs-04-arsip/detail-arsip-1280.png) | [390 px](docs/fs-04-arsip/detail-arsip-390.png) |
+| Gagal mengaktifkan | [1280 px](docs/fs-04-arsip/detail-arsip-gagal-1280.png) | [390 px](docs/fs-04-arsip/detail-arsip-gagal-390.png) |
+| Edit produk arsip | [1280 px](docs/fs-04-arsip/edit-arsip-1280.png) | [390 px](docs/fs-04-arsip/edit-arsip-390.png) |
 
 ### Wizard Barang Masuk
 

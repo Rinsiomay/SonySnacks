@@ -23,6 +23,7 @@ export interface Pagination {
 export interface ProductQuery extends Pagination {
   q?: string;
   category?: string;
+  status?: "active" | "archived";
 }
 
 export interface PageResult<T> {

@@ -74,6 +74,7 @@ const stockAdjustmentBodySchema = Joi.object({
 const productListQuerySchema = Joi.object({
     q: Joi.string().trim().max(150),
     category: Joi.string().trim().max(50),
+    status: Joi.string().valid('active', 'archived').default('active'),
     page: Joi.number().integer().min(1).default(1),
     page_size: Joi.number().integer().min(1).max(100).default(20),
 });
@@ -269,6 +270,11 @@ export function createApiRouter({ prisma, bot, salePreviews = defaultSalePreview
         validateParams(idParamSchema), productController.detail);
     router.patch('/products/:id', checkOrigin, noStore, requireAuth({ prisma }),
         validateParams(idParamSchema), validateBody(updateProductBodySchema), productController.update);
+    // Produk tidak pernah dihapus permanen; sengaja tidak ada DELETE /products/:id (kontrak §3).
+    router.post('/products/:id/archive', checkOrigin, noStore, requireAuth({ prisma }),
+        validateParams(idParamSchema), productController.archive);
+    router.post('/products/:id/restore', checkOrigin, noStore, requireAuth({ prisma }),
+        validateParams(idParamSchema), productController.restore);
     router.get('/products/:id/stock-movements', noStore, requireAuth({ prisma }),
         validateParams(idParamSchema), validateQuery(listQuerySchema), productController.stockMovements);
     router.post('/stock-in', checkOrigin, noStore, requireAuth({ prisma }),
