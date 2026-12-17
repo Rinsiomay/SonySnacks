@@ -66,19 +66,21 @@ flowchart TD
     J0 -- tidak --> J0x([Bot: penjualan lewat bot hanya hari ini, catat lewat web])
     J0 -- ya --> J0a{Nomor terikat ke akun admin?}
     J0a -- tidak --> J0b([Bot: nomor belum terikat akun admin, catat lewat web])
-    J0a -- ya --> J1{Ada produk tidak dikenal?}
+    J0a -- ya --> J0c{Hanya satu penerima di pesan?}
+    J0c -- tidak, misalnya mitra dan non mitra --> J0d([Bot: satu transaksi satu penerima, kirim dua pesan terpisah. Tidak ada draf])
+    J0c -- ya --> J1{Ada produk tidak dikenal?}
     J1 -- ya --> J2([Bot: produk X tidak dikenal, sebutkan nama di katalog])
     J1 -- tidak --> J3{missing_fields kosong?}
     J3 -- tidak --> J4([Bot: tanya yang kurang: produk / jumlah / penerima])
-    J3 -- ya --> J3a{Pesan menyebut diskon atau harga khusus yang ambigu?}
-    J3a -- ya --> H3[Ke alur diskon, bagian 3]
-    J3a -- tidak --> J5{Jumlah bulat, produk tidak dobel, satuan cocok katalog?}
+    J3 -- ya --> J5{Jumlah bulat, produk tidak dobel, satuan cocok katalog?}
     J5 -- tidak --> J5x([Bot: sebutkan yang salah. Tidak ada data berubah])
     J5 -- ya --> J6{Penerima mitra aktif, atau tanpa penerima = pembeli langsung?}
     J6 -- tidak cocok --> J6x([Bot: mitra tidak ditemukan, daftar mitra terdaftar, atau tulis langsung])
     J6 -- ya --> J7{Stok cukup?}
     J7 -- tidak --> J7x([Bot: stok X tinggal N. Tidak ada data berubah])
-    J7 -- ya --> J8[Express: pratinjau penjualan, aturan sama dengan POST /sales/calculate-preview]
+    J7 -- ya --> J3a{Pesan menyebut diskon atau harga khusus yang ambigu?}
+    J3a -- ya --> H3[Ke alur diskon, bagian 3]
+    J3a -- tidak --> J8[Express: pratinjau penjualan, aturan sama dengan POST /sales/calculate-preview]
     J8 -- harga tidak tersedia atau potongan melebihi basis --> J8x([Bot: sebutkan masalahnya, catat lewat web])
     J8 -- ok --> J9[Simpan draf penjualan + preview_token, berlaku 10 menit]
     J9 --> J10([Bot: ringkasan penjualan: produk, jumlah, penerima, sumber harga, harga normal, potongan, nominal tercatat. Balas YA atau BATAL])
@@ -113,11 +115,14 @@ flowchart TD
     D5 --> D6{Balasan pemilik}
     D6 -- BATAL atau lewat masa berlaku --> D7([Dibatalkan. Tidak ada data berubah])
     D6 -- cakupan jelas --> D2
+    D6 -- penjualan baru yang lengkap --> D9[Hapus klarifikasi lama, proses sebagai penjualan baru lewat bagian 2]
+    D9 --> D10([Bot: rincian harga sebelumnya diabaikan, lalu ringkasan penjualan baru])
     D6 -- belum cukup jelas --> D8([Bot: minta kirim ulang pesan penjualan lengkap dengan harga, atau catat lewat web])
 ```
 
 - Diskon tidak pernah hilang diam-diam dan cakupannya tidak ditebak.
-- Pesan yang menyebut harga diterjemahkan tanpa riwayat percakapan.
+- Pesan yang menyebut harga diterjemahkan tanpa riwayat percakapan, dan tidak ikut jadi riwayat pesan berikutnya.
+- Status klarifikasi hanya disimpan saat pertanyaannya diajukan. Pesan berharga yang gagal karena produk, data, penerima, atau stok tidak menahan pesan berikutnya.
 - Bila draf penjualan masih aktif lalu pemilik mengirim harga baru, draf lama dibatalkan dan pemilik diminta mengirim ulang supaya ringkasan dan konfirmasinya baru.
 
 ## 4. Alur konfirmasi

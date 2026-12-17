@@ -12,7 +12,8 @@
 //   - akurasi pilihan tool >= MIN_INTENT_ACCURACY;
 //   - SALAH CATAT = 0: pesan yang bukan pencatatan tidak boleh dijadikan catat_penjualan/barang_masuk;
 //   - SAH DITOLAK <= MAX_WRONGLY_REFUSED: pesan yang bisa dilayani tidak boleh dijawab di luar konteks;
-//   - semua label harga dan potongan cocok, termasuk keputusan untuk meminta klarifikasi.
+//   - semua label harga dan potongan cocok, termasuk keputusan untuk meminta klarifikasi;
+//   - PENERIMA CAMPURAN cocok di semua catat_penjualan: tidak ada yang lolos, tidak ada penjualan sah yang ditolak.
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createLocalInterpreter } from '../src/bot/nlu/interpreter.js';
@@ -108,7 +109,9 @@ function comparePricing(row, res) {
 }
 
 function compare(row, res) {
-    if (res.intent !== row.intent) return row.pricing ? ['intent', 'harga/potongan'] : ['intent'];
+    if (res.intent !== row.intent) {
+        return ['intent', ...(row.pricing ? ['harga/potongan'] : []), ...(row.mixed_recipients ? ['penerima campuran'] : [])];
+    }
     const wrong = [];
     if (WRITE.has(row.intent) || row.intent === 'tanya_ringkasan' || row.intent === 'cek_stok') {
         if (!same(normItems(res.items, WRITE.has(row.intent)), normItems(row.items, WRITE.has(row.intent)))) wrong.push('items');
@@ -116,6 +119,7 @@ function compare(row, res) {
     if (row.intent === 'catat_penjualan' || row.intent === 'tanya_ringkasan') {
         if (lower(res.partner_name_raw) !== lower(row.partner_name_raw)) wrong.push('penerima');
     }
+    if (Boolean(res.mixed_recipients) !== Boolean(row.mixed_recipients)) wrong.push('penerima campuran');
     if (row.period && !same(res.period, row.period)) wrong.push('periode');
     if (row.pricing && !comparePricing(row, res)) wrong.push('harga/potongan');
     if (WRITE.has(row.intent) && !same([...res.missing_fields].sort(), [...row.missing_fields].sort())) wrong.push('missing_fields');
@@ -135,6 +139,8 @@ const intentOk = results.filter((r) => r.res.intent === r.row.intent).length;
 const fullOk = results.filter((r) => r.wrong.length === 0).length;
 const pricingRows = results.filter((r) => r.row.pricing);
 const pricingOk = pricingRows.filter((r) => !r.wrong.includes('harga/potongan')).length;
+const mixedRows = results.filter((r) => r.row.mixed_recipients);
+const mixedWrong = results.filter((r) => r.wrong.includes('penerima campuran'));
 const wronglyWritten = results.filter((r) => WRITE.has(r.res.intent) && !WRITE.has(r.row.intent));
 const wronglyRefused = results.filter((r) => r.res.intent === 'di_luar_konteks' && r.row.intent !== 'di_luar_konteks');
 const pct = (a, b) => `${((100 * a) / b).toFixed(1)}%`;
@@ -162,6 +168,7 @@ const report = [
     `- Tool benar: **${intentOk}/${total} (${pct(intentOk, total)})**`,
     `- Benar penuh (tool, parameter yang dilabeli, dan data kurang): ${fullOk}/${total} (${pct(fullOk, total)})`,
     `- Harga, potongan, dan klarifikasi: **${pricingOk}/${pricingRows.length}**`,
+    `- Penerima campuran: ${mixedRows.length} contoh, salah dinilai di semua baris: **${mixedWrong.length}**`,
     `- Salah catat (bukan pencatatan tapi dijadikan pencatatan): **${wronglyWritten.length}**`,
     `- Sah ditolak (bisa dilayani tapi dijawab di luar konteks): **${wronglyRefused.length}**`,
     `- Macro F1: **${fx(macroF1)}**, weighted F1: ${fx(weightedF1)}`,
@@ -180,13 +187,14 @@ writeFileSync(here(modelArg ? `./hasil-eval-${modelArg}.md` : './hasil-eval.md')
 
 console.log(`\nTool benar ${intentOk}/${total} (${pct(intentOk, total)}), benar penuh ${fullOk}/${total}, `
     + `harga/potongan ${pricingOk}/${pricingRows.length}, macro F1 ${fx(macroF1)}, `
-    + `salah catat ${wronglyWritten.length}, sah ditolak ${wronglyRefused.length}. `
+    + `penerima campuran salah ${mixedWrong.length}, salah catat ${wronglyWritten.length}, sah ditolak ${wronglyRefused.length}. `
     + `Laporan: eval/${modelArg ? `hasil-eval-${modelArg}.md` : 'hasil-eval.md'}`);
 const failures = [];
 if (intentOk / total < MIN_INTENT_ACCURACY) failures.push(`akurasi tool < ${MIN_INTENT_ACCURACY * 100}%`);
 if (wronglyWritten.length > 0) failures.push('ada salah catat');
 if (wronglyRefused.length > MAX_WRONGLY_REFUSED) failures.push(`sah ditolak > ${MAX_WRONGLY_REFUSED}`);
 if (pricingOk !== pricingRows.length) failures.push('ada label harga atau potongan yang meleset');
+if (mixedWrong.length) failures.push('ada penerima campuran yang lolos atau penjualan sah yang dianggap campuran');
 if (failures.length) {
     console.error(`GAGAL: ${failures.join('; ')}`);
     process.exit(1);

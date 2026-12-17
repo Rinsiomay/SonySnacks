@@ -156,6 +156,23 @@ test('penjualan lewat Telegram tersimpan setelah YA; rekap bot sama dengan dashb
     assert.match(followUp, /Belum ada penjualan/);
 });
 
+test('pesan berharga dan pesan penerima campuran tidak ikut jadi riwayat penerjemah', async () => {
+    const item = (produk, jumlah, satuan, penerima) => ({ produk, jumlah, satuan, ...(penerima ? { penerima } : {}) });
+    // Data kurang: tidak ada klarifikasi yang tertahan. "5 bal" tidak boleh digabung tanpa diskonnya.
+    await ask(`jual kerupuk ke ${PARTNER} diskon 5%`, {
+        name: 'catat_penjualan', args: { items: [{ produk: 'kerupuk' }], penerima: 'MITRA_1' },
+    });
+    await ask('5 bal', { name: 'catat_penjualan', args: { items: [] } });
+    assert.ok(toolCalls.at(-1).history.every((h) => !/diskon/.test(h.text)));
+    // Dua toko yang belum terdaftar dikenali dari penerima per barang.
+    const mixed = await ask('1 bal kerupuk ke toko X, 1 bal basreng ke toko Y', {
+        name: 'catat_penjualan', args: { items: [item('kerupuk', 1, 'bal', 'toko X'), item('basreng', 1, 'bal', 'toko Y')] },
+    });
+    assert.match(mixed, /satu penerima.*dua pesan terpisah/s);
+    await ask('halo', { name: 'bantuan', args: {} });
+    assert.ok(toolCalls.at(-1).history.every((h) => !/toko X/.test(h.text)));
+});
+
 test('periode yang tidak jelas ditanyakan ulang; periode karangan LLM tidak dipakai', async () => {
     assert.equal(await ask('omzet 31/2', { name: 'ringkasan_penjualan', args: { periode: '31/2' } }), PERIOD_UNCLEAR_REPLY);
     // LLM mengarang "tahun lalu" yang tidak ada di percakapan: diabaikan, pesan sekarang yang dibaca (bawaan bulan ini).

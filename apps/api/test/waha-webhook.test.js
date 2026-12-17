@@ -561,9 +561,164 @@ test('potongan di luar batas tidak menyiapkan konfirmasi atau mengubah stok', as
     const rejected = await say(SALE_TEXT + ' diskon 110% total');
     assert.match(rejected, /Potongan melebihi nilai yang bisa dipotong/);
     assert.doesNotMatch(rejected, /Pilih YA atau BATAL di polling/);
-    assert.match(await say('YA'), /Belum ada penjualan yang siap disimpan/);
-    assert.match(await say('BATAL'), /Dibatalkan/);
+    // Tidak ada klarifikasi yang diajukan, jadi YA tidak punya draf dan diteruskan sebagai pesan biasa.
+    assert.equal(aiCalls.length, 1);
+    await say('YA');
+    assert.equal(aiCalls.length, 2);
     assert.deepEqual(await counts(), start);
+});
+
+// ---- Klarifikasi harga tidak memblokir penjualan baru, dan satu transaksi satu penerima ----
+
+const EXACT_SALE = 'catat penjualan 1 pak kacang atom dan 2 bal basreng ke pembeli langsung';
+const productRow = async (name) => (await client.query('SELECT id, name, stock FROM products WHERE name = $1', [name])).rows[0];
+async function restock(name, stock = 20) {
+    await client.query('UPDATE products SET stock = $2 WHERE name = $1', [name, stock]);
+    return productRow(name);
+}
+async function exactSaleBody() {
+    const kacang = await productRow('Kacang Atom');
+    return aiBody('catat_penjualan', {
+        items: [aiItem(kacang, { quantity: 1, unit: 'pak' }), aiItem(basreng, { quantity: 2, unit: 'bal' })],
+    });
+}
+// Tidak ada draf tersisa: "ya" diteruskan ke penerjemah sebagai pesan biasa.
+async function expectNoDraft(label) {
+    const calls = aiCalls.length;
+    await say('ya');
+    assert.equal(aiCalls.length, calls + 1, `masih ada draf: ${label}`);
+}
+
+test('klarifikasi harga aktif: penjualan baru lengkap menggantikannya dan tersimpan tepat sekali', async () => {
+    const kacang0 = await restock('Kacang Atom');
+    const basreng0 = await restock('Basreng');
+    const start = await counts();
+    // Polling ringkasan lama, lalu potongan yang cakupannya belum jelas.
+    aiQueue.push(saleBody());
+    await say(SALE_TEXT);
+    const oldPoll = wahaPollResponses.at(-1);
+    await say('BATAL');
+    aiQueue.push(saleBody());
+    assert.match(await say(SALE_TEXT + ' potong 2 ribu'), /untuk total transaksi, satu produk, atau per satuan/);
+
+    aiQueue.push(await exactSaleBody());
+    const summary = await say(EXACT_SALE);
+    assert.deepEqual(aiCalls.at(-1).text, EXACT_SALE);
+    assert.match(summary, /^Rincian harga sebelumnya diabaikan/);
+    assert.match(summary, /- Kacang Atom 1 pak × Rp11\.000 \(harga normal\) = Rp11\.000, stok 20 → 19 pak/);
+    assert.match(summary, /- Basreng 2 bal × Rp14\.000 \(harga normal\) = Rp28\.000, stok 20 → 18 bal/);
+    assert.match(summary, /Penerima: Pembeli langsung/);
+    assert.match(summary, /Total bersih: Rp39\.000/);
+    assert.ok(summary.endsWith(POLL_PROMPT));
+    assert.deepEqual(await counts(), start);
+
+    const salePoll = wahaPollResponses.at(-1);
+    assert.match(await vote(oldPoll, POLL_YES), /sudah tidak berlaku/);
+    assert.deepEqual(await counts(), start);
+
+    const ya = envelope(chat(OWNER), 'YA');
+    assert.equal((await post(ya)).status, 200);
+    assert.match(wahaSends.at(-1).body.text, /^Penjualan tersimpan: TRX-/);
+    const after = await counts();
+    assert.deepEqual(after, {
+        transactions: start.transactions + 1, items: start.items + 2, movements: start.movements + 2,
+        idempotency: start.idempotency + 1, stock_total: start.stock_total - 3,
+    });
+    // Webhook YA dikirim ulang, YA kedua, dan pilihan polling tidak membukukan lagi.
+    assert.equal((await post(ya)).status, 200);
+    await say('YA');
+    assert.match(await vote(salePoll, POLL_YES), /sudah tidak berlaku/);
+    assert.deepEqual(await counts(), after);
+    assert.equal((await productRow('Kacang Atom')).stock, kacang0.stock - 1);
+    assert.equal((await productRow('Basreng')).stock, basreng0.stock - 2);
+    const { rows } = await client.query(`
+        SELECT t.partner_id, t.discount_amount::int AS potongan, ti.product_name, ti.quantity, ti.price_source
+        FROM transactions t JOIN transaction_items ti ON ti.transaction_id = t.id
+        WHERE t.id = (SELECT id FROM transactions WHERE type = 'penjualan' ORDER BY number DESC LIMIT 1)
+        ORDER BY ti.product_name`);
+    assert.deepEqual(rows, [
+        { partner_id: null, potongan: 0, product_name: 'Basreng', quantity: 2, price_source: 'normal' },
+        { partner_id: null, potongan: 0, product_name: 'Kacang Atom', quantity: 1, price_source: 'normal' },
+    ]);
+});
+
+test('klarifikasi harga aktif: pesan belum lengkap, pertanyaan lain, dan AI gagal tidak menghilangkannya', async (t) => {
+    await restock('Basreng');
+    const start = await counts();
+    aiQueue.push(saleBody());
+    await say(SALE_TEXT + ' potong 2 ribu');
+    aiQueue.push({ ...aiBody('catat_penjualan', { items: [aiItem(basreng, { quantity: 2, unit: 'bal' })] }), missing_fields: ['penerima'] });
+    assert.match(await say('2 bal basreng'), /Tolong kirim ulang pesan penjualan lengkap/);
+    aiQueue.push(aiBody('cek_stok', { items: [aiItem(basreng, { stock: 20 })] }));
+    assert.match(await say('stok basreng'), /Tolong kirim ulang pesan penjualan lengkap/);
+    t.mock.method(console, 'warn', () => {});
+    aiQueue.push({});
+    assert.match(await say('2 bal basreng ke pembeli langsung'), /Layanan AI belum tersedia/);
+    assert.match(await say('per bal'), /Potongan item Rp10\.000/);
+    await say('BATAL');
+    // Penjualan baru yang diawali "untuk" bukan jawaban cakupan potongan.
+    aiQueue.push(saleBody());
+    await say(SALE_TEXT + ' potong 2 ribu');
+    aiQueue.push(aiBody('catat_penjualan', { items: [aiItem(basreng, { quantity: 2, unit: 'bal' })] }));
+    assert.match(await say('untuk pembeli langsung 2 bal basreng'), /Penerima: Pembeli langsung/);
+    await say('BATAL');
+    assert.deepEqual(await counts(), start);
+});
+
+test('pesan berharga yang gagal validasi tidak meninggalkan klarifikasi yang memblokir pesan berikutnya', async () => {
+    await restock('Basreng', 5);
+    const start = await counts();
+    const unknown = { product_name_raw: 'seblak', product_id: null, matched: false, quantity: 5, unit: 'bal', stock: null };
+    const sale = (item, partner = 'Mitra Dummy Toko 01') => aiBody('catat_penjualan', { items: [item], partner });
+    const ask5 = aiItem(basreng, { quantity: 5, unit: 'bal' });
+    const cases = [
+        ['produk tidak dikenal', 'ambil 5 bal seblak Mitra Dummy Toko 01 potong 2 ribu', sale(unknown), /Produk tidak dikenal/],
+        ['data kurang', 'ambil basreng Mitra Dummy Toko 01 potong 2 ribu',
+            { ...sale(aiItem(basreng)), missing_fields: ['jumlah'] }, /berapa jumlahnya/],
+        ['satuan beda', 'ambil 5 pak basreng Mitra Dummy Toko 01 potong 2 ribu',
+            sale(aiItem(basreng, { quantity: 5, unit: 'pak' })), /tidak sesuai katalog/],
+        ['mitra tidak dikenal', 'ambil 5 bal basreng toko X potong 2 ribu', sale(ask5, 'toko X'), /tidak ditemukan/],
+        ['stok kurang', 'ambil 9 bal basreng Mitra Dummy Toko 01 potong 2 ribu',
+            sale(aiItem(basreng, { quantity: 9, unit: 'bal' })), /tinggal 5 bal/],
+        ['potongan di luar batas', SALE_TEXT + ' diskon 110% total', sale(ask5), /melebihi nilai yang bisa dipotong/],
+    ];
+    for (const [label, text, body, expected] of cases) {
+        aiQueue.push(body);
+        assert.match(await say(text), expected, label);
+        await expectNoDraft(label);
+    }
+    // Cakupan sudah dijawab, tetapi potongannya melebihi harga: klarifikasi selesai, tidak menggantung.
+    aiQueue.push(sale(ask5));
+    await say(SALE_TEXT + ' potong 900 ribu');
+    assert.match(await say('per bal'), /melebihi nilai yang bisa dipotong/);
+    await expectNoDraft('jawaban cakupan di luar batas');
+    assert.deepEqual(await counts(), start);
+    await restock('Basreng', 50);
+});
+
+test('penerima campuran ditolak tanpa draf; penerima sama tetap bisa beberapa produk', async () => {
+    const kacang = await restock('Kacang Atom');
+    await restock('Basreng');
+    const start = await counts();
+    const items = [aiItem(kacang, { quantity: 1, unit: 'pak' }), aiItem(basreng, { quantity: 1, unit: 'bal' })];
+    for (const text of [
+        '1 pak kacang atom ke Mitra Dummy Sales 01, 1 bal basreng ke non mitra',
+        '1 pak kacang atom ke Mitra Dummy Sales 01, 1 bal basreng ke Mitra Dummy Toko 01',
+        '1 pak kacang atom ke Mitra Dummy Sales 01, 1 bal basreng ke pembeli langsung diskon 5% total',
+    ]) {
+        const polls = wahaPolls.length;
+        aiQueue.push(aiBody('catat_penjualan', { items, partner: 'Mitra Dummy Sales 01' }));
+        assert.match(await say(text), /satu penerima.*dua pesan terpisah/s, text);
+        assert.equal(wahaPolls.length, polls, text);
+        await expectNoDraft(text);
+        assert.deepEqual(await counts(), start, text);
+    }
+    aiQueue.push(aiBody('catat_penjualan', { items, partner: 'Mitra Dummy Sales 01' }));
+    const summary = await say('1 pak kacang atom dan 1 bal basreng ke Mitra Dummy Sales 01');
+    assert.match(summary, /Penerima: Mitra Dummy Sales 01/);
+    assert.match(summary, /- Basreng 1 bal × Rp13\.500 \(harga mitra\)/);
+    assert.match(await say('YA'), /^Penjualan tersimpan/);
+    assert.equal((await counts()).items, start.items + 2);
 });
 
 // ---- Polling konfirmasi YA/BATAL (pengganti tombol; GOWS tidak mendukung sendButtons) ----

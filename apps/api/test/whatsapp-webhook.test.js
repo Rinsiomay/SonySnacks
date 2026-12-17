@@ -551,6 +551,22 @@ test('draf lebih dari 10 menit kedaluwarsa dan tidak disimpan', async () => {
     assert.equal(aiCalls.length, 1, 'draf kedaluwarsa sudah dihapus');
 });
 
+test('klarifikasi harga kedaluwarsa tidak menolak penjualan baru yang lengkap', async () => {
+    aiQueue.push(saleResponse());
+    assert.match(await say(SALE_TEXT + ' potong 2 ribu'), /per satuan/);
+    clock += 600001;
+    aiQueue.push(saleResponse());
+    const summary = await say(SALE_TEXT);
+    assert.match(summary, /Ringkasan penjualan/);
+    assert.match(await say('batal'), /Dibatalkan/);
+    // Jawaban yang bukan penjualan lengkap tetap diberi tahu bahwa rinciannya kedaluwarsa.
+    aiQueue.push(saleResponse());
+    await say(SALE_TEXT + ' potong 2 ribu');
+    clock += 600001;
+    assert.match(await say('per bal'), /Rincian harga kedaluwarsa/);
+    await expectNoDraft();
+});
+
 test('cek_stok memakai stok dari ai-service', async () => {
     const start = await counts();
     aiQueue.push({ status: 200, body: aiBody('cek_stok', { items: [aiItem(basreng, { stock: 999 })] }) });

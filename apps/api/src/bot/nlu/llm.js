@@ -46,7 +46,10 @@ Aturan parameter:
   Untuk penjualan berdiskon atau dengan harga khusus, pilih catat_penjualan dengan data barang yang disebut.
   Express membaca potongan atau harga dari teks pengelola dan meminta kejelasan bila cakupannya belum pasti.
 - penerima: salin persis nama penerima ("toko B", "sales C", "MITRA_1") bila disebut.
-- pembeli_langsung: true hanya bila disebut langsung/eceran/tanpa mitra.
+  Bila barang di satu pesan dikirim ke penerima berbeda, salin penerima tiap barang ke "penerima" di dalam item itu
+  (termasuk "non mitra" atau "langsung"). Jangan menyamakan penerimanya. Bila penerimanya satu, cukup "penerima" di luar items.
+- pembeli_langsung: true hanya bila disebut pembeli langsung/langsung/eceran/tanpa mitra/non mitra/bukan mitra.
+  Sebutan itu bukan nama penerima. "langsung kirim ke toko B" tetap penerima "toko B".
 - periode: salin PERSIS ungkapan waktunya ("minggu lalu", "hari ini", "tgl 1-10", "november"); kosongkan bila tidak ada.
 
 Contoh (pesan pemilik -> tool dan parameter). Nama mitra terdaftar sudah disamarkan sistem menjadi MITRA_n.
@@ -75,7 +78,15 @@ PERTANYAAN "berapa" tentang yang sudah terjadi = ringkasan_penjualan.
 18. {"riwayat_pengelola":["stok kerupuk"],"pesan_terakhir":"kalau makaroni?"}
     -> cek_stok {produk:["makaroni"]}
 19. "ambil basreng untuk MITRA_1 harga 13rb per bal" -> catat_penjualan {items:[{produk:"basreng"}], penerima:"MITRA_1"}
-20. "jual 10 bal kerupuk ke MITRA_1 diskon 5%" -> catat_penjualan {items:[{produk:"kerupuk", jumlah:10, satuan:"bal"}], penerima:"MITRA_1"}`;
+20. "jual 10 bal kerupuk ke MITRA_1 diskon 5%" -> catat_penjualan {items:[{produk:"kerupuk", jumlah:10, satuan:"bal"}], penerima:"MITRA_1"}
+21. "jual 3 toples makaroni dan 4 bal kerupuk ke pembeli langsung"
+    -> catat_penjualan {items:[{produk:"makaroni", jumlah:3, satuan:"toples"}, {produk:"kerupuk", jumlah:4, satuan:"bal"}], pembeli_langsung:true}
+22. "MITRA_1 ambil 2 pak keripik balado, 6 bal basreng, sama 1 toples makaroni"
+    -> catat_penjualan {items:[{produk:"keripik balado", jumlah:2, satuan:"pak"}, {produk:"basreng", jumlah:6, satuan:"bal"}, {produk:"makaroni", jumlah:1, satuan:"toples"}], penerima:"MITRA_1"}
+23. "keluar 5 pak keripik singkong buat non mitra"
+    -> catat_penjualan {items:[{produk:"keripik singkong", jumlah:5, satuan:"pak"}], pembeli_langsung:true}
+24. "kirim 3 bal kerupuk ke MITRA_1, 2 toples makaroni ke warung Z"
+    -> catat_penjualan {items:[{produk:"kerupuk", jumlah:3, satuan:"bal", penerima:"MITRA_1"}, {produk:"makaroni", jumlah:2, satuan:"toples", penerima:"warung Z"}]}`;
 
 const ITEM = {
     type: 'OBJECT',
@@ -86,6 +97,8 @@ const ITEM = {
     },
     required: ['produk'],
 };
+// Penerima per barang hanya untuk mengenali penerima campuran, yang lalu ditolak kode.
+const SALE_ITEM = { ...ITEM, properties: { ...ITEM.properties, penerima: { type: 'STRING', nullable: true } } };
 const NAMES = { type: 'ARRAY', items: { type: 'STRING' } };
 
 export const TOOLS = [
@@ -95,7 +108,7 @@ export const TOOLS = [
         parameters: {
             type: 'OBJECT',
             properties: {
-                items: { type: 'ARRAY', items: ITEM },
+                items: { type: 'ARRAY', items: SALE_ITEM },
                 penerima: { type: 'STRING', nullable: true },
                 pembeli_langsung: { type: 'BOOLEAN' },
             },

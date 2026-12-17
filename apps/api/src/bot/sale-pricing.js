@@ -1,3 +1,6 @@
+import { normalizeUnits } from './nlu/catalog.js';
+import { DIRECT_BUYER_PATTERN } from './recipients.js';
+
 const PRICING_WORD = /\b(?:diskon(?:nya|an)?|discount|potong(?:an|annya)?|dipotong|harga(?:nya)?|hrg|promo|gratis|free|bonus|cashback|nego|korting|rabat)\b|@(?=\s*(?:rp\s*)?\d)/i;
 const CURRENCY = /\brp\s*[-+]?\d|\b\d+(?:[.,]\d+)*\s*(?:rb|ribu|k|jt|juta|persen)\b|\d\s*%/i;
 const BARE_PRICE = /\b(?:\d{4,}|\d{1,3}(?:\.\d{3})+)(?!\w|[.,]\d)(?=\s*(?:[.!?]?$|per\b|\/|total\b))/i;
@@ -9,7 +12,7 @@ const PER_UNIT = /^(?:per\s+|\/\s*|tiap\s+|masing-masing\s+)(bal|pak|toples|satu
 const PRICE_UNIT_PREFIX = /^(satuan|per\s+(bal|pak|toples|satuan|unit))\s+/;
 const PRICE_CONDITION = /\b(?:tanpa|bukan|jangan|gak|nggak|tidak|ga|tak|enggak|hapus|batal(?:kan|in)?|kalau|jika|atau)\s+(?:(?:pakai|ada|kasih|mau|dapat|usah|perlu|jadi)\s+)*$/i;
 
-const normalize = (text) => text.toLowerCase().trim().replace(/\s+/g, ' ');
+const normalize = (text) => normalizeUnits(text).toLowerCase().trim().replace(/\s+/g, ' ');
 const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 function pricingStart(text, names) {
@@ -65,7 +68,7 @@ export function parseSalePricing(text, items, partnerName) {
         || items.some(({ quantity }) => !Number.isInteger(quantity) || quantity < 1)) {
         return clarify('format');
     }
-    const recipient = partnerName ? escapeRegExp(normalize(partnerName)) : '(?:langsung|eceran|tanpa mitra)';
+    const recipient = partnerName ? escapeRegExp(normalize(partnerName)) : `(?:langsung|${DIRECT_BUYER_PATTERN})`;
     const buyerSuffix = new RegExp('\\s+(?:ke|buat|untuk|kepada|di)\\s+' + recipient + '$');
     const terms = normalize(text.slice(start)).replace(/[.!?]+$/, '');
     const clauses = terms.replace(buyerSuffix, '').split(

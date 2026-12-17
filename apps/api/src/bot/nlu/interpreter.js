@@ -6,7 +6,8 @@
 // - nama mitra terdaftar disamarkan (MITRA_n) sebelum teks dikirim ke LLM eksternal.
 // Bentuk hasil sama dengan kontrak §12 /internal/interpret, ditambah period untuk tanya_ringkasan.
 import { AiServiceError } from '../../clients/ai-service.js';
-import { createCatalog } from './catalog.js';
+import { DIRECT_BUYER, isDirectBuyer, maskPartners, mentionedRecipients } from '../recipients.js';
+import { createCatalog, normalizeUnits } from './catalog.js';
 import { findPeriod, mentionedDate } from './dates.js';
 import { LlmError, UNITS } from './llm.js';
 
@@ -23,31 +24,6 @@ const TOOL_TO_INTENT = {
     di_luar_konteks: 'di_luar_konteks',
 };
 
-const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-
-export function maskPartners(texts, partners) {
-    const mapping = new Map(); // token -> nama
-    const names = partners.filter((name) => name.trim()).sort((a, b) => b.length - a.length);
-    if (names.length === 0) return { masked: texts, mapping };
-
-    const nameBySpelling = new Map(names.map((name) => [name.toLowerCase(), name]));
-    const tokenByName = new Map();
-    const alternatives = names.map(escapeRe).join('|');
-    // Nama lengkap boleh diikuti -nya, -ku, atau -mu. "Toko A" tetap tidak cocok dengan "toko ambil".
-    const namePattern = new RegExp(
-        `(?<![\\p{L}\\p{M}\\p{N}])(${alternatives})(?:-?(?:nya|ku|mu))?(?![\\p{L}\\p{M}\\p{N}])`, 'giu',
-    );
-    const masked = texts.map((text) => text.replace(namePattern, (_match, spelling) => {
-        const name = nameBySpelling.get(spelling.toLowerCase()) ?? spelling;
-        if (!tokenByName.has(name)) {
-            const token = `MITRA_${mapping.size + 1}`;
-            tokenByName.set(name, token);
-            mapping.set(token, name);
-        }
-        return tokenByName.get(name);
-    }));
-    return { masked, mapping };
-}
 function unmask(value, mapping) {
     if (typeof value !== 'string') return null;
     return value.replace(/MITRA_\d+/g, (token) => mapping.get(token) ?? token).trim() || null;
@@ -82,7 +58,8 @@ export function createLocalInterpreter({ prisma, chooser, profileAnswerer = null
         async interpret({ text, business_date: businessDate, history = [] }) {
             const recent = history.filter((h) => h.role === 'user').slice(-historyLimit);
             const { catalog, partners } = await loadCatalog();
-            const { masked, mapping } = maskPartners([...recent.map((h) => h.text), text], partners);
+            const { masked: maskedTexts, mapping } = maskPartners([...recent.map((h) => h.text), text], partners);
+            const masked = maskedTexts.map(normalizeUnits);
             let call;
             try {
                 call = await chooser.chooseTool({
@@ -93,8 +70,9 @@ export function createLocalInterpreter({ prisma, chooser, profileAnswerer = null
                 if (err instanceof LlmError) throw new AiServiceError(err.message, err);
                 throw err;
             }
-            const ownerText = lower([...recent.map((h) => h.text), text].join('\n'));
-            const said = (value) => Boolean(value) && ownerText.includes(lower(value).trim());
+            const spoken = (value) => lower(normalizeUnits(value)).trim();
+            const ownerText = spoken([...recent.map((h) => h.text), text].join('\n'));
+            const said = (value, where = ownerText) => Boolean(value) && where.includes(spoken(value));
 
             const intent = TOOL_TO_INTENT[call.name] ?? 'di_luar_konteks';
             const args = call.args ?? {};
@@ -145,6 +123,10 @@ export function createLocalInterpreter({ prisma, chooser, profileAnswerer = null
             let recipientFromItems = null;
             const items = (args.items ?? []).map((entry) => {
                 const raw = unmask(entry?.produk, mapping);
+                if (isDirectBuyer(raw)) {
+                    recipientFromItems ??= raw;
+                    return null;
+                }
                 if (raw && RECIPIENT_RE.test(raw) && !catalog.match(raw)) {
                     recipientFromItems ??= raw;
                     return null;
@@ -152,7 +134,8 @@ export function createLocalInterpreter({ prisma, chooser, profileAnswerer = null
                 const m = matchName(entry?.produk);
                 if (!m) return null;
                 const { product, ...item } = m;
-                return { ...item, quantity: cleanQuantity(entry.jumlah), unit: UNITS.includes(entry.satuan) ? entry.satuan : null };
+                const unit = spoken(entry.satuan);
+                return { ...item, quantity: cleanQuantity(entry.jumlah), unit: UNITS.includes(unit) ? unit : null };
             }).filter(Boolean);
             const missing = [];
             if (items.length === 0) missing.push('produk');
@@ -160,9 +143,22 @@ export function createLocalInterpreter({ prisma, chooser, profileAnswerer = null
             if (items.some((i) => i.quantity === null) || (items.length === 0 && !/\d/.test(text))) missing.push('jumlah');
             const result = { ...base, items, missing_fields: missing, mentioned_date: mentionedDate(text, businessDate) };
             if (intent === 'catat_barang_masuk') return result;
-            const recipient = partner ?? (said(recipientFromItems) ? recipientFromItems : null);
-            if (!recipient && args.pembeli_langsung !== true) missing.push('penerima');
-            return { ...result, partner_name_raw: recipient };
+            // Penerima campuran dinilai dari pesan SEKARANG saja: sebutan di teks ditambah penerima yang disalin model,
+            // termasuk toko yang belum terdaftar. Satu transaksi hanya punya satu penerima.
+            const now = spoken(text);
+            const named = [args.penerima, ...(args.items ?? []).map((entry) => entry?.penerima)]
+                .map((value) => unmask(value, mapping)).concat(recipientFromItems).filter((value) => said(value, now));
+            if (args.pembeli_langsung === true && /\blangsung\b/.test(now)) named.push(DIRECT_BUYER);
+            const recipients = new Set([...mentionedRecipients(text, partners), ...named]
+                .map((value) => (isDirectBuyer(value) ? DIRECT_BUYER : spoken(value))));
+            if (recipients.size > 1) return { ...result, mixed_recipients: true };
+
+            const recipient = [partner, said(recipientFromItems) ? recipientFromItems : null, ...named]
+                .find((value) => value && !isDirectBuyer(value)) ?? null;
+            const direct = args.pembeli_langsung === true || recipients.has(DIRECT_BUYER)
+                || [partner, recipientFromItems].some((value) => isDirectBuyer(value) && said(value));
+            if (!recipient && !direct) missing.push('penerima');
+            return { ...result, partner_name_raw: recipient, mixed_recipients: false };
         },
     };
 }
