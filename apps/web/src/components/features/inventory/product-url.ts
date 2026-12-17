@@ -1,4 +1,4 @@
-import { inventoryHref } from "@/components/features/navigation/navigation-link";
+import { inventoryHref, salesHref } from "@/components/features/navigation/navigation-link";
 import type { ProductQuery } from "@/lib/products";
 
 function inventoryUrl(path: string, { q, category, page, page_size, product, manage, fromDashboard, fromDetail, edited }: ProductQuery & {
@@ -36,6 +36,10 @@ export function editProductUrl(product: string, query: ProductQuery, fromDetail 
 
 export function adjustStockUrl(product: string, query: ProductQuery) {
   return inventoryUrl(`${inventoryHref}/sesuaikan-stok`, { ...query, product });
+}
+
+export function productSaleUrl(product: string, query: ProductQuery) {
+  return inventoryUrl(salesHref, { ...query, product });
 }
 
 export function stockReceiptUrl(query: ProductQuery & { product?: string; fromDashboard?: boolean } = {}) {

@@ -4,7 +4,7 @@ import { redirect, unstable_rethrow } from "next/navigation";
 import { ProductDetail } from "@/components/features/inventory/product-detail";
 import { ProductOptionsPanel } from "@/components/features/inventory/product-options-panel";
 import { ProductsHeading, ProductsList } from "@/components/features/inventory/products-list";
-import { adjustStockUrl, editProductUrl, productsUrl, stockReceiptUrl } from "@/components/features/inventory/product-url";
+import { adjustStockUrl, editProductUrl, productSaleUrl, productsUrl, stockReceiptUrl } from "@/components/features/inventory/product-url";
 import { AdminShell } from "@/components/features/navigation/admin-shell";
 import { inventoryHref } from "@/components/features/navigation/navigation-link";
 import { FeedbackState } from "@/components/shared/feedback-state";
@@ -99,6 +99,7 @@ async function InventoryData({ cacheKey, query, productId, manage, edited }: {
           edited={edited}
           adjustHref={adjustStockUrl(product.id, listQuery)}
           receiptHref={stockReceiptUrl({ ...listQuery, product: product.id })}
+          saleHref={productSaleUrl(product.id, listQuery)}
         />
       </PageDataSnapshot>
     );

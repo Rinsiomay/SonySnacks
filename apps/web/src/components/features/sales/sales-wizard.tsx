@@ -18,7 +18,7 @@ import { isReceiptDate } from "@/lib/stock-receipt-input";
 import type { SaleDetail } from "@/lib/transactions";
 
 import type { DiscountValue } from "./discount-editor";
-import { emptyDiscount, readDiscount, readItem, saleMoney, type ItemInput } from "./sale-draft";
+import { emptyDiscount, newItem, readDiscount, readItem, saleMoney, type ItemInput } from "./sale-draft";
 import { SaleBuyerFields, SaleConfirmation, SaleItemFields, SaleNotice, SaleReview, type BuyerFields, type BuyerOption } from "./sales-panels";
 
 const steps = ["Mitra & tanggal", "Item penjualan", "Periksa & simpan"];
@@ -32,12 +32,14 @@ const descriptions = [
 type ApprovedPreview = { preview: SalePreview; draft: SaleDraft };
 type SaveAttempt = ApprovedPreview & { key: string };
 
-function SaleHeading({ saving }: { saving: boolean }) {
-  const navigation = { variant: "ghost", size: "sm", className: "min-h-9! justify-self-start px-0! text-asah-action-strong!" } as const;
-  const back = <><ArrowLeft size={16} aria-hidden="true" /> Dashboard</>;
+type SaleSource = { href: string; label: string };
+
+function SaleHeading({ saving, source }: { saving: boolean; source: SaleSource }) {
+  const navigation = { variant: "ghost", size: "sm", className: "min-h-9! min-w-0 justify-self-start px-0! text-asah-action-strong!" } as const;
+  const back = <><ArrowLeft size={16} aria-hidden="true" className="shrink-0" /> <span className="min-w-0 text-left wrap-anywhere">{source.label}</span></>;
   return (
     <>
-      {saving ? <Button disabled {...navigation}>{back}</Button> : <Link href="/dashboard" className={buttonClassName(navigation)}>{back}</Link>}
+      {saving ? <Button disabled {...navigation}>{back}</Button> : <Link href={source.href} className={buttonClassName(navigation)}>{back}</Link>}
       <div className="grid gap-asah-5">
         <p className="text-asah-dashboard-kicker font-bold text-asah-action-strong uppercase">Workspace inventori</p>
         <h1 className="text-[28px] leading-tight font-bold tracking-tight min-[810px]:text-[34px]">Catat Penjualan</h1>
@@ -62,17 +64,19 @@ function makeDraft(buyer: SaleBuyerDraft, date: string, rows: ItemInput[], produ
   return { buyer, transaction_date: date, items, discount };
 }
 
-export function SalesWizard({ buyers, today, initialDate, cacheKey }: {
+export function SalesWizard({ buyers, today, initialDate, cacheKey, initialProductId, source }: {
   buyers: BuyerOption[];
   today: string;
   initialDate: string;
   cacheKey: string;
+  initialProductId?: string;
+  source: SaleSource;
 }) {
   const productSnapshots = useSaleProductSnapshots();
   const [step, setStep] = useState(0);
   const [fields, setFields] = useState<BuyerFields>({ kind: "partner", partnerId: "", name: "", date: initialDate });
   const [products, setProducts] = useState<SaleProductOption[]>([]);
-  const [items, setItems] = useState<ItemInput[]>([]);
+  const [items, setItems] = useState<ItemInput[]>(() => initialProductId ? [newItem(initialProductId)] : []);
   const [discount, setDiscount] = useState<DiscountValue>(emptyDiscount);
   const [base, setBase] = useState<SalePreview | null>(null);
   const [approved, setApproved] = useState<ApprovedPreview | null>(null);
@@ -142,7 +146,9 @@ export function SalesWizard({ buyers, today, initialDate, cacheKey }: {
 
   async function loadItems() {
     const productKey = JSON.stringify([cacheKey, buyer]);
-    const previous = productSnapshots?.get(productKey);
+    const cached = productSnapshots?.get(productKey);
+    // Produk yang baru dibuat atau baru aktif lagi belum ada di daftar lama. Tunggu daftar terbaru supaya tidak disebut tidak aktif.
+    const previous = items.every((row) => cached?.some(({ id }) => id === row.id)) ? cached : undefined;
     if (previous) {
       setProducts(previous);
       setStep(1);
@@ -282,7 +288,7 @@ export function SalesWizard({ buyers, today, initialDate, cacheKey }: {
   const fieldProblem = problem?.errors?.length && problem.code !== "VALIDATION_ERROR" ? undefined : problem?.detail;
   if (sale) return (
     <>
-      <SaleHeading saving={false} />
+      <SaleHeading saving={false} source={source} />
       <WizardSteps label="Langkah penjualan" steps={steps} current={steps.length} />
       <section aria-labelledby="sale-step-title" className={panelStyle}><SaleConfirmation sale={sale} /></section>
     </>
@@ -290,7 +296,7 @@ export function SalesWizard({ buyers, today, initialDate, cacheKey }: {
 
   if (busy === "products" && step !== 1) return (
     <>
-      <SaleHeading saving={false} />
+      <SaleHeading saving={false} source={source} />
       <WizardSteps label="Langkah penjualan" steps={steps} current={1} />
       <CenteredLoading title="Memuat daftar produk" className="min-h-[max(14rem,calc(100dvh-20rem))]" />
     </>
@@ -298,7 +304,7 @@ export function SalesWizard({ buyers, today, initialDate, cacheKey }: {
 
   return (
     <>
-      <SaleHeading saving={busy === "save" || pendingSave !== null} />
+      <SaleHeading saving={busy === "save" || pendingSave !== null} source={source} />
       <WizardSteps label="Langkah penjualan" steps={steps} current={step} />
       <section aria-labelledby="sale-step-title" className={panelStyle}>
         <header className="grid gap-asah-5">
@@ -312,7 +318,7 @@ export function SalesWizard({ buyers, today, initialDate, cacheKey }: {
             <SaleBuyerFields buyers={buyers} value={fields} today={today} disabled={disabled} error={problem ?? undefined}
               onChange={(patch) => { clearMessages(); setFields((current) => ({ ...current, ...patch })); }} />
             <div className={actionsStyle}>
-              <Link href="/dashboard" className={buttonClassName({ variant: "secondary" })}><ArrowLeft size={16} aria-hidden="true" /> Kembali</Link>
+              <Link href={source.href} className={buttonClassName({ variant: "secondary" })}><ArrowLeft size={16} aria-hidden="true" /> Kembali</Link>
               <Button type="submit" disabled={disabled}>Lanjut <ArrowRight size={16} aria-hidden="true" /></Button>
             </div>
           </form>
@@ -341,7 +347,7 @@ export function SalesWizard({ buyers, today, initialDate, cacheKey }: {
                 const id = event.target.value;
                 if (!id) return;
                 clearMessages();
-                setItems((current) => [...current, { id, quantity: "1", mode: "auto", price: "", discount: emptyDiscount }]);
+                setItems((current) => [...current, newItem(id)]);
               }} />
             <div className={actionsStyle}>
               <Button variant="secondary" disabled={disabled} onClick={() => { clearMessages(); setStep(0); }}>
