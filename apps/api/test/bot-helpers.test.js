@@ -7,6 +7,7 @@ import { messageIdempotencyKey, uuidv5 } from '../src/bot/idempotency-key.js';
 import { mentionsOtherDate } from '../src/bot/date-mention.js';
 import { loadBotConfig } from '../src/bot/config.js';
 import { parseSalePricing } from '../src/bot/sale-pricing.js';
+import { mentionedRecipients } from '../src/bot/recipients.js';
 test('uuidv5 sama dengan vektor uuid5 Python dan kunci pesan deterministik serta sah', () => {
     assert.equal(uuidv5('6ba7b810-9dad-11d1-80b4-00c04fd430c8', 'python.org'), '886313e1-3b8a-5372-9b90-0c9aee199e5d');
     const a = messageIdempotencyKey('wamid.satu');
@@ -53,4 +54,42 @@ test('potongan satuan dibaca sebagai rupiah eksak; nominal atau instruksi meragu
         'diskon Rp2.000 total atau Rp2.000 per bal', 'diskon 5% total plus potong 2rb']) {
         assert.equal(parse(tail).status, 'clarify', tail);
     }
+});
+
+test('diskon dengan pembeli langsung dan satuan pack dibaca tanpa klarifikasi', () => {
+    const items = [
+        { raw: 'kacang atom', name: 'Kacang Atom', unit: 'pak', quantity: 1 },
+        { raw: 'basreng', name: 'Basreng', unit: 'bal', quantity: 2 },
+    ];
+    const parse = (tail) => parseSalePricing(`1 pack kacang atom dan 2 bal basreng ${tail}`, items, null);
+    const total = { status: 'ready', items: [{}, {}], discount: { type: 'persen', value: '5' } };
+    for (const buyer of ['pembeli langsung', 'non mitra', 'non-mitra', 'bukan mitra', 'langsung']) {
+        assert.deepEqual(parse(`diskon 5% total ke ${buyer}`), total, buyer);
+    }
+    assert.deepEqual(parse('harga 13rb per pack untuk kacang atom'), {
+        status: 'ready', items: [{ sale_price: '13000' }, {}], discount: null,
+    });
+});
+
+test('mentionedRecipients mengumpulkan penerima berbeda di satu pesan', () => {
+    const partners = ['Toko A', 'Toko B', 'Mitra Dummy Sales 01'];
+    for (const [text, count] of [
+        ['1 pak kacang atom ke Mitra Dummy Sales 01, 1 bal basreng ke non mitra', 2],
+        ['1 bal basreng toko a, 2 bal kerupuk TOKO B', 2],
+        ['1 bal basreng ke toko A, 2 bal kerupuk ke Toko A', 1],
+        ['1 bal basreng ke pembeli langsung, 1 pak atom eceran', 1],
+        ['langsung kirim 2 bal basreng ke Toko A', 1],
+        ['2 bal basreng', 0],
+        // Penerima yang belum terdaftar; model sering membuang yang kedua (eval pc-004).
+        ['1 bal basreng ke warung X, 1 bal kerupuk ke warung Y', 2],
+        ['1 bal basreng ke warung Bu Ani dan 1 bal kerupuk ke warung Bu Siti', 2],
+        ['1 bal basreng ke toko A, 1 bal kerupuk ke warung X', 2],
+        ['1 bal basreng ke warung X tadi pagi, 1 bal kerupuk ke warung X', 1],
+        ['2 bal basreng ke toko, 1 bal kerupuk', 0],
+        // "langsung" milik satu barang (eval pc-003), bukan keterangan cara kirim.
+        ['toko A ambil 1 bal basreng, 2 pak kacang atom langsung', 2],
+        ['1 bal basreng ke toko A, 2 pak kacang atom ke langsung', 2],
+        ['kirim 3 bal kerupuk ke toko A langsung', 1],
+        ['kirim ke toko A langsung, 3 bal kerupuk', 1],
+    ]) assert.equal(mentionedRecipients(text, partners).length, count, text);
 });

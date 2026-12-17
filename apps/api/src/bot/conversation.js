@@ -4,6 +4,7 @@ import { businessDateToday } from '../utils/business-date.js';
 import { summarizeSales } from '../utils/sales-summary.js';
 import { mentionsOtherDate } from './date-mention.js';
 import { messageIdempotencyKey } from './idempotency-key.js';
+import { mentionedRecipients } from './recipients.js';
 import { isPricingScopeAnswer, mentionsSalePricing, parseSalePricing } from './sale-pricing.js';
 // Inti percakapan bot, tidak bergantung kanal (Kapso sekarang, Telegram nanti).
 // Alur: apps/ai-service/docs/flowchart-percakapan.md §1–2, definisi-intent.md, dan kontrak §12.
@@ -91,6 +92,9 @@ const PRICE_QUESTIONS = {
 };
 const RESEND_PRICED_SALE = 'Tolong kirim ulang pesan penjualan lengkap dengan rincian itu, '
     + 'atau balas BATAL. Belum ada penjualan yang siap disimpan.';
+const PRICING_REPLACED_NOTE = 'Rincian harga sebelumnya diabaikan. Pesan ini diproses sebagai penjualan baru.';
+export const MIXED_RECIPIENTS_REPLY = 'Satu transaksi hanya untuk satu penerima, tetapi pesan ini menyebut lebih dari satu. '
+    + 'Kirim dua pesan terpisah, satu pesan untuk tiap penerima. Tidak ada data berubah.';
 function normalizeAnswer(text) {
     return text.trim().toLowerCase().replace(/[.!?,\s]+$/, '');
 }
@@ -322,6 +326,9 @@ export function createBotConversation({
         const idempotencyKey = messageIdempotencyKey(messageId);
         const booked = await saleBooker.findBooked(recorder, idempotencyKey);
         if (booked) return formatSaleBooked(booked);
+        // Satu transaksi satu penerima: ditolak sebelum harga dibaca, supaya tidak ada item yang kena harga mitra lain.
+        const partnerNames = (await prisma.partner.findMany({ select: { name: true } })).map((p) => p.name);
+        if (result.mixed_recipients || mentionedRecipients(text, partnerNames).length > 1) return MIXED_RECIPIENTS_REPLY;
         const resolved = await resolveItems(result.items);
         const pricing = parseSalePricing(text, resolved.map(({ item, product }) => ({
             name: product?.name, raw: item.product_name_raw, unit: product?.unit, quantity: item.quantity,
@@ -333,22 +340,11 @@ export function createBotConversation({
         // 2. Data belum lengkap.
         const missing = new Set(result.missing_fields);
         if (resolved.length === 0) missing.add('produk');
-        if (priced) {
-            const original = pricing.canAppend && unknown.length === 0 && missing.size === 0
-                ? { message: { ...message, text: text.trim().replace(/[.!?]+$/, '') }, result } : null;
-            memory.setDraft(sender, { kind: 'klarifikasi_harga', original });
-        }
         const withPricingReminder = (reply) => priced ? `${reply} ${RESEND_PRICED_SALE}` : reply;
         if (unknown.length > 0) return withPricingReminder(unknownProductsReply(unknown));
         if (missing.size > 0) {
             const asks = ['produk', 'jumlah', 'penerima'].filter((m) => missing.has(m)).map((m) => MISSING_QUESTION[m]);
             return withPricingReminder(`Datanya belum lengkap: ${asks.join(', ')}?`);
-        }
-        if (pricing.status === 'clarify') {
-            const next = pricing.canAppend
-                ? 'Balas dengan cakupan yang dimaksud, atau BATAL. Belum ada penjualan yang siap disimpan.'
-                : RESEND_PRICED_SALE;
-            return `${PRICE_QUESTIONS[pricing.reason]} ${next}`;
         }
         // 3. Jumlah bilangan bulat dalam batas kolom int (kontrak §1).
         for (const { item } of resolved) {
@@ -383,6 +379,17 @@ export function createBotConversation({
         // 7. Stok kurang tidak mengubah data (PRD FR-16).
         for (const { item, product } of resolved) {
             if (item.quantity > product.stock) return insufficientStockReply(product.name, product.stock, product.unit);
+        }
+        // 8. Rincian harga belum jelas. Draf klarifikasi hanya dipasang di sini, saat pertanyaannya benar-benar
+        // diajukan; pesan yang gagal di langkah 1-7 tidak boleh menahan pesan berikutnya.
+        if (pricing.status === 'clarify') {
+            const original = pricing.canAppend
+                ? { message: { ...message, text: text.trim().replace(/[.!?]+$/, '') }, result } : null;
+            memory.setDraft(sender, { kind: 'klarifikasi_harga', original });
+            const next = original
+                ? 'Balas dengan cakupan yang dimaksud, atau BATAL. Belum ada penjualan yang siap disimpan.'
+                : RESEND_PRICED_SALE;
+            return `${PRICE_QUESTIONS[pricing.reason]} ${next}`;
         }
         let saleDraft;
         let preview;
@@ -530,19 +537,33 @@ export function createBotConversation({
         const draft = memory.getDraft(sender);
         const pricingPending = draft?.kind === 'klarifikasi_harga';
         const hasPricing = mentionsSalePricing(text);
+        const expired = pricingPending && memory.now() > draft.expiresAt;
+        const pricingRefusal = expired ? `Rincian harga kedaluwarsa. ${RESEND_PRICED_SALE}` : RESEND_PRICED_SALE;
+        const dropPricing = () => {
+            memory.deleteDraft(sender);
+            memory.clearHistory(sender);
+        };
         if (pricingPending) {
             const answer = normalizeAnswer(text).replace(/\s+/g, ' ');
-            if (NO_WORDS.has(answer) || memory.now() > draft.expiresAt) {
-                memory.deleteDraft(sender);
-                memory.clearHistory(sender);
-                return NO_WORDS.has(answer) ? CANCELLED_REPLY : `Rincian harga kedaluwarsa. ${RESEND_PRICED_SALE}`;
+            if (NO_WORDS.has(answer)) {
+                dropPricing();
+                return CANCELLED_REPLY;
             }
-            if (draft.original && isPricingScopeAnswer(answer)) {
+            // "untuk basreng" menjawab cakupan; "untuk Toko A 5 bal basreng" adalah penjualan baru.
+            const isScope = isPricingScopeAnswer(answer) && !/\d\s*(?:bal|pak|pack|toples)\b/.test(answer);
+            if (expired && (isScope || YES_WORDS.has(answer))) {
+                dropPricing();
+                return pricingRefusal;
+            }
+            if (draft.original && isScope) {
                 const { message, result } = draft.original;
                 if (message.businessDate !== businessDate) return saleOtherDateReply(businessDate);
-                return prepareSale({ ...message, text: `${message.text} ${answer}` }, result, { requirePricing: true });
+                const scoped = await prepareSale({ ...message, text: `${message.text} ${answer}` }, result, { requirePricing: true });
+                // Pertanyaannya sudah dijawab. Draf baru (ringkasan atau klarifikasi lanjutan) tidak tersentuh.
+                if (memory.getDraft(sender)?.draftId === draft.draftId) memory.deleteDraft(sender);
+                return scoped;
             }
-            if (!hasPricing) return RESEND_PRICED_SALE;
+            if (YES_WORDS.has(answer)) return RESEND_PRICED_SALE;
         } else if (draft) {
             if (draft.kind === 'penjualan' && hasPricing && memory.now() <= draft.expiresAt) {
                 memory.setDraft(sender, { kind: 'klarifikasi_harga', original: null });
@@ -551,11 +572,25 @@ export function createBotConversation({
             return answerDraft(sender, draft, text);
         }
         try {
-            const history = hasPricing ? [] : (memory.getHistory?.(sender) ?? []);
+            // Pesan berharga tidak ikut jadi riwayat, supaya lanjutannya tidak digabung tanpa potongannya.
+            // Saat klarifikasi aktif, kelengkapan penjualan baru dinilai dari pesannya sendiri.
+            const history = hasPricing || pricingPending ? []
+                : (memory.getHistory?.(sender) ?? []).filter((turn) => !mentionsSalePricing(turn.text));
             const result = await aiClient.interpret({
                 message_id: messageId, text, business_date: businessDate, history,
             });
             trace.result = result;
+            if (pricingPending) {
+                const isNewSale = result.intent === 'catat_penjualan' && result.items.length > 0
+                    && result.missing_fields.length === 0;
+                if (isNewSale) {
+                    dropPricing();
+                    const sale = await prepareSale({ messageId, sender, text, businessDate }, result);
+                    return hasPricing ? sale : `${PRICING_REPLACED_NOTE}\n${sale}`;
+                }
+                if (expired) dropPricing();
+                if (expired || !hasPricing) return pricingRefusal;
+            }
             switch (result.intent) {
                 case 'di_luar_konteks':
                     return OUT_OF_CONTEXT_REPLY;
@@ -564,7 +599,7 @@ export function createBotConversation({
                 case 'cek_stok':
                     return await answerStock(result.items);
                 case 'catat_penjualan':
-                    return await prepareSale({ messageId, sender, text, businessDate }, result, { requirePricing: pricingPending });
+                    return await prepareSale({ messageId, sender, text, businessDate }, result);
                 case 'catat_barang_masuk':
                     return await prepareStockIn({ messageId, sender, text, businessDate }, result);
                 case 'tanya_ringkasan':
@@ -602,7 +637,8 @@ export function createBotConversation({
             rag_retrieval: trace.result?.profile_retrieval,
             ms: Date.now() - started,
         });
-        if (answer) memory.rememberUserMessage?.(message.sender, message.text);
+        // Pesan campuran yang ditolak tidak diingat, supaya barangnya tidak terbawa ke pesan berikutnya.
+        if (answer && !answer.endsWith(MIXED_RECIPIENTS_REPLY)) memory.rememberUserMessage?.(message.sender, message.text);
         return { reply: answer, confirm: pendingConfirmation(message.sender, answer) };
     }
     // Draf yang sedang menunggu YA/BATAL bila balasan ini meminta konfirmasi, atau null.

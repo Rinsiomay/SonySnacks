@@ -195,3 +195,78 @@ test('interpreter: kata tanya dan nama toko yang disalin model sebagai produk di
         .interpret({ text: 'stok brp', business_date: '2026-12-12' });
     assert.deepEqual(stock.items, []);
 });
+
+async function interpretSale(text, args) {
+    const { createLocalInterpreter } = await import('../src/bot/nlu/interpreter.js');
+    const sent = [];
+    const prisma = {
+        product: { findMany: async () => [
+            { id: 'b', sku: 'SKU-0001', name: 'Basreng', unit: 'bal', stock: 9 },
+            { id: 'k', sku: 'SKU-0005', name: 'Kacang Atom', unit: 'pak', stock: 9 },
+        ] },
+        partner: { findMany: async () => [{ name: 'Toko A' }, { name: 'Toko B' }] },
+    };
+    const chooser = { async chooseTool(input) { sent.push(input); return { name: 'catat_penjualan', args }; } };
+    const result = await createLocalInterpreter({ prisma, chooser }).interpret({ text, business_date: SAT });
+    return { result, sent };
+}
+
+test('interpreter: sebutan pembeli langsung bukan nama mitra atau produk', async () => {
+    const items = [{ produk: 'kacang atom', jumlah: 1, satuan: 'pak' }, { produk: 'basreng', jumlah: 2, satuan: 'bal' }];
+    for (const buyer of ['pembeli langsung', 'non mitra', 'bukan mitra', 'tanpa mitra']) {
+        // Model bisa salah menaruh sebutannya di penerima, di produk, atau melupakannya sama sekali.
+        for (const args of [{ items, penerima: buyer }, { items: [...items, { produk: buyer }] }, { items }]) {
+            const { result } = await interpretSale(`1 pak kacang atom dan 2 bal basreng ke ${buyer}`, args);
+            assert.equal(result.partner_name_raw, null, buyer);
+            assert.deepEqual(result.missing_fields, [], buyer);
+            assert.deepEqual(result.items.map((i) => i.product_id), ['k', 'b'], buyer);
+            assert.equal(result.mixed_recipients, false, buyer);
+        }
+    }
+});
+
+test('interpreter: pack dibaca sebagai pak', async () => {
+    const { result, sent } = await interpretSale('1 PACK kacang atom eceran', {
+        items: [{ produk: 'kacang atom', jumlah: 1, satuan: 'pack' }], pembeli_langsung: true,
+    });
+    assert.equal(sent[0].text, '1 pak kacang atom eceran');
+    assert.equal(result.items[0].unit, 'pak');
+});
+
+test('interpreter: penerima campuran ditandai, penerima sama dan "langsung kirim" tidak', async () => {
+    const item = (produk, jumlah, satuan, penerima) => ({ produk, jumlah, satuan, ...(penerima ? { penerima } : {}) });
+    const flag = async (text, args) => (await interpretSale(text, args)).result;
+    const mixed = await flag('1 pak kacang atom ke toko a, 1 bal basreng ke non mitra',
+        { items: [item('kacang atom', 1, 'pak'), item('basreng', 1, 'bal')], penerima: 'MITRA_1' });
+    assert.equal(mixed.mixed_recipients, true);
+    assert.equal(mixed.partner_name_raw, null);
+    assert.equal((await flag('1 pak kacang atom ke toko a, 1 bal basreng langsung',
+        { items: [item('kacang atom', 1, 'pak', 'MITRA_1'), item('basreng', 1, 'bal', 'langsung')] })).mixed_recipients, true);
+    assert.equal((await flag('1 pak kacang atom ke toko X, 1 bal basreng ke toko Y',
+        { items: [item('kacang atom', 1, 'pak', 'toko X'), item('basreng', 1, 'bal', 'toko Y')] })).mixed_recipients, true);
+    const same = await flag('langsung kirim 1 pak kacang atom dan 1 bal basreng ke toko a',
+        { items: [item('kacang atom', 1, 'pak', 'MITRA_1'), item('basreng', 1, 'bal', 'Toko A')], penerima: 'MITRA_1' });
+    assert.equal(same.mixed_recipients, false);
+    assert.equal(same.partner_name_raw, 'Toko A');
+});
+
+test('interpreter: penerima campuran tetap ketahuan saat model membuang penerima kedua (eval pc-003, pc-004)', async () => {
+    const items = [{ produk: 'basreng', jumlah: 1, satuan: 'bal' }, { produk: 'kacang atom', jumlah: 2, satuan: 'pak' }];
+    for (const [text, args] of [
+        ['toko a ambil 1 bal basreng, 2 pak kacang atom langsung', { items, penerima: 'MITRA_1' }],
+        ['1 bal basreng ke warung X, 2 pak kacang atom ke warung Y', { items }],
+    ]) {
+        const { result } = await interpretSale(text, args);
+        assert.equal(result.mixed_recipients, true, text);
+        assert.deepEqual(result.missing_fields, [], text);
+    }
+    const one = (await interpretSale('1 bal basreng dan 2 pak kacang atom ke warung X tadi pagi', { items, penerima: 'warung X' })).result;
+    assert.equal(one.mixed_recipients, false);
+    assert.equal(one.partner_name_raw, 'warung X');
+});
+
+test('interpreter: kata "penjualan" bukan produk (eval cp-026)', async () => {
+    const { result } = await interpretSale('catat penjualan dong', { items: [{ produk: 'penjualan' }] });
+    assert.deepEqual(result.items, []);
+    assert.deepEqual(result.missing_fields, ['produk', 'jumlah', 'penerima']);
+});

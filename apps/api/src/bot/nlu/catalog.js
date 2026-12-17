@@ -6,8 +6,11 @@ import { readFileSync } from 'node:fs';
 const KAMUS = JSON.parse(readFileSync(new URL('./kamus-nama-produk.json', import.meta.url), 'utf8'));
 export const FUZZY_THRESHOLD = 0.85;
 
+// "pack" ditulis pengelola untuk satuan katalog "pak".
+export const normalizeUnits = (text) => String(text ?? '').replace(/\bpack\b/gi, 'pak');
+
 export function normalizeName(text) {
-    return String(text ?? '').toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
+    return normalizeUnits(text).toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
 }
 
 // Kemiripan Ratcliff/Obershelp (sama dengan difflib.SequenceMatcher.ratio): 2*M / (|a| + |b|).
