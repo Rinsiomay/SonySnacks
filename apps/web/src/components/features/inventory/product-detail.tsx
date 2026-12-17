@@ -14,7 +14,7 @@ import { ProductHistory, type StockChanges } from "./product-history";
 const stockFormat = new Intl.NumberFormat("id-ID");
 
 export function ProductDetail({
-  product, transactions, stockChanges, backHref, editHref, edited, adjustHref, receiptHref,
+  product, transactions, stockChanges, backHref, editHref, edited, adjustHref, receiptHref, saleHref,
 }: {
   product: Product;
   transactions: TransactionRow[];
@@ -24,6 +24,7 @@ export function ProductDetail({
   edited: boolean;
   adjustHref: string;
   receiptHref: string;
+  saleHref: string;
 }) {
   const stats = [
     { label: "Stok saat ini", value: `${stockFormat.format(product.stock)} ${product.unit}` },
@@ -93,9 +94,15 @@ export function ProductDetail({
               <PackagePlus aria-hidden="true" size={18} /> Barang masuk
             </Button>
           )}
-          <Button disabled variant="secondary" className="border-asah-line! disabled:opacity-100!">
-            <Receipt aria-hidden="true" size={18} /> Catat penjualan
-          </Button>
+          {product.active ? (
+            <Link href={saleHref} className={buttonClassName({ variant: "secondary", className: "border-asah-line!" })}>
+              <Receipt aria-hidden="true" size={18} /> Catat penjualan
+            </Link>
+          ) : (
+            <Button disabled variant="secondary" className="border-asah-line!">
+              <Receipt aria-hidden="true" size={18} /> Catat penjualan
+            </Button>
+          )}
           <Link href={editHref} className={buttonClassName({ variant: "secondary", className: "border-asah-line!" })}>
             <Pencil aria-hidden="true" size={16} /> Edit produk
           </Link>
