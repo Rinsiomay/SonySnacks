@@ -1,6 +1,6 @@
 # apps/api
 
-Backend Express Sony Snack. Isi saat ini: database (tugas FS-01) berupa skema Prisma dari `docs/erd.md`, migrasi, dan seed sementara; katalog publik dan profil usaha publik (FS-02); login, sesi, dan dashboard privat (FS-03); produk, foto produk, barang masuk, dan mutasi stok (FS-04); mitra dan harga acuan (FS-05); pilihan produk dan penyesuaian stok (FS-10); skrip impor histori dan perkiraan dari Data Science dan endpoint tren-perkiraan `GET /analytics/trends-forecast` (FS-11); serta gerbang webhook bot WhatsApp (FS-08; Kapso resmi dinyatakan tidak dapat dipakai pada 15 Desember 2026, WAHA jalur produksi lewat POST /webhooks/waha, tugas H-05) dengan penjualan dan barang masuk lewat bot; catat penjualan dengan diskon dua tingkat dan laba (FS-06); serta riwayat transaksi, koreksi jumlah, dan rekap penjualan (FS-07).
+Backend Express Sony Snack. Isi saat ini: database (tugas FS-01) berupa skema Prisma dari `docs/erd.md`, migrasi, dan seed sementara; katalog publik dan profil usaha publik (FS-02); login, sesi, dan dashboard privat (FS-03); produk, arsip produk, foto produk, barang masuk, dan mutasi stok (FS-04); mitra dan harga acuan (FS-05); pilihan produk dan penyesuaian stok (FS-10); skrip impor histori dan perkiraan dari Data Science dan endpoint tren-perkiraan `GET /analytics/trends-forecast` (FS-11); serta gerbang webhook bot WhatsApp (FS-08; Kapso resmi dinyatakan tidak dapat dipakai pada 15 Desember 2026, WAHA jalur produksi lewat POST /webhooks/waha, tugas H-05) dengan penjualan dan barang masuk lewat bot; catat penjualan dengan diskon dua tingkat dan laba (FS-06); serta riwayat transaksi, koreksi jumlah, dan rekap penjualan (FS-07).
 
 ## Kebutuhan
 
@@ -148,19 +148,22 @@ Semua endpoint di bawah wajib sesi (`401 AUTH_REQUIRED`) kecuali `GET /uploads/p
 
 | Method | Route | Keterangan |
 |---|---|---|
-| `GET` | `/products` | Daftar produk **aktif** urut nama, plus `options.categories` dan `options.units` untuk filter dan form (tetap dikirim walau hasil kosong). Query: `q?`, `category?`, paginasi `page`/`page_size`. |
+| `GET` | `/products` | Daftar produk sesuai `status` urut nama: `active` (default) hanya produk aktif, `archived` hanya produk arsip, nilai lain `422 VALIDATION_ERROR`. Ditambah `options.categories` dan `options.units` untuk filter dan form (tetap dikirim walau hasil kosong). Query: `q?`, `category?`, `status?`, paginasi `page`/`page_size`. |
 | `POST` | `/products/photo-uploads` | `multipart/form-data`, field `file` (JPEG/PNG/WebP, maksimal 5 MiB). `201 { upload_id, expires_at }`. Unggahan sementara milik sesi pengguna, berlaku 24 jam. |
 | `POST` | `/products` | Header `Idempotency-Key` (UUID) wajib. Body `name`, `category`, `unit`, `opening_stock`, `purchase_price`, `normal_sale_price?`, `description?`, `photo_upload_id?`. `201 { product, opening_transaction_id }`; `opening_transaction_id` bernilai `null` bila `opening_stock` 0. `409 DUPLICATE_NAME`; `422 VALIDATION_ERROR` untuk pilihan di luar daftar/isi salah; `400 INVALID_REQUEST` tanpa key; `422 IDEMPOTENCY_KEY_REUSED`. |
-| `GET` | `/products/{id}` | Detail `Product`. Produk nonaktif tetap terbaca `200` di endpoint privat. |
+| `GET` | `/products/{id}` | Detail `Product`. Produk arsip tetap terbaca `200` di endpoint privat. |
 | `PATCH` | `/products/{id}` | Sebagian dari `name`, `category`, `description`, `purchase_price`, `normal_sale_price`, `photo_upload_id` (`null` menghapus foto). `200` dengan `Product` terbaru. `unit` dan `stock` ditolak `422`: stok hanya berubah lewat barang masuk, penjualan, atau penyesuaian. `409 DUPLICATE_NAME`. |
+| `POST` | `/products/{id}/archive` | Tanpa body dan tanpa `Idempotency-Key`. Mengarsipkan produk: `200` dengan `Product` terbaru (`active: false`). Produk yang sudah arsip tetap `200` tanpa menulis apa pun. `404 NOT_FOUND` bila produk tidak ada. |
+| `POST` | `/products/{id}/restore` | Tanpa body dan tanpa `Idempotency-Key`. Mengaktifkan kembali produk arsip: `200` dengan `Product` terbaru (`active: true`). Produk yang sudah aktif tetap `200` tanpa menulis apa pun. `404 NOT_FOUND` bila produk tidak ada. |
 | `GET` | `/products/{id}/stock-movements` | Audit mutasi urut `sequence` terbaru. Tiap baris memuat `movement_id`, `sequence` (string integer), `transaction_id`, `transaction_number`, `correction_id \| null`, `direction`, `quantity`, `stock_before`, `stock_after`, `created_at`. |
-| `POST` | `/stock-in` | Header `Idempotency-Key` (UUID) wajib. Body `product_id`, `quantity`, `transaction_date`, `note?`. `201` dengan `TransactionDetail` jenis `barang_masuk`, `source=pabrik`, memuat stok sebelum/sesudah yang benar-benar dibukukan. `404 NOT_FOUND` bila produk tidak ada atau nonaktif; `422` untuk tanggal di masa depan/format salah; `400 INVALID_REQUEST` tanpa key. |
-| `GET` | `/uploads/products/{file}` | Publik tanpa sesi. Hanya melayani nama berkas `uuid.(jpg\|png\|webp)`; nama lain mendapat `404`. |
+| `POST` | `/stock-in` | Header `Idempotency-Key` (UUID) wajib. Body `product_id`, `quantity`, `transaction_date`, `note?`. `201` dengan `TransactionDetail` jenis `barang_masuk`, `source=pabrik`, memuat stok sebelum/sesudah yang benar-benar dibukukan. `404 NOT_FOUND` bila produk tidak ada atau arsip; `422` untuk tanggal di masa depan/format salah; `400 INVALID_REQUEST` tanpa key. |
+| `GET` | `/uploads/products/{file}` | Publik tanpa sesi. Hanya melayani nama berkas `uuid.(jpg\|png\|webp)`; nama lain dan foto produk arsip mendapat `404`. |
 
 - `purchase_price` dan `normal_sale_price` dikirim sebagai string rupiah (`"8000"` atau `"8.000"`); server menyimpan digitnya sebagai integer.
 - `category` dan `unit` harus ada di daftar pilihan tersimpan; nilai di luar daftar mendapat `422 VALIDATION_ERROR` pada `errors[]` field terkait. Kode simpan mengunci baris pilihan `FOR SHARE` di transaksi yang sama supaya tidak berbalapan dengan ubah nama atau hapus pilihan.
 - `opening_stock > 0` membuat transaksi barang masuk `source=opening_stock` pada tanggal pembuatan (zona usaha) dengan satu item dan satu mutasi masuk `0 → opening_stock`, semuanya atomik bersama produk. `opening_stock = 0` tidak membuat transaksi apa pun.
-- Foto disimpan di `uploads/products/` dengan metadata di `uploads/meta/`; keduanya diabaikan git lewat `apps/api/.gitignore`. `photo_url` selalu berbentuk `/api/v1/uploads/products/{file}` dan baru tampil publik setelah dipakai produk aktif.
+- Foto disimpan di `uploads/products/` dengan metadata di `uploads/meta/`; keduanya diabaikan git lewat `apps/api/.gitignore`. `photo_url` selalu berbentuk `/api/v1/uploads/products/{file}` dan hanya tampil publik selama dipakai produk aktif.
+- Produk tidak pernah dihapus permanen; tidak ada `DELETE /products/{id}`. Arsip dan aktifkan kembali hanya mengubah `active` (dan `updated_at`): stok, SKU, foto, harga, harga acuan mitra, transaksi, dan mutasi tidak berubah. Nama produk arsip tetap ikut keunikan nama (`409 DUPLICATE_NAME`).
 
 
 ## Endpoint FS-05
@@ -224,11 +227,11 @@ Semua endpoint di bawah wajib sesi (`401 AUTH_REQUIRED`), dan endpoint yang meng
 | `POST` | `/product-units` | Body `name` (1–10 karakter). Sama seperti kategori. |
 | `PATCH` | `/product-units/{name}` | Sama seperti kategori. |
 | `DELETE` | `/product-units/{name}` | Sama seperti kategori. |
-| `POST` | `/products/{id}/stock-adjustments` | Header `Idempotency-Key` (UUID) wajib. Body `counted_stock`, `reason`, `expected_stock_before`, `note?`. `201` dengan `TransactionDetail` jenis `penyesuaian_stok`; `400 INVALID_REQUEST` tanpa key; `404 NOT_FOUND` bila produk tidak ada atau nonaktif; `409 PREVIEW_CHANGED`; `422 NO_CHANGES`; `422 IDEMPOTENCY_KEY_REUSED`. |
+| `POST` | `/products/{id}/stock-adjustments` | Header `Idempotency-Key` (UUID) wajib. Body `counted_stock`, `reason`, `expected_stock_before`, `note?`. `201` dengan `TransactionDetail` jenis `penyesuaian_stok`; `400 INVALID_REQUEST` tanpa key; `404 NOT_FOUND` bila produk tidak ada atau arsip; `409 PREVIEW_CHANGED`; `422 NO_CHANGES`; `422 IDEMPOTENCY_KEY_REUSED`. |
 
 - `{name}` di path adalah nama tersimpan persis (di-encode URL, misalnya `Biskuit%20Kering`). `product_count` menghitung semua produk, aktif maupun arsip, yang memakai nama itu setelah trim tanpa beda kapital. Selama `product_count > 0`, pilihan tidak bisa diubah namanya atau dihapus.
 - `reason` bernilai `selisih_hitung_fisik`, `pecah_kemasan`, `rusak`, atau `kedaluwarsa`. Server menyimpan satu transaksi bernomor `PS-###` berurutan, satu item sebesar selisih mutlak, dan satu mutasi (`in` bila stok naik, `out` bila turun). Stok produk menjadi `counted_stock`. Transaksi lama tidak diubah.
-- Produk nonaktif (`active = false`) diperlakukan sama seperti produk tidak ada: ditolak `404 NOT_FOUND` tanpa menulis apa pun.
+- Produk arsip (`active = false`) diperlakukan sama seperti produk tidak ada: ditolak `404 NOT_FOUND` tanpa menulis apa pun. Kiriman ulang penyesuaian yang sudah tersimpan sebelum produk diarsipkan tetap mengulang hasil semula.
 - Bila stok tercatat sudah berbeda dari `expected_stock_before`, simpan ditolak `409 PREVIEW_CHANGED` tanpa menulis apa pun. Stok terbaru ada di `errors[0].current_stock`. Pengelola memeriksa ulang lalu menyimpan dengan key baru.
 - Key dan isian yang sama dalam 24 jam mengulang respons sukses yang tersimpan, tanpa membuat transaksi kedua. Key yang sama dengan isian lain mendapat `422 IDEMPOTENCY_KEY_REUSED`.
 

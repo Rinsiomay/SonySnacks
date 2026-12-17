@@ -39,6 +39,19 @@ test('body, parameter, auth, dan Idempotency-Key diambil dari middleware sebenar
     const product = spec.paths['/products/{id}'].get;
     assert.ok(product.parameters.some((p) => p.in === 'path' && p.name === 'id' && p.required));
 
+    const status = spec.paths['/products'].get.parameters.find((p) => p.name === 'status');
+    assert.deepEqual(status, {
+        name: 'status', in: 'query', required: false,
+        schema: { type: 'string', enum: ['active', 'archived'], default: 'active' },
+    });
+    for (const action of ['archive', 'restore']) {
+        const op = spec.paths[`/products/{id}/${action}`].post;
+        assert.deepEqual(op.security, [{ session: [] }]);
+        assert.deepEqual(op.parameters.map((p) => p.name), ['id']);
+        assert.equal(op.requestBody, undefined);
+    }
+    assert.equal(spec.paths['/products/{id}'].delete, undefined);
+
     const trends = spec.paths['/analytics/trends-forecast'].get.parameters.map((p) => p.name);
     for (const name of ['from', 'to', 'group_by']) assert.ok(trends.includes(name), name);
 

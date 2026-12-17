@@ -149,12 +149,27 @@ function mapDbError(err, name) {
 }
 
 export function createProductController({ prisma }) {
+    // Arsip dan aktifkan kembali: hanya kolom active (dan updated_at otomatis) yang ditulis.
+    // Syarat active di WHERE membuat permintaan ulang tidak menulis apa pun, dan UPDATE menunggu
+    // kunci FOR UPDATE penjualan/barang masuk tanpa menimpa stok yang baru dibukukan.
+    const setActive = (active) => async (req, res, next) => {
+        try {
+            const { id } = req.validatedParams;
+            await prisma.product.updateMany({ where: { id, active: !active }, data: { active } });
+            const product = await prisma.product.findUnique({ where: { id }, select: PRODUCT_SELECT });
+            if (!product) throw productNotFound();
+            return res.status(200).json(toProduct(product));
+        } catch (err) {
+            return next(err);
+        }
+    };
+
     return {
-        // GET /products — produk aktif urut nama + options untuk filter dan form.
+        // GET /products — produk aktif (atau arsip lewat status=archived) urut nama + options untuk filter dan form.
         async list(req, res, next) {
             try {
-                const { q, category, page, page_size: pageSize } = req.validatedQuery;
-                const where = { active: true };
+                const { q, category, status, page, page_size: pageSize } = req.validatedQuery;
+                const where = { active: status === 'active' };
                 if (q) where.name = { contains: q, mode: 'insensitive' };
                 if (category) where.category = { equals: category, mode: 'insensitive' };
                 const [total, rows, categories, units] = await Promise.all([
@@ -286,6 +301,10 @@ export function createProductController({ prisma }) {
                 return next(mapDbError(err, body.name));
             }
         },
+
+        // POST /products/{id}/archive dan /restore — 200 Product terbaru, idempoten.
+        archive: setActive(false),
+        restore: setActive(true),
 
         // GET /products/{id}/stock-movements — sequence terbaru dulu.
         async stockMovements(req, res, next) {
