@@ -33,7 +33,7 @@ const lower = (s) => String(s ?? '').toLowerCase();
 const RECIPIENT_RE = /^(toko|tk|sales|warung|agen|mitra)\b/i;
 // Kata tanya dan pengisi yang kadang ikut disalin model sebagai produk ("toko c basreng berapa").
 const NOT_PRODUCT = new Set(['berapa', 'brp', 'berapaan', 'apa', 'apa aja', 'apa saja', 'aja', 'saja', 'semua',
-    'semuanya', 'sisa', 'stok', 'stock', 'laku', 'terjual']);
+    'semuanya', 'sisa', 'stok', 'stock', 'laku', 'terjual', 'penjualan']);
 function cleanQuantity(q) {
     return typeof q === 'number' && Number.isFinite(q) ? q : null;
 }
@@ -149,13 +149,12 @@ export function createLocalInterpreter({ prisma, chooser, profileAnswerer = null
             const named = [args.penerima, ...(args.items ?? []).map((entry) => entry?.penerima)]
                 .map((value) => unmask(value, mapping)).concat(recipientFromItems).filter((value) => said(value, now));
             if (args.pembeli_langsung === true && /\blangsung\b/.test(now)) named.push(DIRECT_BUYER);
-            const recipients = new Set([...mentionedRecipients(text, partners), ...named]
-                .map((value) => (isDirectBuyer(value) ? DIRECT_BUYER : spoken(value))));
-            if (recipients.size > 1) return { ...result, mixed_recipients: true };
+            const recipients = mentionedRecipients(text, partners, named);
+            if (recipients.length > 1) return { ...result, mixed_recipients: true };
 
             const recipient = [partner, said(recipientFromItems) ? recipientFromItems : null, ...named]
                 .find((value) => value && !isDirectBuyer(value)) ?? null;
-            const direct = args.pembeli_langsung === true || recipients.has(DIRECT_BUYER)
+            const direct = args.pembeli_langsung === true || recipients.includes(DIRECT_BUYER)
                 || [partner, recipientFromItems].some((value) => isDirectBuyer(value) && said(value));
             if (!recipient && !direct) missing.push('penerima');
             return { ...result, partner_name_raw: recipient, mixed_recipients: false };

@@ -80,5 +80,16 @@ test('mentionedRecipients mengumpulkan penerima berbeda di satu pesan', () => {
         ['1 bal basreng ke pembeli langsung, 1 pak atom eceran', 1],
         ['langsung kirim 2 bal basreng ke Toko A', 1],
         ['2 bal basreng', 0],
+        // Penerima yang belum terdaftar; model sering membuang yang kedua (eval pc-004).
+        ['1 bal basreng ke warung X, 1 bal kerupuk ke warung Y', 2],
+        ['1 bal basreng ke warung Bu Ani dan 1 bal kerupuk ke warung Bu Siti', 2],
+        ['1 bal basreng ke toko A, 1 bal kerupuk ke warung X', 2],
+        ['1 bal basreng ke warung X tadi pagi, 1 bal kerupuk ke warung X', 1],
+        ['2 bal basreng ke toko, 1 bal kerupuk', 0],
+        // "langsung" milik satu barang (eval pc-003), bukan keterangan cara kirim.
+        ['toko A ambil 1 bal basreng, 2 pak kacang atom langsung', 2],
+        ['1 bal basreng ke toko A, 2 pak kacang atom ke langsung', 2],
+        ['kirim 3 bal kerupuk ke toko A langsung', 1],
+        ['kirim ke toko A langsung, 3 bal kerupuk', 1],
     ]) assert.equal(mentionedRecipients(text, partners).length, count, text);
 });

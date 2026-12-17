@@ -33,8 +33,35 @@ const DIRECT_BUYER_IN_TEXT = new RegExp(`\\b(?:${DIRECT_BUYER_PATTERN})\\b`, 'i'
 const DIRECT_BUYER_ONLY = new RegExp(`^(?:langsung|${DIRECT_BUYER_PATTERN})$`, 'i');
 export const isDirectBuyer = (name) => DIRECT_BUYER_ONLY.test(String(name ?? '').trim());
 
-// Penerima berbeda yang pasti disebut teks ini. partners: nama semua mitra terdaftar.
-export function mentionedRecipients(text, partners) {
+const FOR = 'ke|buat|untuk|kepada|di';
+const JOIN = 'dan|sama|terus|trus';
+// "ke warung Bu Ani": sampai angka, tanda baca, atau kata sambung berikutnya.
+const UNREGISTERED = new RegExp(`\\b(?:${FOR})\\s+((?:toko|tk|sales|warung|agen)(?:\\s+(?!(?:${FOR}|${JOIN})\\b)\\p{L}+)+)`, 'giu');
+const MASKED = /MITRA_\d+/;
+
+// "langsung" yang menempel pada satu barang ("..., 2 pak kacang atom langsung") adalah pembeli langsung.
+// Di potongan kalimat yang menyebut penerima ("ke Toko A langsung") itu hanya keterangan cara kirim.
+function hasDirectItem(text) {
+    return new RegExp(`\\b(?:${FOR})\\s+langsung\\b`, 'i').test(text)
+        || text.split(new RegExp(`[,;]|\\b(?:${JOIN})\\b`, 'i')).some((part) => /\d.*\blangsung\W*$/i.test(part)
+            && !MASKED.test(part) && !new RegExp(UNREGISTERED.source, 'iu').test(part));
+}
+
+// Nama belum terdaftar yang hanya beda ekor ("warung x" dan "warung x tadi pagi") dihitung satu penerima.
+function distinctRecipients(certain, guessed = []) {
+    const key = (name) => (isDirectBuyer(name) ? DIRECT_BUYER : name.trim().toLowerCase().replace(/\s+/g, ' '));
+    const found = new Set(certain.map(key));
+    for (const name of guessed.map(key)) {
+        if (![...found].some((other) => `${other} `.startsWith(`${name} `) || `${name} `.startsWith(`${other} `))) found.add(name);
+    }
+    return [...found];
+}
+
+// Penerima berbeda yang disebut teks ini. partners: nama semua mitra terdaftar. Tidak bergantung pada model,
+// karena model sering hanya menyalin penerima pertama.
+export function mentionedRecipients(text, partners, guessed = []) {
     const { masked: [rest], mapping } = maskPartners([text], partners);
-    return [...mapping.values(), ...(DIRECT_BUYER_IN_TEXT.test(rest) ? [DIRECT_BUYER] : [])];
+    const direct = DIRECT_BUYER_IN_TEXT.test(rest) || hasDirectItem(rest);
+    const unregistered = [...rest.matchAll(UNREGISTERED)].map((m) => m[1]);
+    return distinctRecipients([...mapping.values(), ...(direct ? [DIRECT_BUYER] : [])], [...unregistered, ...guessed]);
 }

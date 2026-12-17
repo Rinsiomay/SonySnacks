@@ -249,3 +249,24 @@ test('interpreter: penerima campuran ditandai, penerima sama dan "langsung kirim
     assert.equal(same.mixed_recipients, false);
     assert.equal(same.partner_name_raw, 'Toko A');
 });
+
+test('interpreter: penerima campuran tetap ketahuan saat model membuang penerima kedua (eval pc-003, pc-004)', async () => {
+    const items = [{ produk: 'basreng', jumlah: 1, satuan: 'bal' }, { produk: 'kacang atom', jumlah: 2, satuan: 'pak' }];
+    for (const [text, args] of [
+        ['toko a ambil 1 bal basreng, 2 pak kacang atom langsung', { items, penerima: 'MITRA_1' }],
+        ['1 bal basreng ke warung X, 2 pak kacang atom ke warung Y', { items }],
+    ]) {
+        const { result } = await interpretSale(text, args);
+        assert.equal(result.mixed_recipients, true, text);
+        assert.deepEqual(result.missing_fields, [], text);
+    }
+    const one = (await interpretSale('1 bal basreng dan 2 pak kacang atom ke warung X tadi pagi', { items, penerima: 'warung X' })).result;
+    assert.equal(one.mixed_recipients, false);
+    assert.equal(one.partner_name_raw, 'warung X');
+});
+
+test('interpreter: kata "penjualan" bukan produk (eval cp-026)', async () => {
+    const { result } = await interpretSale('catat penjualan dong', { items: [{ produk: 'penjualan' }] });
+    assert.deepEqual(result.items, []);
+    assert.deepEqual(result.missing_fields, ['produk', 'jumlah', 'penerima']);
+});
