@@ -1,33 +1,37 @@
-import { ArrowLeft, Package, PackagePlus, Pencil, Receipt, SlidersHorizontal } from "lucide-react";
+import { Archive, ArrowLeft, Package } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 
-import { Button, buttonClassName } from "@/components/shared/button";
+import { buttonClassName } from "@/components/shared/button";
 import { PageHeader } from "@/components/shared/page-header";
 import type { TransactionRow } from "@/lib/dashboard";
 import type { Product } from "@/lib/products";
 
 import { formatInventoryPrice } from "./inventory-product";
+import { ActiveProductActions, ArchivedProductActions } from "./product-actions";
 import { ProductEditNotice } from "./product-edit-notice";
 import { ProductHistory, type StockChanges } from "./product-history";
 
 const stockFormat = new Intl.NumberFormat("id-ID");
 
 export function ProductDetail({
-  product, transactions, stockChanges, backHref, editHref, edited, adjustHref, receiptHref, saleHref,
+  product, transactions, stockChanges, backHref, archivedListHref, activeHref, editHref, edited, adjustHref, receiptHref, saleHref,
 }: {
   product: Product;
   transactions: TransactionRow[];
   stockChanges: StockChanges;
   backHref: string;
+  archivedListHref: string;
+  activeHref: string;
   editHref: string;
   edited: boolean;
   adjustHref: string;
   receiptHref: string;
   saleHref: string;
 }) {
+  const stock = `${stockFormat.format(product.stock)} ${product.unit}`;
   const stats = [
-    { label: "Stok saat ini", value: `${stockFormat.format(product.stock)} ${product.unit}` },
+    { label: "Stok saat ini", value: stock },
     { label: "Satuan", value: product.unit },
     { label: "Harga beli per satuan", value: `${formatInventoryPrice(product.purchase_price)} / ${product.unit}` },
   ];
@@ -52,7 +56,7 @@ export function ProductDetail({
       </div>
       {edited && <ProductEditNotice />}
       <section aria-label="Informasi produk" className="grid min-w-0 gap-asah-16 rounded-2xl border border-asah-line bg-asah-white p-asah-14 min-[810px]:grid-cols-[minmax(0,264px)_minmax(0,1fr)] min-[810px]:p-asah-16">
-        {product.photo_url ? (
+        {product.active && product.photo_url ? (
           <Image
             src={product.photo_url} alt={`Foto ${product.name}`} unoptimized width={528} height={428}
             className="h-44 w-full rounded-xl object-cover min-[810px]:h-[214px]"
@@ -63,7 +67,14 @@ export function ProductDetail({
           </div>
         )}
         <div className="grid min-w-0 content-start gap-asah-10">
-          <p className="justify-self-start rounded-full bg-asah-cream px-asah-10 py-asah-4 text-xs font-semibold wrap-break-word text-asah-action-strong">Kategori: {product.category}</p>
+          <div className="flex min-w-0 flex-wrap items-center gap-asah-8 text-xs font-semibold">
+            <p className="min-w-0 rounded-full bg-asah-cream px-asah-10 py-asah-4 wrap-break-word text-asah-action-strong">Kategori: {product.category}</p>
+            {!product.active && (
+              <p className="flex items-center gap-asah-6 rounded-full bg-asah-ink px-asah-10 py-asah-4 text-asah-white">
+                <Archive aria-hidden="true" size={13} /> Arsip
+              </p>
+            )}
+          </div>
           {product.description && (
             <div className="grid gap-asah-4 text-[13px] wrap-break-word">
               <h2 className="font-semibold">Deskripsi</h2>
@@ -83,35 +94,12 @@ export function ProductDetail({
           )}
         </div>
       </section>
-      <div className="grid gap-asah-8">
-        <div className="grid grid-cols-2 gap-asah-8 min-[810px]:flex min-[810px]:flex-wrap">
-          {product.active ? (
-            <Link href={receiptHref} className={buttonClassName({ className: "col-span-2" })}>
-              <PackagePlus aria-hidden="true" size={18} /> Barang masuk
-            </Link>
-          ) : (
-            <Button disabled className="col-span-2">
-              <PackagePlus aria-hidden="true" size={18} /> Barang masuk
-            </Button>
-          )}
-          {product.active ? (
-            <Link href={saleHref} className={buttonClassName({ variant: "secondary", className: "border-asah-line!" })}>
-              <Receipt aria-hidden="true" size={18} /> Catat penjualan
-            </Link>
-          ) : (
-            <Button disabled variant="secondary" className="border-asah-line!">
-              <Receipt aria-hidden="true" size={18} /> Catat penjualan
-            </Button>
-          )}
-          <Link href={editHref} className={buttonClassName({ variant: "secondary", className: "border-asah-line!" })}>
-            <Pencil aria-hidden="true" size={16} /> Edit produk
-          </Link>
-          <Link href={adjustHref} className={buttonClassName({ variant: "secondary", className: "col-span-2 border-asah-line!" })}>
-            <SlidersHorizontal aria-hidden="true" size={16} /> Sesuaikan stok
-          </Link>
-        </div>
-        <p className="text-xs wrap-break-word text-asah-text-secondary">{product.name} otomatis terpilih saat mencatat barang masuk atau penjualan.</p>
-      </div>
+      {product.active ? (
+        <ActiveProductActions
+          product={{ id: product.id, name: product.name }} remainingStock={product.stock > 0 ? stock : undefined}
+          receiptHref={receiptHref} saleHref={saleHref} editHref={editHref} adjustHref={adjustHref} archivedListHref={archivedListHref}
+        />
+      ) : <ArchivedProductActions productId={product.id} editHref={editHref} activeHref={activeHref} />}
       <ProductHistory product={product} transactions={transactions} stockChanges={stockChanges} />
     </>
   );

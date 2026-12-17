@@ -31,6 +31,7 @@ export default async function EditProductPage({ searchParams }: { searchParams: 
   const query: ProductQuery = {
     q: first(params.q)?.trim(),
     category: first(params.category)?.trim(),
+    status: first(params.status) === "archived" ? "archived" : undefined,
     page: Number.isSafeInteger(page) && page > 1 ? page : undefined,
     page_size: Number.isSafeInteger(pageSize) && pageSize > 0 && pageSize <= 100 ? pageSize : undefined,
   };

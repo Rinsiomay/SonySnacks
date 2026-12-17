@@ -177,7 +177,7 @@ export function EditProductForm({ product, categories, backHref, detailHref, sav
             value={draft.description} error={errors.description} onChange={event => change("description", event.target.value)} />
         </section>
         <ProductPhotoField editing photo={photoPreview} error={uploadError || errors.photo} uploading={uploading} busy={busy}
-          removeLabel={restorePhoto ? "Pakai foto lama" : undefined}
+          removeLabel={restorePhoto ? "Pakai foto lama" : undefined} savedPhotoHidden={!product.active && photo === undefined}
           choosePhoto={choosePhoto} removePhoto={removePhoto} />
       </fieldset>
       <fieldset disabled={busy} className="grid min-w-0 gap-asah-12 border-t border-asah-line pt-asah-16">

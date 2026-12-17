@@ -32,6 +32,7 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
   const query: ProductQuery = {
     q: first(params.q)?.trim(),
     category: first(params.category)?.trim(),
+    status: first(params.status) === "archived" ? "archived" : undefined,
     page: Number(first(params.page)),
     page_size: Number(first(params.page_size)),
   };
@@ -52,7 +53,7 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
 
   return (
     <AdminShell name={session.name} currentHref={inventoryHref} mainClassName={productId ? "gap-asah-16 py-asah-20" : "gap-asah-16 py-asah-24"}>
-      <PageData cacheKey={cacheKey} heading={heading} loading={loading} readOnlyWhileRefreshing={manage}>
+      <PageData cacheKey={cacheKey} heading={heading} loading={loading} readOnlyWhileRefreshing={manage || Boolean(productId)}>
         <InventoryData cacheKey={cacheKey} query={query} productId={productId} manage={manage} edited={edited} />
       </PageData>
     </AdminShell>
@@ -95,6 +96,8 @@ async function InventoryData({ cacheKey, query, productId, manage, edited }: {
             return move ? [[row.id, { before: move.stock_before, after: move.stock_after, corrected: move.correction_id !== null }] as const] : [];
           }))}
           backHref={productsUrl(listQuery)}
+          archivedListHref={productsUrl({ status: "archived", page_size: listQuery.page_size })}
+          activeHref={productsUrl({ ...listQuery, status: undefined, page: undefined, product: product.id })}
           editHref={editProductUrl(product.id, listQuery, true)}
           edited={edited}
           adjustHref={adjustStockUrl(product.id, listQuery)}

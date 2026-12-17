@@ -1,4 +1,4 @@
-import { PackagePlus, Plus, Receipt, Search, Settings2, X } from "lucide-react";
+import { Archive, PackagePlus, Plus, Receipt, Search, Settings2, X } from "lucide-react";
 import Link from "next/link";
 
 import { salesHref } from "@/components/features/navigation/navigation-link";
@@ -25,9 +25,20 @@ export function ProductsHeading() {
   );
 }
 
+function emptyDescription(q: string, archived: boolean) {
+  if (archived) return q
+    ? `Tidak ada produk arsip dengan nama “${q}”. Coba kata kunci lain, ubah kategori, atau buka tab Aktif.`
+    : "Tidak ada produk arsip dalam kategori ini. Coba pilih kategori lain atau buka tab Aktif.";
+  return q
+    ? `Tidak ada produk dengan nama “${q}”. Coba kata kunci lain atau ubah kategori.`
+    : "Tidak ada produk dalam kategori ini. Coba pilih kategori lain.";
+}
+
 export function ProductsList({ result, query }: { result: ProductList; query: ProductQuery }) {
   const { data, options, total, page_size } = result;
-  const { q = "", category = "" } = query;
+  const { q = "", category = "", status = "active" } = query;
+  const archived = status === "archived";
+  const activeQuery = { ...query, status: undefined };
   const detailUrl = (id: string) => productsUrl({ ...query, product: id });
   const count = new Intl.NumberFormat("id-ID").format(total);
 
@@ -35,10 +46,10 @@ export function ProductsList({ result, query }: { result: ProductList; query: Pr
     <>
       <ProductsHeading />
       <div className="grid grid-cols-2 gap-asah-8 min-[810px]:flex min-[810px]:flex-wrap">
-        <Link href={addProductUrl(query)} className={buttonClassName({ className: "col-span-2" })}>
+        <Link href={addProductUrl(activeQuery)} className={buttonClassName({ className: "col-span-2" })}>
           <Plus aria-hidden="true" size={16} /> Tambah produk
         </Link>
-        <Link href={stockReceiptUrl(query)} className={buttonClassName({ variant: "secondary", className: "border-asah-line!" })}>
+        <Link href={stockReceiptUrl(activeQuery)} className={buttonClassName({ variant: "secondary", className: "border-asah-line!" })}>
           <PackagePlus aria-hidden="true" size={18} /> Barang masuk
         </Link>
         <Link href={salesHref} className={buttonClassName({ variant: "secondary", className: "border-asah-line!" })}>
@@ -53,7 +64,7 @@ export function ProductsList({ result, query }: { result: ProductList; query: Pr
           <h2 id="products-heading" className="text-xl font-bold tracking-tight">Daftar produk</h2>
           <p role="status" className="text-xs text-asah-text-secondary">{count} {q || category ? "hasil" : "produk"}</p>
         </div>
-        <ProductFilters q={q} category={category} categories={options.categories} pageSize={page_size} />
+        <ProductFilters q={q} category={category} status={status} categories={options.categories} pageSize={page_size} />
         {data.length > 0 ? (
           <>
             <table aria-labelledby="products-heading" className="hidden w-full border-separate border-spacing-0 text-left min-[810px]:table min-[1050px]:table-fixed">
@@ -81,18 +92,24 @@ export function ProductsList({ result, query }: { result: ProductList; query: Pr
               ))}
             </ul>
           </>
+        ) : archived && !q && !category ? (
+          <FeedbackState
+            state="empty"
+            variant="embedded"
+            icon={Archive}
+            title="Belum ada produk arsip"
+            description="Produk yang tidak lagi dijual bisa diarsipkan dari Detail Produk."
+          />
         ) : (
           <FeedbackState
             state="empty"
             variant="embedded"
             icon={Search}
-            title="Produk tidak ditemukan"
-            description={q
-              ? `Tidak ada produk dengan nama “${q}”. Coba kata kunci lain atau ubah kategori.`
-              : "Tidak ada produk dalam kategori ini. Coba pilih kategori lain."}
+            title={archived ? "Produk arsip tidak ditemukan" : "Produk tidak ditemukan"}
+            description={emptyDescription(q, archived)}
             action={q || category ? {
               label: q ? "Hapus pencarian" : "Hapus filter",
-              href: productsUrl({ category: q ? category : undefined, page_size }),
+              href: productsUrl({ category: q ? category : undefined, status, page_size }),
               icon: X,
               appearance: "outlined",
             } : undefined}
