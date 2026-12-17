@@ -14,6 +14,11 @@ export type ItemInput = {
 };
 
 export const emptyDiscount: DiscountValue = { type: "rp", value: "" };
+
+export function newItem(id: string): ItemInput {
+  return { id, quantity: "1", mode: "auto", price: "", discount: emptyDiscount };
+}
+
 export const priceSources = { mitra: "Harga acuan mitra", normal: "Harga normal", manual: "Harga manual" } as const;
 const rupiahFormat = new Intl.NumberFormat("id-ID");
 const dateFormat = new Intl.DateTimeFormat("id-ID", { dateStyle: "long", timeZone: "Asia/Jakarta" });
