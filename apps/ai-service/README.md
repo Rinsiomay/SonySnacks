@@ -240,9 +240,10 @@ terkena batas kuota. Keduanya varian *lite*: cepat (sekitar 1 detik) dan masuk t
 Pembaca pesan cadangan di ai-service (`app/llm.py`, `POST /internal/interpret`) diukur terhadap
 [`data/intent_dataset_v0.jsonl`](data/intent_dataset_v0.jsonl) dengan `eval/run_eval.py`. Pembacanya adalah Gemini
 dengan prompt tetap, bukan model yang dilatih, jadi setiap kali dataset bertambah langkahnya adalah evaluasi ulang.
-Pengukuran terakhir (16 Des 2026, setelah penyeimbangan kelas) memakai 165 contoh dengan model `gemini-3.1-flash-lite`.
-Hasilnya akurasi intent 158/165 (95,8%), benar penuh 155/165 (93,9%), **macro F1 0,953**, dan nol salah catat. Model
-utama `gemini-3.5-flash-lite` hanya sempat menjawab 108 contoh karena kuota gratis habis.
+Pengukuran terakhir (18 Des 2026, setelah barang masuk batch) memakai 173 contoh dengan model utama
+`gemini-3.5-flash-lite`. Hasilnya akurasi intent 166/173 (96,0%), benar penuh 163/173 (94,2%), dan **macro F1 0,956**.
+Pengukuran sebelumnya (16 Des 2026) memakai 165 contoh dengan `gemini-3.1-flash-lite`: akurasi intent 158/165 (95,8%),
+benar penuh 155/165 (93,9%), macro F1 0,953. Model dan datasetnya berbeda, jadi keduanya tidak dibandingkan langsung.
 Rincian per kelas dan daftar kesalahan ada di [`eval/hasil_eval.md`](eval/hasil_eval.md).
 
 #### Keseimbangan kelas
@@ -262,7 +263,7 @@ Jumlah contoh per intent diperiksa sebelum dan sesudah penanganan:
 **Mengapa perlu ditangani.** Pembaca pesan ini tidak dilatih dari dataset, jadi ketidakseimbangan tidak membuat model
 condong ke kelas besar. Masalahnya ada di **pengukuran**. Kelas kecil dengan 15 contoh berarti satu kesalahan
 menggeser skornya hampir 7 poin. Selain itu, akurasi total didominasi `catat_penjualan`, jadi kelemahan di kelas kecil
-tertutup. Contohnya terlihat pada pengukuran terakhir: akurasi intent 95,8%, tetapi F1 `tanya_profil` hanya 0,889 dan
+tertutup. Contohnya terlihat pada pengukuran 16 Des: akurasi intent 95,8%, tetapi F1 `tanya_profil` hanya 0,889 dan
 `di_luar_konteks` 0,863.
 
 **Cara menangani:**
