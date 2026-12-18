@@ -798,6 +798,23 @@ test('memilih YA di polling membukukan barang masuk tepat sekali; event ulang da
     assert.equal(aiCalls.length, 1, 'pilihan polling tidak lewat penerjemah');
 });
 
+test('satu polling membukukan seluruh batch barang masuk sebagai satu transaksi', async () => {
+    const start = await counts();
+    const { rows: [kerupuk] } = await client.query(`SELECT id, name, stock FROM products WHERE name = 'Kerupuk'`);
+    aiQueue.push(aiBody('catat_barang_masuk', { items: [
+        aiItem(basreng, { quantity: 20, unit: 'bal' }), aiItem(kerupuk, { quantity: 7, unit: 'bal' }),
+    ] }));
+    const polls = wahaPolls.length;
+    assert.match(await say('masuk 20 bal basreng sama 7 bal kerupuk'), /- Basreng 20 bal[\s\S]*- Kerupuk 7 bal/);
+    assert.equal(wahaPolls.length, polls + 1);
+    assert.match(await vote(wahaPollResponses.at(-1), POLL_YES),
+        new RegExp(`^Barang masuk tersimpan: BM-\\d{3}\\.[\\s\\S]*- Kerupuk: ${kerupuk.stock + 7} bal$`));
+    const after = await counts();
+    assert.equal(after.transactions, start.transactions + 1);
+    assert.equal(after.movements, start.movements + 2);
+    await client.query('UPDATE products SET stock = $2 WHERE id = $1', [kerupuk.id, kerupuk.stock]);
+});
+
 test('memilih BATAL di polling membatalkan penjualan tanpa tulis DB', async () => {
     const start = await counts();
     aiQueue.push(saleBody());

@@ -138,7 +138,10 @@ export function createLocalInterpreter({ prisma, chooser, profileAnswerer = null
                 return { ...item, quantity: cleanQuantity(entry.jumlah), unit: UNITS.includes(unit) ? unit : null };
             }).filter(Boolean);
             const missing = [];
-            if (items.length === 0) missing.push('produk');
+            // Barang masuk dibukukan sebagai satu batch: baris yang tidak terbaca menahan semuanya, supaya pemilik
+            // tidak menyetujui ringkasan yang kehilangan satu barang.
+            const lostLine = intent === 'catat_barang_masuk' && items.length < (args.items ?? []).length;
+            if (items.length === 0 || lostLine) missing.push('produk');
             // Tanpa produk, jumlah hanya dianggap ada bila pesan menyebut angka ("toko A ambil 5 bal").
             if (items.some((i) => i.quantity === null) || (items.length === 0 && !/\d/.test(text))) missing.push('jumlah');
             const result = { ...base, items, missing_fields: missing, mentioned_date: mentionedDate(text, businessDate) };

@@ -74,10 +74,12 @@ stok aplikasi tetap sama dengan isi gudang. Aturan retur ke pabrik atau dari mit
 ## Barang masuk dari pabrik
 Kata kunci: barang masuk, terima barang, kiriman pabrik, restok, stok masuk, pabrik kirim, penerimaan
 
-Lewat web: menu Barang Masuk, satu produk per penerimaan. Jumlah harus bilangan bulat lebih dari nol dalam satuan
-produk, dan tanggal tidak boleh di masa depan. Lewat bot: kirim misalnya "masuk 20 bal basreng dari pabrik", satu
-produk per pesan dan hanya untuk tanggal hari ini; bot mengirim ringkasan dan baru menyimpan setelah dibalas YA.
-Barang masuk tanggal lain dicatat lewat web. Modal barang memakai harga beli yang tersimpan di produk.
+Satu kiriman dari pabrik dicatat sebagai satu transaksi yang bisa berisi beberapa produk, dan tiap produk hanya boleh
+muncul sekali. Jumlah harus bilangan bulat lebih dari nol dalam satuan produk. Bila satu produk salah, seluruh kiriman
+tidak disimpan. Lewat web: menu Barang Masuk, tanggal tidak boleh di masa depan. Lewat bot: kirim semua produk dalam
+satu pesan, misalnya "masuk 20 bal basreng dan 5 pak kacang atom dari pabrik", hanya untuk tanggal hari ini; bot
+mengirim satu ringkasan dan baru menyimpan setelah dibalas YA. Barang masuk tanggal lain dicatat lewat web. Modal
+barang memakai harga beli yang tersimpan di produk.
 
 ## Catat penjualan
 Kata kunci: catat penjualan, jual, ambil, kirim, titip, naro, toko, sales, mitra, pembeli langsung, nota

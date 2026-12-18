@@ -173,7 +173,7 @@ async function sell(id, quantity) {
     const { preview_token: token } = await ok(await api('POST', '/sales/calculate-preview', draft));
     return ok(await api('POST', '/sales', { ...draft, preview_token: token }), 201);
 }
-const stockIn = (id, quantity) => api('POST', '/stock-in', { product_id: id, quantity, transaction_date: TODAY });
+const stockIn = (id, quantity) => api('POST', '/stock-in', { items: [{ product_id: id, quantity }], transaction_date: TODAY });
 
 // Koreksi jumlah satu item lewat dry-run lalu commit; kembalikan { dryRun, commit }.
 async function correct(trx, quantity) {
@@ -361,13 +361,13 @@ test('bot: ringkasan barang masuk yang produknya diarsipkan sebelum YA tidak dib
 
     const control = newChat();
     await propose(control);
-    assert.match(await control('ya'), /Barang masuk tersimpan: BM-[\s\S]*Emping Melinjo sekarang 25 bal/);
+    assert.match(await control('ya'), /Barang masuk tersimpan: BM-[\s\S]*Emping Melinjo: 25 bal/);
 
     const ask = newChat();
     await propose(ask);
     await archive(product.id);
     const before = await written();
-    assert.match(await ask('ya'), /Barang masuk tidak tersimpan: Produk tidak ditemukan\. Tidak ada data berubah\./);
+    assert.match(await ask('ya'), /Barang masuk tidak tersimpan: Produk Emping Melinjo sudah diarsipkan\. .*Tidak ada data berubah\./);
     assert.deepEqual(await written(), before);
 });
 
@@ -402,13 +402,14 @@ test('penjualan baru: produk diarsipkan antara pratinjau dan simpan 409 PREVIEW_
     assert.deepEqual(saved.items[0].stock_change, { before: 20, after: 18 });
 });
 
-test('barang masuk baru untuk produk arsip 404 NOT_FOUND, tanpa menulis', async () => {
+test('barang masuk baru untuk produk arsip 422 di item terkait, tanpa menulis', async () => {
     const product = await createProduct('Masuk Arsip');
     await ok(await stockIn(product.id, 5), 201);
 
     await archive(product.id);
     const before = await written();
-    await expectProblem(await stockIn(product.id, 5), 404, 'NOT_FOUND');
+    const problem = await expectProblem(await stockIn(product.id, 5), 422, 'VALIDATION_ERROR');
+    assert.deepEqual(problem.errors.map((e) => e.path), ['/items/0/product_id']);
     assert.deepEqual(await written(), before);
 
     await restore(product.id);
@@ -434,7 +435,7 @@ test('penyesuaian stok baru untuk produk arsip 404 NOT_FOUND, tanpa menulis', as
 test('kirim ulang penyesuaian stok dan barang masuk yang sudah tersimpan mengulang hasil semula walau produk diarsipkan', async () => {
     const product = await createProduct('Ulang Arsip');
     const requests = [
-        ['/stock-in', { product_id: product.id, quantity: 5, transaction_date: TODAY }, randomUUID()],
+        ['/stock-in', { items: [{ product_id: product.id, quantity: 5 }], transaction_date: TODAY }, randomUUID()],
         [`/products/${product.id}/stock-adjustments`,
             { counted_stock: 22, reason: 'rusak', expected_stock_before: 25 }, randomUUID()],
     ];

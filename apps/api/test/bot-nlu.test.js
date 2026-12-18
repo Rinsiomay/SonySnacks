@@ -270,3 +270,31 @@ test('interpreter: kata "penjualan" bukan produk (eval cp-026)', async () => {
     assert.deepEqual(result.items, []);
     assert.deepEqual(result.missing_fields, ['produk', 'jumlah', 'penerima']);
 });
+
+async function interpretStockIn(text, items) {
+    const { createLocalInterpreter } = await import('../src/bot/nlu/interpreter.js');
+    const prisma = {
+        product: { findMany: async () => [
+            { id: 'b', sku: 'SKU-0001', name: 'Basreng', unit: 'bal', stock: 9 },
+            { id: 'k', sku: 'SKU-0005', name: 'Kacang Atom', unit: 'pak', stock: 9 },
+        ] },
+        partner: { findMany: async () => [] },
+    };
+    const chooser = { async chooseTool() { return { name: 'catat_barang_masuk', args: { items } }; } };
+    return createLocalInterpreter({ prisma, chooser }).interpret({ text, business_date: SAT });
+}
+
+test('interpreter: barang masuk beberapa produk dikembalikan sebagai items[] lengkap', async () => {
+    const result = await interpretStockIn('masuk 10 bal basreng sama 5 pak kacang atom',
+        [{ produk: 'basreng', jumlah: 10, satuan: 'bal' }, { produk: 'kacang atom', jumlah: 5, satuan: 'pak' }]);
+    assert.deepEqual(result.items.map((i) => [i.product_id, i.quantity, i.unit]), [['b', 10, 'bal'], ['k', 5, 'pak']]);
+    assert.deepEqual(result.missing_fields, []);
+    assert.equal(result.partner_name_raw, null);
+});
+
+test('interpreter: baris barang masuk yang tidak terbaca menahan seluruh batch, bukan hilang diam-diam', async () => {
+    // "kripik bayam" dibetulkan model jadi nama yang tidak ada di pesan: barisnya dibuang, batch tidak boleh lanjut tanpanya.
+    const result = await interpretStockIn('masuk 10 bal basreng sama 5 pak kripik bayam',
+        [{ produk: 'basreng', jumlah: 10, satuan: 'bal' }, { produk: 'keripik bayam', jumlah: 5, satuan: 'pak' }]);
+    assert.deepEqual(result.missing_fields, ['produk']);
+});
