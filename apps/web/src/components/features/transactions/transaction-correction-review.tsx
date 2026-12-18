@@ -1,5 +1,5 @@
 import { Info } from "lucide-react";
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 
 import type { CorrectableTransaction, CorrectionPreview } from "@/lib/transaction-corrections";
 import type { SaleDetail, SaleItem } from "@/lib/transactions";
@@ -97,23 +97,26 @@ export function CorrectionReview({ transaction, preview, currentStocks }: {
     </>;
   }
 
-  const [change] = preview.changes;
-  const item = transaction.items[0];
-  const actual = currentStocks?.[item.product_id] ?? change.stock_before;
-  return <>
-    <section className={panel}>
-      <h3 className="text-sm font-bold">{item.name} · {longDate.format(new Date(transaction.transaction_date))}</h3>
-      <dl className="grid grid-cols-3 gap-asah-8 rounded-lg bg-asah-white p-asah-10 text-sm">
-        <CorrectionMetric label="Jumlah lama">{quantityText(change.quantity_before, item.unit)}</CorrectionMetric>
-        <CorrectionMetric label="Jumlah baru">{quantityText(change.quantity_after, item.unit)}</CorrectionMetric>
-        <CorrectionMetric label="Selisih">{signedQuantity(change.stock_delta)} {item.unit}</CorrectionMetric>
-      </dl>
-      <dl className="grid grid-cols-3 gap-asah-8 border-t border-asah-line pt-asah-10 text-sm">
-        <CorrectionMetric label="Stok awal tercatat">{quantityText(item.original_stock_change.before, item.unit)}</CorrectionMetric>
-        <CorrectionMetric label="Stok aktual">{quantityText(actual, item.unit)}</CorrectionMetric>
-        <CorrectionMetric label="Stok setelah koreksi">{currentStocks ? "—" : quantityText(change.stock_after, item.unit)}</CorrectionMetric>
-      </dl>
-    </section>
-    {!currentStocks && <ImpactNote>Stok {item.name} {change.stock_delta < 0 ? "dikurangi" : "ditambah"} {quantityText(Math.abs(change.stock_delta), item.unit)} untuk menyesuaikan penerimaan.</ImpactNote>}
-  </>;
+  // Penerimaan batch: hanya item yang jumlahnya berubah yang tampil, masing-masing dengan stoknya sendiri.
+  return <>{preview.changes.map(change => {
+    const item = transaction.items.find(entry => entry.id === change.item_id);
+    if (!item) return null;
+    const actual = currentStocks?.[item.product_id] ?? change.stock_before;
+    return <Fragment key={change.item_id}>
+      <section className={panel}>
+        <h3 className="text-sm font-bold">{item.name} · {longDate.format(new Date(transaction.transaction_date))}</h3>
+        <dl className="grid grid-cols-3 gap-asah-8 rounded-lg bg-asah-white p-asah-10 text-sm">
+          <CorrectionMetric label="Jumlah lama">{quantityText(change.quantity_before, item.unit)}</CorrectionMetric>
+          <CorrectionMetric label="Jumlah baru">{quantityText(change.quantity_after, item.unit)}</CorrectionMetric>
+          <CorrectionMetric label="Selisih">{signedQuantity(change.stock_delta)} {item.unit}</CorrectionMetric>
+        </dl>
+        <dl className="grid grid-cols-3 gap-asah-8 border-t border-asah-line pt-asah-10 text-sm">
+          <CorrectionMetric label="Stok awal tercatat">{quantityText(item.original_stock_change.before, item.unit)}</CorrectionMetric>
+          <CorrectionMetric label="Stok aktual">{quantityText(actual, item.unit)}</CorrectionMetric>
+          <CorrectionMetric label="Stok setelah koreksi">{currentStocks ? "—" : quantityText(change.stock_after, item.unit)}</CorrectionMetric>
+        </dl>
+      </section>
+      {!currentStocks && <ImpactNote>Stok {item.name} {change.stock_delta < 0 ? "dikurangi" : "ditambah"} {quantityText(Math.abs(change.stock_delta), item.unit)} untuk menyesuaikan penerimaan.</ImpactNote>}
+    </Fragment>;
+  })}</>;
 }

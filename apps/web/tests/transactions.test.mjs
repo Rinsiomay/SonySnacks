@@ -71,7 +71,7 @@ test("stok awal, penerimaan, dan penyesuaian terbaca dari catatan Produk yang sa
     name: "Produk uji FS-07", category: "Keripik", unit: "pak", opening_stock: 12, purchase_price: "1000",
   }, randomUUID(), randomUUID(), admin);
   const today = inventory.getInventoryBusinessDate();
-  const receipt = inventory.saveStockReceipt({ product_id: product.id, quantity: 8, transaction_date: today }, randomUUID(), admin);
+  const receipt = inventory.saveStockReceipt({ items: [{ product_id: product.id, quantity: 8 }], transaction_date: today }, randomUUID(), admin);
   const adjustment = inventory.saveStockAdjustment(product.id, {
     counted_stock: 17, reason: "selisih_hitung_fisik", expected_stock_before: 20, note: "Audit",
   }, randomUUID(), admin);

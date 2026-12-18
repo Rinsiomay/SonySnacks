@@ -108,9 +108,12 @@ const updateProductBodySchema = Joi.object({
     stock: Joi.any().forbidden(),
 }).min(1);
 
+// Barang masuk batch (kontrak §5): produk dobel ditolak bookStockIn dengan path per item.
 const stockInBodySchema = Joi.object({
-    product_id: Joi.string().trim().guid().required(),
-    quantity: Joi.number().integer().min(1).max(2147483647).required(),
+    items: Joi.array().items(Joi.object({
+        product_id: Joi.string().trim().guid().lowercase().required(),
+        quantity: Joi.number().integer().min(1).max(2147483647).required(),
+    })).min(1).required(),
     transaction_date: transactionDateSchema,
     note: Joi.string().trim().allow('', null),
 });

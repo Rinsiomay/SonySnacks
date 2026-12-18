@@ -37,9 +37,18 @@ function ProductSummary({ row, adjustment }: { row: TransactionRow; adjustment?:
     );
   }
 
+  const origin = source === "pabrik" ? " · dari pabrik" : source === "opening_stock" ? " · stok awal" : "";
+  if (products.length > 1) {
+    return (
+      <div className="space-y-asah-4">
+        <p className="wrap-break-word">{amount.format(row.item_count)} jenis produk</p>
+        <p className="text-xs wrap-break-word text-asah-text-secondary">{summary}{origin}</p>
+      </div>
+    );
+  }
+
   const item = products[0];
   const quantity = type === "barang_masuk" ? item.quantity : adjustment;
-  const origin = source === "pabrik" ? " · dari pabrik" : source === "opening_stock" ? " · stok awal" : "";
   return (
     <div className="space-y-asah-4">
       <p className="wrap-break-word">{item.name}</p>

@@ -125,11 +125,14 @@ export interface StockAdjustmentDetail extends StockTransactionDetail {
 }
 
 export interface StockReceiptInput {
-  product_id: string;
-  quantity: number;
+  items: { product_id: string; quantity: number }[];
   transaction_date: string;
   note?: string;
 }
+
+export type StockReceiptError =
+  | { item: number; field: "product_id" | "quantity"; message: string }
+  | { field: "transaction_date"; message: string };
 
 export interface StockReceiptDetail extends StockTransactionDetail {
   type: "barang_masuk";

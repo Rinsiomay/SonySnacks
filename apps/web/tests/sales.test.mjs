@@ -81,7 +81,7 @@ test("laba FR-09, pratinjau berubah, dan jumlah ulang setelah respons hilang", t
   assert.equal(first.buyer.name, "Pembeli langsung");
   assert.equal(first.totals.profit, "300000");
   assert.equal(saveSale({ ...draft, preview_token: first.preview_token }, randomUUID(), otherAdmin).code, "PREVIEW_EXPIRED");
-  saveStockReceipt({ product_id: id, quantity: 1, transaction_date: draft.transaction_date }, randomUUID(), admin);
+  saveStockReceipt({ items: [{ product_id: id, quantity: 1 }], transaction_date: draft.transaction_date }, randomUUID(), admin);
   assert.equal(saveSale({ ...draft, preview_token: first.preview_token }, randomUUID(), admin).code, "PREVIEW_CHANGED");
   let review = previewSale(draft, admin);
   t.mock.timers.tick(600001);

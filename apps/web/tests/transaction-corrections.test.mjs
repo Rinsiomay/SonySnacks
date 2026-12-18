@@ -25,7 +25,7 @@ function receiptFixture(stock = 12) {
   const { product, opening_transaction_id } = createProduct({
     name: `Produk ${randomUUID()}`, category: "Keripik", unit: "pak", opening_stock: stock, purchase_price: "1000",
   }, randomUUID(), randomUUID(), admin);
-  const receipt = saveStockReceipt({ product_id: product.id, quantity: 20, transaction_date: getInventoryBusinessDate() }, randomUUID(), admin);
+  const receipt = saveStockReceipt({ items: [{ product_id: product.id, quantity: 20 }], transaction_date: getInventoryBusinessDate() }, randomUUID(), admin);
   return { product, receipt, opening_transaction_id };
 }
 

@@ -98,11 +98,15 @@ function ActivityRow({ transaction }: { transaction: DashboardTransactionRow }) 
   const Icon = sale ? Receipt : PackagePlus;
   const date = new Date(created_at);
   const product = product_summary[0];
-  const context = sale ? buyer?.name || "Pembeli langsung" : product?.name;
+  // Penerimaan batch bisa memakai satuan berbeda-beda, jadi jumlah ditulis per produk dan tidak dijumlahkan.
+  const batch = product_summary.length > 1;
   const quantityPrefix = type === "barang_masuk" ? "+" : "";
+  const context = sale ? buyer?.name || "Pembeli langsung"
+    : batch ? product_summary.map(item => `${item.name} ${quantityPrefix}${numberFormat.format(item.quantity)} ${item.unit}`).join(", ")
+    : product?.name;
   const value = sale
     ? net_sales !== null && formatRupiah(net_sales)
-    : product && `${quantityPrefix}${numberFormat.format(product.quantity)} ${product.unit}`;
+    : !batch && product && `${quantityPrefix}${numberFormat.format(product.quantity)} ${product.unit}`;
 
   return (
     <li className="flex min-w-0 items-center gap-asah-10 border-b border-asah-line py-asah-8">

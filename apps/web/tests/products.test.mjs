@@ -119,11 +119,12 @@ test("penerimaan mencatat saldo aktual, berbagi nomor dengan stok awal, dan aman
   const { product } = inventory.createProduct({
     ...productInput, name: "Uji penerimaan", category: "Keripik", unit: "pak", opening_stock: 48,
   }, randomUUID(), randomUUID(), admin);
-  const previewed = { product_id: product.id, quantity: 20, transaction_date: "2025-06-30", note: "Kemasan utuh" };
+  const previewed = { items: [{ product_id: product.id, quantity: 20 }], transaction_date: "2025-06-30", note: "Kemasan utuh" };
+  const withQuantity = quantity => ({ ...previewed, items: [{ product_id: product.id, quantity }] });
   assert.equal(getTransactions({ product_id: product.id }).data.some(row => row.source === "pabrik"), false);
   const key = randomUUID();
 
-  const competing = inventory.saveStockReceipt({ ...previewed, quantity: 5, transaction_date: "2025-07-01" }, randomUUID(), admin);
+  const competing = inventory.saveStockReceipt({ ...withQuantity(5), transaction_date: "2025-07-01" }, randomUUID(), admin);
   const saved = inventory.saveStockReceipt(previewed, key, admin);
   assert.equal(saved.type, "barang_masuk");
   assert.equal(saved.source, "pabrik");
@@ -138,7 +139,7 @@ test("penerimaan mencatat saldo aktual, berbagi nomor dengan stok awal, dan aman
   assert.equal(saved.items[0].purchase_price, product.purchase_price);
   assert.equal(inventory.getProduct(product.id).stock, 73);
   assert.deepEqual(inventory.saveStockReceipt(previewed, key, admin), saved);
-  assert.deepEqual(inventory.saveStockReceipt({ ...previewed, quantity: 21 }, key, admin), { code: "IDEMPOTENCY_KEY_REUSED" });
+  assert.deepEqual(inventory.saveStockReceipt(withQuantity(21), key, admin), { code: "IDEMPOTENCY_KEY_REUSED" });
   assert.equal(inventory.getProduct(product.id).stock, 73);
 
   const rows = getTransactions({ product_id: product.id }).data;
@@ -158,20 +159,48 @@ test("penerimaan memvalidasi jumlah, tanggal WIB, produk, dan kapasitas stok", (
     ...productInput, name: "Penerimaan stok nol", category: "Keripik", unit: "pak",
   }, randomUUID(), randomUUID(), admin);
   const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Asia/Jakarta" }).format(new Date());
-  const valid = { product_id: product.id, quantity: 1, transaction_date: today };
+  const valid = { items: [{ product_id: product.id, quantity: 1 }], transaction_date: today };
+  const withQuantity = quantity => ({ ...valid, items: [{ product_id: product.id, quantity }] });
   for (const quantity of [0, -1, 1.5, "1", undefined, 2147483648]) {
-    assert.deepEqual(inventory.saveStockReceipt({ ...valid, quantity }, randomUUID(), admin), { code: "VALIDATION_ERROR" });
+    assert.deepEqual(inventory.saveStockReceipt(withQuantity(quantity), randomUUID(), admin), { code: "VALIDATION_ERROR" });
   }
   for (const transaction_date of ["", "9999-01-01", "2025-02-29", "1/2/2025"]) {
     assert.deepEqual(inventory.saveStockReceipt({ ...valid, transaction_date }, randomUUID(), admin), { code: "VALIDATION_ERROR" });
   }
-  assert.deepEqual(inventory.saveStockReceipt({ ...valid, product_id: randomUUID() }, randomUUID(), admin), { code: "NOT_FOUND" });
+  assert.deepEqual(inventory.saveStockReceipt({ ...valid, items: [{ product_id: randomUUID(), quantity: 1 }] }, randomUUID(), admin), { code: "NOT_FOUND" });
   assert.equal(inventory.getProductStockMovements(product.id).total, 0);
 
-  const first = inventory.saveStockReceipt({ ...valid, quantity: 2147483646 }, randomUUID(), admin);
+  const first = inventory.saveStockReceipt(withQuantity(2147483646), randomUUID(), admin);
   assert.deepEqual(first.items[0].stock_change, { before: 0, after: 2147483646 });
-  assert.deepEqual(inventory.saveStockReceipt({ ...valid, quantity: 2 }, randomUUID(), admin), { code: "STOCK_LIMIT_EXCEEDED" });
+  assert.deepEqual(inventory.saveStockReceipt(withQuantity(2), randomUUID(), admin), { code: "STOCK_LIMIT_EXCEEDED" });
   assert.equal(inventory.getProductStockMovements(product.id).total, 1);
+});
+
+test("satu penerimaan berisi banyak produk memakai satu nomor, dan satu item bermasalah membatalkan semuanya", () => {
+  const [a, b] = ["Batch A", "Batch B"].map(name => inventory.createProduct({
+    ...productInput, name, category: "Keripik", unit: "pak", opening_stock: 10,
+  }, randomUUID(), randomUUID(), admin).product);
+  const items = [{ product_id: b.id, quantity: 3 }, { product_id: a.id, quantity: 4 }];
+  const batch = { items, transaction_date: "2025-06-30" };
+  const before = getTransactions({}).total;
+  for (const rejected of [
+    [], [...items, items[0]], [...items, { product_id: randomUUID(), quantity: 1 }], [items[0], { ...items[1], quantity: 0 }],
+  ]) {
+    assert.ok("code" in inventory.saveStockReceipt({ ...batch, items: rejected }, randomUUID(), admin));
+  }
+  assert.equal(getTransactions({}).total, before);
+  assert.deepEqual([a, b].map(({ id }) => inventory.getProduct(id).stock), [10, 10]);
+
+  const key = randomUUID();
+  const saved = inventory.saveStockReceipt(batch, key, admin);
+  assert.deepEqual(saved.items.map(item => [item.product_id, item.stock_change]),
+    [[b.id, { before: 10, after: 13 }], [a.id, { before: 10, after: 14 }]]);
+  assert.deepEqual(inventory.saveStockReceipt(batch, key, admin), saved);
+  assert.equal(getTransactions({}).total, before + 1);
+  for (const { id } of [a, b]) {
+    assert.equal(inventory.getProductStockMovements(id).data[0].transaction_number, saved.number);
+    assert.equal(getTransactions({ product_id: id }).data.find(row => row.id === saved.id).product_summary.length, 2);
+  }
 });
 
 test("edit menolak kategori draf yang dihapus dan mempertahankan nilai produk tersimpan", () => {
@@ -204,7 +233,7 @@ test("edit parsial menjaga stok dan snapshot riwayat serta membedakan foto absen
     ...productInput, name: "Uji edit parsial", category: "Keripik", unit: "pak", opening_stock: 10,
     description: "Deskripsi awal", normal_sale_price: "15000",
   }, session, randomUUID(), admin);
-  const receiptInput = { product_id: product.id, quantity: 2, transaction_date: "2025-06-30" };
+  const receiptInput = { items: [{ product_id: product.id, quantity: 2 }], transaction_date: "2025-06-30" };
   const receipt = inventory.saveStockReceipt(receiptInput, randomUUID(), admin);
   const movements = inventory.getProductStockMovements(product.id);
   const history = getTransactions({ product_id: product.id });
