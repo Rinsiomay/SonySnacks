@@ -1,11 +1,12 @@
 import { inventoryHref, salesHref } from "@/components/features/navigation/navigation-link";
 import type { ProductQuery } from "@/lib/products";
 
-function inventoryUrl(path: string, { q, category, status, page, page_size, product, manage, fromDashboard, fromDetail, edited }: ProductQuery & {
+function inventoryUrl(path: string, { q, category, status, page, page_size, product, manage, fromDashboard, fromDetail, fromList, edited }: ProductQuery & {
   product?: string;
   manage?: boolean;
   fromDashboard?: boolean;
   fromDetail?: boolean;
+  fromList?: boolean;
   edited?: boolean;
 }) {
   const params = new URLSearchParams();
@@ -18,6 +19,7 @@ function inventoryUrl(path: string, { q, category, status, page, page_size, prod
   if (manage) params.set("kelola", "pilihan");
   if (fromDashboard) params.set("from", "dashboard");
   if (fromDetail) params.set("from", "detail");
+  if (fromList) params.set("from", "list");
   if (edited) params.set("edited", "1");
   const search = params.toString();
   return search ? `${path}?${search}` : path;
@@ -41,6 +43,16 @@ export function adjustStockUrl(product: string, query: ProductQuery) {
 
 export function productSaleUrl(product: string, query: ProductQuery) {
   return inventoryUrl(salesHref, { ...query, product });
+}
+
+export function listSaleUrl(query: ProductQuery) {
+  return inventoryUrl(salesHref, { ...query, fromList: true });
+}
+
+/** Halaman asal wizard Catat Penjualan, tujuan tombol kembalinya. */
+export function saleSource(query: ProductQuery, { product, fromList }: { product?: { id: string; name: string }; fromList?: boolean }) {
+  if (product) return { href: productsUrl({ ...query, product: product.id }), label: `Detail Produk / ${product.name}` };
+  return fromList ? { href: productsUrl(query), label: "Produk & Stok" } : { href: "/dashboard", label: "Dashboard" };
 }
 
 export function stockReceiptUrl(query: ProductQuery & { product?: string; fromDashboard?: boolean } = {}) {

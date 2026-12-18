@@ -1,7 +1,6 @@
 import { Archive, PackagePlus, Plus, Receipt, Search, Settings2, X } from "lucide-react";
 import Link from "next/link";
 
-import { salesHref } from "@/components/features/navigation/navigation-link";
 import { buttonClassName } from "@/components/shared/button";
 import { FeedbackState } from "@/components/shared/feedback-state";
 import { PageHeader } from "@/components/shared/page-header";
@@ -9,7 +8,7 @@ import type { ProductList, ProductQuery } from "@/lib/products";
 
 import { StockProductCard, StockProductRow } from "./inventory-product";
 import { ProductFilters } from "./product-filters";
-import { addProductUrl, editProductUrl, productsUrl, stockReceiptUrl } from "./product-url";
+import { addProductUrl, editProductUrl, listSaleUrl, productsUrl, stockReceiptUrl } from "./product-url";
 import { ProductsPagination } from "./products-pagination";
 
 const columns = ["Foto & nama", "Kategori", "Stok", "Harga beli / satuan", "Aksi"];
@@ -52,7 +51,7 @@ export function ProductsList({ result, query }: { result: ProductList; query: Pr
         <Link href={stockReceiptUrl(activeQuery)} className={buttonClassName({ variant: "secondary", className: "border-asah-line!" })}>
           <PackagePlus aria-hidden="true" size={18} /> Barang masuk
         </Link>
-        <Link href={salesHref} className={buttonClassName({ variant: "secondary", className: "border-asah-line!" })}>
+        <Link href={listSaleUrl(query)} className={buttonClassName({ variant: "secondary", className: "border-asah-line!" })}>
           <Receipt aria-hidden="true" size={18} /> Catat penjualan
         </Link>
         <Link href={productsUrl({ ...query, manage: true })} className={buttonClassName({ variant: "secondary", className: "col-span-2 border-asah-line!" })}>

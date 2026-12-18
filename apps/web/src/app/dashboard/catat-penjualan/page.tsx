@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { redirect, unstable_rethrow } from "next/navigation";
 
-import { productSaleUrl, productsUrl } from "@/components/features/inventory/product-url";
+import { listSaleUrl, productSaleUrl, saleSource } from "@/components/features/inventory/product-url";
 import { salesHref } from "@/components/features/navigation/navigation-link";
 import { SalesWizard } from "@/components/features/sales/sales-wizard";
 import { FeedbackState } from "@/components/shared/feedback-state";
@@ -21,22 +21,19 @@ function first(value: SearchParams[string]) {
   return Array.isArray(value) ? value[0] : value;
 }
 
-async function SalesForm({ today, cacheKey, query, productId }: {
-  today: string; cacheKey: string; query: ProductQuery; productId?: string;
+async function SalesForm({ today, cacheKey, query, productId, fromList }: {
+  today: string; cacheKey: string; query: ProductQuery; productId?: string; fromList: boolean;
 }) {
   const data = await Promise.all([getSaleBuyers(), productId ? getProduct(productId) : null]).catch(error => {
     unstable_rethrow(error);
     return null;
   });
   if (!data) return <FeedbackState state="error" title="Data penjualan belum bisa dimuat"
-    action={{ label: "Coba lagi", href: productId ? productSaleUrl(productId, query) : salesHref }} />;
+    action={{ label: "Coba lagi", href: productId ? productSaleUrl(productId, query) : fromList ? listSaleUrl(query) : salesHref }} />;
   const [buyers, product] = data;
   const initialProduct = product?.active ? product : undefined;
-  const source = initialProduct
-    ? { href: productsUrl({ ...query, product: initialProduct.id }), label: `Detail Produk / ${initialProduct.name}` }
-    : { href: "/dashboard", label: "Dashboard" };
   return <SalesWizard buyers={buyers} today={today} initialDate={today} cacheKey={cacheKey}
-    initialProductId={initialProduct?.id} source={source} />;
+    initialProductId={initialProduct?.id} source={saleSource(query, { product: initialProduct, fromList })} />;
 }
 
 export default async function SalesPage({ searchParams }: { searchParams: Promise<SearchParams> }) {
@@ -46,6 +43,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
   const query: ProductQuery = {
     q: first(params.q)?.trim(),
     category: first(params.category)?.trim(),
+    status: first(params.status) === "archived" ? "archived" : undefined,
     page: Number(first(params.page)),
     page_size: Number(first(params.page_size)),
   };
@@ -63,7 +61,7 @@ export default async function SalesPage({ searchParams }: { searchParams: Promis
       </header>
       <main className="mx-auto grid max-w-[1040px] gap-asah-16 px-asah-20 pt-asah-16 pb-asah-32 min-[810px]:px-[72px] min-[810px]:pt-asah-24">
         <Suspense fallback={<CenteredLoading title="Memuat data penjualan" />}>
-          <SalesForm today={today} cacheKey={cacheKey} query={query} productId={productId} />
+          <SalesForm today={today} cacheKey={cacheKey} query={query} productId={productId} fromList={first(params.from) === "list"} />
         </Suspense>
       </main>
     </div>

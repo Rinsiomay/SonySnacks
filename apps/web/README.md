@@ -80,7 +80,7 @@ Jalankan Express dengan database lokal khusus demo sesuai [panduan API](../api/R
 2. Di **Periksa & simpan**, pasang diskon transaksi 10%. Pratinjau dari API menampilkan penjualan bersih **Rp85.500**, modal **Rp76.000**, dan laba **Rp9.500**.
 3. Simpan dan buka **Lihat transaksi** untuk memeriksa detail yang tersimpan. Ikuti nomor dari server, misalnya `TRX-001` pada database seed baru. Cocokkan nomor itu di **Aktivitas terbaru** Dashboard dan periksa stok Basreng **50 → 45** serta Kerupuk **40 → 37**.
 4. Jika respons simpan putus, gunakan **Coba simpan ulang** di wizard. Web mengirim payload dan kunci yang sama agar Express dapat mengembalikan hasil simpan awal.
-5. Dari **Detail Produk**, tekan **Catat penjualan**. Wizard tetap mulai dari **Mitra & tanggal**, dan produk itu sudah ada di **Item penjualan**. **Kembali** pada langkah pertama membuka lagi Detail Produk dengan pencarian, kategori, dan halaman daftar yang sama. Tombol nonaktif untuk produk yang tidak aktif. Screenshot: Detail Produk [1280 px](docs/fs-06-catat-penjualan/detail-produk-1280.png), item terpilih [1280 px](docs/fs-06-catat-penjualan/dari-detail-produk-1280.png) dan [390 px](docs/fs-06-catat-penjualan/dari-detail-produk-390.png).
+5. Dari **Detail Produk**, tekan **Catat penjualan**. Wizard tetap mulai dari **Mitra & tanggal**, dan produk itu sudah ada di **Item penjualan**. **Kembali** pada langkah pertama membuka lagi Detail Produk dengan pencarian, kategori, dan halaman daftar yang sama. Dari daftar **Produk & Stok**, tombol yang sama kembali ke daftar itu dengan pencarian, kategori, tab, dan halaman yang sama. Tombol nonaktif untuk produk yang tidak aktif. Screenshot: Detail Produk [1280 px](docs/fs-06-catat-penjualan/detail-produk-1280.png), item terpilih [1280 px](docs/fs-06-catat-penjualan/dari-detail-produk-1280.png) dan [390 px](docs/fs-06-catat-penjualan/dari-detail-produk-390.png).
 
 **Lihat transaksi** di konfirmasi membuka detail penjualan di Riwayat. Penjualan tersimpan juga tersedia di riwayat Detail Produk dan Rekap pada tanggal transaksi.
 
@@ -177,20 +177,24 @@ Kedua panggilan aman diulang. Bila gagal, pesan tampil di tempat yang sama dan t
 
 Jalankan `npm run build` dan `npm run start` dari `apps/web`.
 
-1. Buka `/dashboard/produk/barang-masuk` di jendela privat, lalu masuk melalui layar Login. Dari Dashboard atau daftar **Produk & Stok**, pilih **Barang masuk**. Keduanya membuka **Pilih produk**. Dari Detail Produk, tombol yang sama membuka **Jumlah & tanggal** dengan produk sudah terpilih. Gunakan **Kembali** pada langkah pertama untuk kembali ke asal. Pencarian, kategori, dan halaman daftar ikut dipulihkan.
-2. Masukkan jumlah `2,5` untuk melihat validasi, lalu ganti dengan bilangan bulat positif. Tanggal penerimaan memakai zona WIB dan maksimal hari ini. Catatan opsional.
-3. Periksa jumlah, tanggal, dan perkiraan stok. Gunakan **Ubah** untuk kembali ke produk atau penerimaan. Simpan dan cek nomor transaksi, stok sebelumnya, dan stok terbaru. **Lihat produk** membuka detail dengan stok terkini dan penerimaan berlabel **Pabrik** di riwayatnya.
-4. Kembali ke Dashboard. Cocokkan nomor transaksi dan jumlah di **Aktivitas terbaru**. Bila belum ada produk aktif, wizard menawarkan **Tambah produk**.
+1. Buka `/dashboard/produk/barang-masuk` di jendela privat, lalu masuk melalui layar Login. Dari Dashboard atau daftar **Produk & Stok**, pilih **Barang masuk**. Keduanya membuka **Produk & jumlah** dengan satu baris kosong. Dari Detail Produk, baris pertama sudah terisi produk itu dan masih bisa diganti. Gunakan **Kembali** pada langkah pertama untuk kembali ke asal. Pencarian, kategori, dan halaman daftar ikut dipulihkan.
+2. Pilih produk dan isi jumlahnya. **Tambah produk lain** menambah baris, **Hapus** membuang baris. Baris terakhir tidak dapat dihapus, dan produk yang sudah dipilih tidak ditawarkan di baris lain. Jumlah `2,5` atau `0` ditolak di barisnya.
+3. Isi **Tanggal & catatan**. Keduanya berlaku untuk seluruh penerimaan. Tanggal memakai zona WIB dan maksimal hari ini. Catatan opsional.
+4. Periksa semua produk beserta stok sebelum dan sesudahnya. Gunakan **Ubah** untuk kembali ke produk atau penerimaan. Simpan sekali, lalu cek nomor transaksi dan stok terbaru tiap produk. **Lihat transaksi** membuka rinciannya di Riwayat.
+5. Arsipkan salah satu produk dari tab lain sebelum menyimpan. Wizard kembali ke baris produk itu dengan penjelasannya, isian lain tetap ada, dan tidak ada stok yang berubah.
+6. Kembali ke Dashboard. Cocokkan nomor transaksi dan jumlah di **Aktivitas terbaru**. Bila belum ada produk aktif, wizard menawarkan **Tambah produk**.
 
-Wizard menyimpan lewat `POST /stock-in` (`src/lib/product-writes.ts`) dengan `items[]` dan satu `Idempotency-Key`. Pengiriman ulang permintaan yang sama menghasilkan satu transaksi. `saveStockReceipt` mengembalikan galat per item sebagai `{ item, field, message }`, dengan `item` berisi indeks baris.
+Wizard menyimpan lewat `POST /stock-in` (`src/lib/product-writes.ts`) dengan `items[]` dan satu `Idempotency-Key`. Pengiriman ulang permintaan yang sama menghasilkan satu transaksi. `saveStockReceipt` mengembalikan galat per item sebagai `{ item, field, message }`, dengan `item` berisi indeks baris. Aturan baris (validasi, pilihan produk, dan pemetaan galat) ada di `src/lib/stock-receipt-rows.ts`. Bila jawaban server tidak diterima, isian dikunci dan simpan ulang memakai `Idempotency-Key` yang sama.
 
-Wizard masih satu baris produk. Wizard multi-baris (PRD FR-05, 18 Desember 2026) menunggu Node ID Pencil. Penerimaan batch dari bot atau API sudah tampil lengkap di Riwayat, Detail Transaksi, Koreksi Transaksi, dan Aktivitas terbaru: tiap produk memakai blok yang sama dengan penerimaan satu produk.
+Tampilan multi-baris (PRD FR-05, 18 Desember 2026) disusun dari komponen yang sudah ada karena frame Pencil-nya belum ada. Sesuaikan bila desainnya keluar. Penerimaan batch dari bot atau API sudah tampil lengkap di Riwayat, Detail Transaksi, Koreksi Transaksi, dan Aktivitas terbaru: tiap produk memakai blok yang sama dengan penerimaan satu produk.
 
 | Keadaan build produksi | Desktop | HP |
 | --- | --- | --- |
-| Pilih produk | [1280 px](docs/fs-04-barang-masuk/pilih-1280.png) | [390 px](docs/fs-04-barang-masuk/pilih-390.png) |
-| Jumlah & tanggal dari Detail | [1280 px](docs/fs-04-barang-masuk/dari-detail-1280.png) | [390 px](docs/fs-04-barang-masuk/dari-detail-390.png) |
+| Produk & jumlah, beberapa baris | [1280 px](docs/fs-04-barang-masuk/pilih-1280.png) | [390 px](docs/fs-04-barang-masuk/pilih-390.png) |
+| Dari Detail Produk | [1280 px](docs/fs-04-barang-masuk/dari-detail-1280.png) | [390 px](docs/fs-04-barang-masuk/dari-detail-390.png) |
 | Jumlah tidak valid | [1280 px](docs/fs-04-barang-masuk/validasi-1280.png) | [390 px](docs/fs-04-barang-masuk/validasi-390.png) |
+| Produk diarsipkan saat mengisi | [1280 px](docs/fs-04-barang-masuk/galat-item-1280.png) | [390 px](docs/fs-04-barang-masuk/galat-item-390.png) |
+| Tanggal & catatan | [1280 px](docs/fs-04-barang-masuk/tanggal-1280.png) | [390 px](docs/fs-04-barang-masuk/tanggal-390.png) |
 | Periksa & simpan | [1280 px](docs/fs-04-barang-masuk/periksa-1280.png) | [390 px](docs/fs-04-barang-masuk/periksa-390.png) |
 | Berhasil | [1280 px](docs/fs-04-barang-masuk/berhasil-1280.png) | [390 px](docs/fs-04-barang-masuk/berhasil-390.png) |
 | Detail dengan riwayat penerimaan | [1280 px](docs/fs-04-barang-masuk/riwayat-1280.png) | [390 px](docs/fs-04-barang-masuk/riwayat-390.png) |
