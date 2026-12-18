@@ -65,10 +65,8 @@ function StockMetrics({ entries }: { entries: { label: string; value: ReactNode;
 
 const saveErrors = {
   INVALID_KEY: "Permintaan tidak valid. Kembali ke langkah sebelumnya, lalu periksa lagi.",
-  VALIDATION_ERROR: "Periksa kembali jumlah dan tanggal penerimaan.",
+  VALIDATION_ERROR: "Periksa kembali produk, jumlah, dan tanggal penerimaan.",
   IDEMPOTENCY_KEY_REUSED: "Permintaan ini sudah dipakai. Kembali ke langkah sebelumnya, lalu periksa lagi.",
-  NOT_FOUND: "Produk sudah tidak aktif. Kembali untuk memilih produk lain.",
-  STOCK_LIMIT_EXCEEDED: "Jumlah penerimaan melebihi kapasitas stok saat ini. Kurangi jumlah, lalu periksa lagi.",
 };
 
 export function StockReceiptWizard({ products, initialProductId, today, backHref, addHref, listQuery }: {
@@ -117,7 +115,7 @@ export function StockReceiptWizard({ products, initialProductId, today, backHref
     if (!product || !validAmount || overCapacity || !validDate) return;
     setServerFieldError(undefined);
     setReview({
-      input: { product_id: product.id, quantity: amount, transaction_date: receivedOn, note: note.trim() || undefined },
+      input: { items: [{ product_id: product.id, quantity: amount }], transaction_date: receivedOn, note: note.trim() || undefined },
       key: crypto.randomUUID(),
     });
     move(2);
@@ -130,9 +128,15 @@ export function StockReceiptWizard({ products, initialProductId, today, backHref
     setSaveError("");
     try {
       const result = await submitStockReceipt(review.input, review.key);
-      if ("field" in result && result.field && result.message) {
-        setServerFieldError({ field: result.field, message: result.message });
-        move(1);
+      if ("errors" in result && result.errors) {
+        // Wizard ini masih satu baris, jadi galat item selalu milik baris pertama.
+        const problem = result.errors[0];
+        if (problem && problem.field !== "product_id") {
+          setServerFieldError({ field: problem.field, message: problem.message });
+          move(1);
+        } else {
+          setSaveError(problem?.message ?? saveErrors.VALIDATION_ERROR);
+        }
       } else if ("code" in result) {
         setSaveError(saveErrors[result.code]);
       } else {
@@ -283,14 +287,14 @@ export function StockReceiptWizard({ products, initialProductId, today, backHref
                     <Pencil aria-hidden="true" size={14} /> Ubah
                   </Button>
                 </div>
-                <p className="text-sm font-bold wrap-anywhere">{stock(review.input.quantity, product.unit)} · {date.format(new Date(review.input.transaction_date))}</p>
+                <p className="text-sm font-bold wrap-anywhere">{stock(review.input.items[0].quantity, product.unit)} · {date.format(new Date(review.input.transaction_date))}</p>
                 {review.input.note && <p className="text-xs whitespace-pre-wrap wrap-anywhere text-asah-text-secondary">Catatan: {review.input.note}</p>}
               </div>
             </div>
             <StockMetrics entries={[
               { label: "Stok sebelum", value: stock(product.stock, product.unit) },
-              { label: "Barang masuk", value: `+${stock(review.input.quantity, product.unit)}`, positive: true },
-              { label: "Stok sesudah", value: stock(product.stock + review.input.quantity, product.unit) },
+              { label: "Barang masuk", value: `+${stock(review.input.items[0].quantity, product.unit)}`, positive: true },
+              { label: "Stok sesudah", value: stock(product.stock + review.input.items[0].quantity, product.unit) },
             ]} />
             {saveError && <p role="alert" className="rounded-lg bg-asah-error-bg p-asah-10 text-sm text-asah-error">{saveError}</p>}
             <div className={footer}>

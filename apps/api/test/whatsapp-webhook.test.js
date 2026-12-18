@@ -27,7 +27,7 @@ const STRANGER = '6289999999999'; // nomor palsu
 const PHONE_ID = 'tes-phone';
 const INTERNAL_KEY = 'tes-internal-key';
 
-let prisma, client, app, emptySecretApp, fakeAi, fakeKapso, basreng, kacang, adminId;
+let prisma, client, app, emptySecretApp, fakeAi, fakeKapso, basreng, kacang, kerupuk, adminId;
 let clock = Date.now();
 const aiCalls = [];
 const aiQueue = [];
@@ -110,9 +110,10 @@ before(async () => {
     fakeKapso.url = await listen(fakeKapso.server);
     app = await startApp(botConfig());
     emptySecretApp = await startApp(botConfig({ webhookSecret: '' }));
-    const { rows } = await client.query(`SELECT id, name, stock FROM products WHERE name IN ('Basreng', 'Kacang Atom')`);
+    const { rows } = await client.query(`SELECT id, name, stock FROM products WHERE name IN ('Basreng', 'Kacang Atom', 'Kerupuk')`);
     basreng = rows.find((r) => r.name === 'Basreng');
     kacang = rows.find((r) => r.name === 'Kacang Atom');
+    kerupuk = rows.find((r) => r.name === 'Kerupuk');
     assert.equal(basreng.stock, 50);
     assert.equal(kacang.stock, 0);
     adminId = (await client.query(`SELECT id FROM users WHERE username = 'admin'`)).rows[0].id;
@@ -760,7 +761,7 @@ test('catat_barang_masuk: ringkasan lalu YA membukukan tepat satu barang masuk l
     assert.deepEqual(await counts(), start);
 
     const reply = await say('YA');
-    const m = reply.match(/^Barang masuk tersimpan: (BM-\d{3})\. Stok Basreng sekarang 70 bal\.$/);
+    const m = reply.match(/^Barang masuk tersimpan: (BM-\d{3})\.\nStok terbaru:\n- Basreng: 70 bal$/);
     assert.ok(m, reply);
     assert.deepEqual(await counts(), {
         transactions: start.transactions + 1,
@@ -809,12 +810,12 @@ test('catat_barang_masuk: ringkasan lalu YA membukukan tepat satu barang masuk l
     const restarted = await startApp(botConfig());
     aiQueue.push(stockInResponse());
     assert.match(await say('masuk 20 bal basreng dari pabrik', { id, url: restarted.url }), /Ringkasan barang masuk/);
-    assert.equal(await say('ya', { url: restarted.url }), `Barang masuk tersimpan: ${m[1]}. Stok Basreng sekarang 70 bal.`);
+    assert.equal(await say('ya', { url: restarted.url }), reply);
     assert.deepEqual(await counts(), afterBooking);
     assert.equal(await basrengStock(), 70);
 });
 
-test('catat_barang_masuk tanpa perubahan data: tanggal lain, data kurang, produk tidak dikenal, banyak produk, nomor tanpa admin', async () => {
+test('catat_barang_masuk tanpa perubahan data: tanggal lain, data kurang, jumlah atau satuan salah, nomor tanpa admin', async () => {
     const start = await counts();
     aiQueue.push(stockInResponse());
     const otherDate = await say('kemarin masuk 20 bal basreng');
@@ -834,10 +835,6 @@ test('catat_barang_masuk tanpa perubahan data: tanggal lain, data kurang, produk
     const unknown = await say('masuk 3 bal seblak');
     assert.match(unknown, /tidak dikenal/);
     assert.match(unknown, /web/);
-    await expectNoDraft();
-
-    aiQueue.push(stockInResponse({ items: [aiItem(basreng, { quantity: 2 }), aiItem(kacang, { quantity: 3 })] }));
-    assert.match(await say('masuk 2 bal basreng dan 3 pak kacang atom'), /satu produk per pesan/);
     await expectNoDraft();
 
     aiQueue.push(stockInResponse({ quantity: 2.5 }));
@@ -881,6 +878,122 @@ test('catat_barang_masuk: BATAL, draf kedaluwarsa, dan produk nonaktif saat YA t
         assert.match(await say('ya'), /tidak tersimpan/);
     } finally {
         await client.query('UPDATE products SET active = true WHERE id = $1', [basreng.id]);
+    }
+    await expectNoDraft();
+    assert.deepEqual(await counts(), start);
+});
+
+// Barang masuk batch (FR-16, kontrak §12 butir 4–6): satu pesan, satu ringkasan, satu transaksi.
+const BATCH_TEXT = 'masuk 20 bal basreng, 5 pak kacang atom, sama 10 bal kerupuk dari pabrik';
+const batchItems = () => [
+    aiItem(basreng, { quantity: 20, unit: 'bal' }),
+    aiItem(kacang, { quantity: 5, unit: 'pak' }),
+    aiItem(kerupuk, { quantity: 10, unit: 'bal' }),
+];
+const stocks = async () => Object.fromEntries((await client.query(
+    'SELECT id, stock FROM products WHERE id = ANY($1)', [[basreng.id, kacang.id, kerupuk.id]])).rows.map((r) => [r.id, r.stock]));
+
+test('catat_barang_masuk beberapa produk: satu ringkasan, satu transaksi batch, kirim ulang tidak menggandakan stok', async () => {
+    const start = await counts();
+    const before = await stocks();
+    const id = newId();
+    aiQueue.push(stockInResponse({ items: batchItems() }));
+    const summary = await say(BATCH_TEXT, { id });
+    const line = (p, q, unit) => `- ${p.name} ${q} ${unit} (stok ${before[p.id]} → ${before[p.id] + q} ${unit})`;
+    assert.equal(summary, [
+        'Ringkasan barang masuk (belum disimpan):',
+        line(basreng, 20, 'bal'), line(kacang, 5, 'pak'), line(kerupuk, 10, 'bal'),
+        'Sumber: pabrik', `Tanggal: ${businessDateToday().ymd}`,
+        'Balas YA untuk simpan atau BATAL untuk membatalkan.',
+    ].join('\n'));
+    assert.deepEqual(await counts(), start);
+
+    const reply = await say('ya');
+    const number = reply.match(/^Barang masuk tersimpan: (BM-\d{3})\./)?.[1];
+    assert.equal(reply, [
+        `Barang masuk tersimpan: ${number}.`, 'Stok terbaru:',
+        `- Basreng: ${before[basreng.id] + 20} bal`, `- Kacang Atom: ${before[kacang.id] + 5} pak`,
+        `- Kerupuk: ${before[kerupuk.id] + 10} bal`,
+    ].join('\n'));
+    const booked = await counts();
+    assert.deepEqual(booked, {
+        transactions: start.transactions + 1,
+        items: start.items + 3,
+        movements: start.movements + 3,
+        idempotency: start.idempotency + 1,
+        stock_total: start.stock_total + 35,
+    });
+    const { rows } = await client.query(
+        `SELECT stock_in_source, channel, to_char(date, 'YYYY-MM-DD') AS date FROM transactions WHERE number = $1`, [number]);
+    assert.deepEqual(rows, [{ stock_in_source: 'pabrik', channel: 'whatsapp', date: businessDateToday().ymd }]);
+
+    const restarted = await startApp(botConfig());
+    aiQueue.push(stockInResponse({ items: batchItems() }));
+    await say(BATCH_TEXT, { id, url: restarted.url });
+    assert.equal(await say('ya', { url: restarted.url }), reply);
+    assert.deepEqual(await counts(), booked);
+});
+
+test('catat_barang_masuk: satu item bermasalah menolak seluruh batch tanpa draf dan tanpa tulis', async () => {
+    const start = await counts();
+    const [good, , other] = batchItems();
+    const cases = [
+        ['tidak dikenal atau ambigu', [good, aiItem(null, { matched: false, raw: 'seblak', quantity: 3 })], /tidak dikenal: seblak/],
+        ['duplikat', [good, other, aiItem(basreng, { quantity: 3, unit: 'bal' })], /Basreng disebut lebih dari sekali/],
+        ['satuan', [good, aiItem(kacang, { quantity: 5, unit: 'bal' })], /"bal" untuk Kacang Atom tidak sesuai katalog \(pak\)/],
+        ['jumlah nol', [good, aiItem(kacang, { quantity: 0, unit: 'pak' })], /Kacang Atom.*bilangan bulat/],
+        ['jumlah pecahan', [aiItem(kacang, { quantity: 2.5, unit: 'pak' }), good], /Kacang Atom.*bilangan bulat/],
+        ['stok melewati batas', [good, aiItem(kerupuk, { quantity: 2147483647, unit: 'bal' })], /Kerupuk.*bilangan bulat/],
+    ];
+    for (const [label, items, expected] of cases) {
+        aiQueue.push(stockInResponse({ items }));
+        const reply = await say(BATCH_TEXT);
+        assert.match(reply, expected, label);
+        assert.match(reply, /web/, label);
+        await expectNoDraft();
+    }
+    aiQueue.push({ status: 200, body: aiBody('catat_barang_masuk', {
+        items: [good, aiItem(kacang)], missing: ['jumlah'],
+    }) });
+    assert.match(await say('masuk 20 bal basreng sama kacang atom'), /berapa jumlahnya/);
+    await expectNoDraft();
+
+    aiQueue.push(stockInResponse({ items: batchItems() }));
+    assert.match(await say(`kemarin ${BATCH_TEXT}`), /hanya untuk tanggal hari ini/);
+    await expectNoDraft();
+
+    await client.query('UPDATE products SET active = false WHERE id = $1', [kacang.id]);
+    try {
+        aiQueue.push(stockInResponse({ items: batchItems() }));
+        assert.match(await say(BATCH_TEXT), /tidak dikenal: Kacang Atom/);
+        await expectNoDraft();
+    } finally {
+        await client.query('UPDATE products SET active = true WHERE id = $1', [kacang.id]);
+    }
+    assert.deepEqual(await counts(), start);
+});
+
+test('catat_barang_masuk: satuan di luar daftar ("dus", "karton") ditolak walau penerjemah mengosongkannya', async () => {
+    const start = await counts();
+    for (const [text, unit] of [['masuk 20 dus basreng sama 5 pak kacang atom', 'dus'], ['datang lima karton basreng', 'karton']]) {
+        aiQueue.push(stockInResponse({ items: [aiItem(basreng, { quantity: 20 }), aiItem(kacang, { quantity: 5, unit: 'pak' })] }));
+        const reply = await say(text);
+        assert.match(reply, new RegExp(`Satuan "${unit}" tidak ada`));
+        assert.match(reply, /web/);
+        await expectNoDraft();
+    }
+    assert.deepEqual(await counts(), start);
+});
+
+test('catat_barang_masuk: produk yang diarsipkan sebelum YA membatalkan seluruh batch', async () => {
+    const start = await counts();
+    aiQueue.push(stockInResponse({ items: batchItems() }));
+    assert.match(await say(BATCH_TEXT), /Ringkasan barang masuk/);
+    await client.query('UPDATE products SET active = false WHERE id = $1', [kerupuk.id]);
+    try {
+        assert.match(await say('ya'), /^Barang masuk tidak tersimpan: Produk Kerupuk sudah diarsipkan\..*Tidak ada data berubah/);
+    } finally {
+        await client.query('UPDATE products SET active = true WHERE id = $1', [kerupuk.id]);
     }
     await expectNoDraft();
     assert.deepEqual(await counts(), start);

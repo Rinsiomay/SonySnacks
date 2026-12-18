@@ -168,14 +168,19 @@ def test_barang_masuk_produk_tak_dikenal_dan_satuan_aneh():
 
 
 def test_barang_masuk_beberapa_produk_dikembalikan_semua():
-    # Express yang menolak lebih dari satu produk per pesan; ai-service tidak membuang apa pun.
-    res, _ = run("masuk 10 bal basreng sama 5 bal kerupuk", {
+    # Satu pesan boleh beberapa produk (batch, kontrak §12); ai-service tidak membuang atau menjumlahkan apa pun.
+    # Duplikat dan nama ambigu dikembalikan apa adanya, Express yang menolak seluruh batch.
+    res, _ = run("masuk 10 bal basreng, 5 bal kerupuk, basreng 3 bal lagi, keripik 2 pak", {
         "intent": "catat_barang_masuk",
         "items": [{"product_name_raw": "basreng", "quantity": 10, "unit": "bal"},
-                  {"product_name_raw": "kerupuk", "quantity": 5, "unit": "bal"}],
+                  {"product_name_raw": "kerupuk", "quantity": 5, "unit": "bal"},
+                  {"product_name_raw": "basreng", "quantity": 3, "unit": "bal"},
+                  {"product_name_raw": "keripik", "quantity": 2, "unit": "pak"}],
         "partner_name_raw": None, "pembeli_langsung": False,
     })
-    assert [i.product_name_raw for i in res.items] == ["basreng", "kerupuk"]
+    assert [(i.product_name_raw, i.quantity, i.matched) for i in res.items] == [
+        ("basreng", 10, True), ("kerupuk", 5, True), ("basreng", 3, True), ("keripik", 2, False)]
+    assert res.missing_fields == []
 
 
 def test_barang_masuk_dengan_tanggal_lain_tetap_intent_ini():

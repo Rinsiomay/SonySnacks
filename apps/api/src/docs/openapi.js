@@ -31,7 +31,7 @@ export const ROUTE_META = {
     'POST /products/{id}/archive': ['Produk', 'Arsipkan produk tanpa menghapus riwayat; aman diulang (§3)'],
     'POST /products/{id}/restore': ['Produk', 'Aktifkan kembali produk arsip; aman diulang (§3)'],
     'GET /products/{id}/stock-movements': ['Stok', 'Riwayat pergerakan stok produk'],
-    'POST /stock-in': ['Stok', 'Catat barang masuk dari pabrik (§5)'],
+    'POST /stock-in': ['Stok', 'Catat satu penerimaan dari pabrik berisi satu atau beberapa produk, atomik (§5)'],
     'GET /uploads/products/{file}': ['Produk', 'Berkas foto produk'],
     'GET /partners': ['Mitra', 'Daftar mitra (§4)'],
     'POST /partners': ['Mitra', 'Tambah mitra'],

@@ -282,7 +282,10 @@ export function TransactionCorrectionWizard({ initialTransaction, backHref }: {
           <CircleCheck aria-hidden="true" size={24} />
           <h2 id="correction-step" tabIndex={-1} className="text-xl font-bold">Koreksi berhasil disimpan</h2>
           <p className="text-sm wrap-anywhere">{saved.transaction.number} · {saved.transaction.items.map(item => `${item.name} ${quantityText(item.quantity, item.unit)}`).join(", ")}.</p>
-          {!saved.transaction.totals && <p className="text-sm">Stok setelah koreksi {quantityText(saved.changes[0].stock_after, saved.transaction.items[0].unit)}.</p>}
+          {!saved.transaction.totals && <p className="text-sm">Stok setelah koreksi {saved.changes.map(change => {
+            const item = saved.transaction.items.find(entry => entry.id === change.item_id);
+            return (saved.transaction.items.length > 1 ? `${item?.name} ` : "") + quantityText(change.stock_after, item?.unit ?? "");
+          }).join(", ")}.</p>}
           <Link href={backHref} className={buttonClassName()}>Lihat transaksi <ArrowRight aria-hidden="true" size={16} /></Link>
         </div>
         {saved.transaction.totals && <CorrectionTotals label="Sesudah koreksi" totals={saved.transaction.totals} after />}
@@ -308,7 +311,7 @@ export function TransactionCorrectionWizard({ initialTransaction, backHref }: {
         <dl className="grid grid-cols-2 gap-asah-8 rounded-lg bg-asah-surface p-asah-12 text-sm">
           <CorrectionMetric label="Tanggal">{longDate.format(new Date(transaction.transaction_date))}</CorrectionMetric>
           <CorrectionMetric label={sale ? transaction.buyer.type === "partner" ? "Mitra" : "Penerima" : "Produk"}>
-            {transaction.buyer?.name ?? transaction.items[0].name}
+            {transaction.buyer?.name ?? transaction.items.map(item => item.name).join(", ")}
           </CorrectionMetric>
         </dl>
         <div className="grid min-w-0 gap-asah-10 min-[810px]:grid-cols-2">

@@ -36,6 +36,13 @@ test('body, parameter, auth, dan Idempotency-Key diambil dari middleware sebenar
     assert.deepEqual(sales.security, [{ session: [] }]);
     assert.ok(sales.parameters.some((p) => p.in === 'header' && p.name === 'Idempotency-Key' && p.required));
 
+    // Barang masuk batch (kontrak §5): items[] wajib, bentuk singular lama tidak terdokumentasi lagi.
+    const stockIn = spec.paths['/stock-in'].post.requestBody.content['application/json'].schema;
+    assert.deepEqual(Object.keys(stockIn.properties).sort(), ['items', 'note', 'transaction_date']);
+    assert.deepEqual(stockIn.required.sort(), ['items', 'transaction_date']);
+    assert.equal(stockIn.properties.items.minItems, 1);
+    assert.deepEqual(stockIn.properties.items.items.required.sort(), ['product_id', 'quantity']);
+
     const product = spec.paths['/products/{id}'].get;
     assert.ok(product.parameters.some((p) => p.in === 'path' && p.name === 'id' && p.required));
 

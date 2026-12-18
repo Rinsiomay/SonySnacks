@@ -5,6 +5,7 @@ import { summarizeSales } from '../utils/sales-summary.js';
 import { mentionsOtherDate } from './date-mention.js';
 import { messageIdempotencyKey } from './idempotency-key.js';
 import { mentionedRecipients } from './recipients.js';
+import { FOREIGN_UNITS } from './nlu/llm.js';
 import { isPricingScopeAnswer, mentionsSalePricing, parseSalePricing } from './sale-pricing.js';
 // Inti percakapan bot, tidak bergantung kanal (Kapso sekarang, Telegram nanti).
 // Alur: apps/ai-service/docs/flowchart-percakapan.md §1–2, definisi-intent.md, dan kontrak §12.
@@ -19,7 +20,7 @@ export const HELP_REPLY = [
     'Halo! Saya bot gudang Sony Snack. Yang bisa saya bantu:',
     '- Cek stok: "stok basreng", "sisa apa aja"',
     '- Catat penjualan: "ambil 5 bal basreng buat Mitra Dummy Toko 01"',
-    '- Catat barang masuk: "masuk 20 bal basreng dari pabrik"',
+    '- Catat barang masuk: "masuk 20 bal basreng dan 5 pak kacang atom dari pabrik"',
     '- Rekap penjualan: "laba hari ini", "Toko 01 bulan ini ambil kerupuk berapa"',
     '- Daftar mitra: "ada mitra apa aja"',
     'Pencatatan selalu saya ringkas dulu dan baru disimpan setelah kamu balas YA.',
@@ -53,8 +54,6 @@ export const STOCK_IN_SUMMARY_HEADER = 'Ringkasan barang masuk (belum disimpan):
 export const STOCK_IN_WEB_HINT = 'Silakan catat barang masuk lewat web (Barang Masuk).';
 export const STOCK_IN_EXPIRED_REPLY = 'Ringkasan barang masuk sudah kedaluwarsa (lebih dari 10 menit). '
     + 'Tidak ada data berubah. ' + STOCK_IN_WEB_HINT;
-export const STOCK_IN_MULTI_REPLY = 'Barang masuk lewat bot satu produk per pesan. Tidak ada data berubah. '
-    + STOCK_IN_WEB_HINT;
 export const STOCK_IN_UNMAPPED_REPLY = 'Nomor ini belum terikat ke akun admin, jadi barang masuk tidak bisa '
     + 'dicatat lewat bot. Tidak ada data berubah. ' + STOCK_IN_WEB_HINT;
 const MISSING_QUESTION = {
@@ -68,12 +67,20 @@ const YES_WORDS = new Set(['ya', 'y', 'ok', 'oke', 'setuju', 'simpan']);
 const NO_WORDS = new Set(['tidak', 'batal', 'gak', 'nggak']);
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_INT = 2147483647;
+// Satuan kemasan yang tidak dipakai katalog. Penerjemah hanya mengenal satuan katalog dan mengosongkan yang lain,
+// jadi "20 dus basreng" akan terbaca 20 bal bila teks aslinya tidak diperiksa.
+const FOREIGN_UNIT_RE = new RegExp('(?:\\d|\\b(?:satu|dua|tiga|empat|lima|enam|tujuh|delapan|sembilan|sepuluh|sebelas|belas|puluh|ratus)|\\bse)'
+    + `\\s*(${FOREIGN_UNITS})\\b`, 'i');
 const unknownProductsReply = (names) =>
     `Produk tidak dikenal: ${names.join(', ')}. Tolong sebutkan nama yang ada di katalog.`;
 const duplicateProductReply = (name) =>
     `Produk ${name} disebut lebih dari sekali. Kirim ulang dengan satu baris per produk.`;
 const unitMismatchReply = (unit, name, catalogUnit) =>
     `Satuan "${unit}" untuk ${name} tidak sesuai katalog (${catalogUnit}). Kirim ulang dengan satuan ${catalogUnit}.`;
+const foreignUnitReply = (unit) =>
+    `Satuan "${unit}" tidak ada di katalog. Kirim ulang dengan satuan produknya (bal, pak, atau toples).`;
+const invalidQuantityReply = (names) =>
+    `Jumlah ${names.join(', ')} belum jelas. Tulis jumlah dalam bilangan bulat, misalnya 5.`;
 const partnerNotFoundReply = (raw, names = []) => `Mitra "${raw}" tidak ditemukan. `
     + (names.length ? `Mitra terdaftar: ${names.join(', ')}. ` : '')
     + `Kirim ulang dengan nama mitra yang terdaftar, atau tulis 'langsung' untuk pembeli langsung.`;
@@ -439,12 +446,13 @@ export function createBotConversation({
         memory.deleteDraft(sender);
         return formatSaleBooked(body);
     }
-    // Barang masuk lewat bot (kontrak §12 butir 4–6, §5): satu produk per pesan, tanggal business_date.
+    // Barang masuk batch lewat bot (kontrak §12 butir 4–6, §5): satu pesan menjadi satu transaksi, tanggal business_date.
+    // Satu item bermasalah menolak seluruh batch: tidak ada draf, jadi YA berikutnya tidak menyimpan sebagian.
     async function prepareStockIn({ messageId, sender, text, businessDate }, result) {
         // 1. Pesan menyebut tanggal selain business_date.
         if (mentionsOtherBusinessDate(result, text, businessDate)) return otherDateReply(businessDate);
         const resolved = await resolveItems(result.items);
-        // 2. Produk tidak dikenal.
+        // 2. Produk tidak dikenal, ambigu, atau terarsip.
         const unknown = resolved.filter((r) => !r.product).map((r) => r.item.product_name_raw);
         if (unknown.length > 0) return withWebHint(unknownProductsReply(unknown));
         // 3. Data belum lengkap. Penerima tidak dipakai: partner_name_raw selalu null untuk intent ini.
@@ -452,16 +460,21 @@ export function createBotConversation({
         if (resolved.length === 0) missing.add('produk');
         const asks = ['produk', 'jumlah'].filter((m) => missing.has(m)).map((m) => MISSING_QUESTION[m]);
         if (asks.length > 0) return withWebHint(`Datanya belum lengkap: ${asks.join(', ')}?`);
-        // 4. Satu produk per pesan (wizard satu produk §5, satu kunci per pesan §12 butir 5).
-        if (resolved.length > 1) return STOCK_IN_MULTI_REPLY;
-        const [{ item, product }] = resolved;
-        // 5. Jumlah bilangan bulat dalam batas kolom int (kontrak §1).
-        const q = item.quantity;
-        if (!Number.isInteger(q) || q < 1 || q > MAX_INT) return withWebHint(INVALID_QUANTITY_REPLY);
+        // 4. Jumlah bilangan bulat, dan stok sesudahnya tetap dalam batas kolom int (kontrak §1).
+        const badQuantity = resolved.filter(({ item, product }) =>
+            !Number.isInteger(item.quantity) || item.quantity < 1 || product.stock + item.quantity > MAX_INT);
+        if (badQuantity.length > 0) return withWebHint(invalidQuantityReply(badQuantity.map((r) => r.product.name)));
+        // 5. Produk yang sama disebut dua kali: tidak dijumlahkan diam-diam.
+        const duplicate = resolved.find(({ product }, i) => resolved.findIndex((r) => r.product.id === product.id) < i);
+        if (duplicate) return withWebHint(duplicateProductReply(duplicate.product.name));
         // 6. Satuan berbeda dari katalog.
-        const unit = (item.unit ?? '').trim();
-        if (unit && unit.toLowerCase() !== product.unit.toLowerCase()) {
-            return withWebHint(unitMismatchReply(unit, product.name, product.unit));
+        const foreignUnit = text.match(FOREIGN_UNIT_RE)?.[1];
+        if (foreignUnit) return withWebHint(foreignUnitReply(foreignUnit.toLowerCase()));
+        for (const { item, product } of resolved) {
+            const unit = (item.unit ?? '').trim();
+            if (unit && unit.toLowerCase() !== product.unit.toLowerCase()) {
+                return withWebHint(unitMismatchReply(unit, product.name, product.unit));
+            }
         }
         // 7. Nomor harus terikat ke akun admin untuk recorded_by.
         const recorder = await resolveRecorder(sender);
@@ -474,14 +487,14 @@ export function createBotConversation({
             sender,
             created_at: new Date(memory.now()).toISOString(),
             transaction_date: businessDate,
-            items: [{
+            items: resolved.map(({ item, product }) => ({
                 product_id: product.id,
                 name: product.name,
-                quantity: q,
+                quantity: item.quantity,
                 unit: product.unit,
                 stock_before: product.stock,
-                stock_after: product.stock + q,
-            }],
+                stock_after: product.stock + item.quantity,
+            })),
         });
         return formatStockInSummary(draft);
     }
@@ -498,8 +511,11 @@ export function createBotConversation({
             throw err;
         }
         memory.deleteDraft(sender);
-        const [item] = body.items;
-        return `Barang masuk tersimpan: ${body.number}. Stok ${item.name} sekarang ${item.stock_change.after} ${item.unit}.`;
+        return [
+            `Barang masuk tersimpan: ${body.number}.`,
+            'Stok terbaru:',
+            ...body.items.map((i) => `- ${i.name}: ${i.stock_change.after} ${i.unit}`),
+        ].join('\n');
     }
     async function answerDraft(sender, draft, text) {
         const isStockIn = draft.kind === 'barang_masuk';

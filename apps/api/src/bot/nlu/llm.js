@@ -6,6 +6,8 @@
 import axios from 'axios';
 
 export const UNITS = ['pak', 'toples', 'bal'];
+// Satuan kemasan yang tidak dipakai katalog (potongan regex, dipakai interpreter.js dan conversation.js).
+export const FOREIGN_UNITS = 'dus|dos|kardus|karton|box|karung|sak|kg|kilo|gram|lusin|kodi|renceng|pcs|biji|bungkus|bks|ikat|kaleng|botol';
 
 export const SYSTEM_PROMPT = `Kamu memilih SATU tool untuk pesan terakhir pemilik gudang camilan Sony Snack.
 Riwayat hanya berisi pesan pengelola dalam urutan waktu. Jika masukan berupa JSON, proses "pesan_terakhir"
@@ -24,7 +26,7 @@ Pilih tool:
   Tetap pilih walau jumlah/penerima kurang.
   "masuk ke toko X" / "masukin ke sales Y" berarti barang dikirim ke penerima itu: catat_penjualan, bukan barang masuk.
 - catat_barang_masuk: barang MASUK ke gudang dari pabrik (masuk, datang, kiriman, restok, terima, pabrik kirim).
-  Tetap pilih walau jumlah kurang atau menyebut tanggal lain.
+  Tetap pilih walau jumlah kurang atau menyebut tanggal lain. Satu kiriman boleh berisi banyak barang.
 - cek_stok: menanyakan barang yang ADA sekarang (stok, sisa, tinggal berapa, masih ada?, "hari ini ada berapa bal").
 - ringkasan_penjualan: rekap penjualan yang SUDAH terjadi: jumlah terjual/laku/diambil/dititip/ditaruh, omzet, laba,
   per toko, per produk, per periode. Contoh "toko B bulan ini ambil basreng berapa", "laba hari ini",
@@ -45,6 +47,9 @@ Aturan parameter:
   Kata "pak" sebagai sapaan bukan satuan. Nominal harga, nominal diskon, dan persen potongan bukan jumlah barang.
   Untuk penjualan berdiskon atau dengan harga khusus, pilih catat_penjualan dengan data barang yang disebut.
   Express membaca potongan atau harga dari teks pengelola dan meminta kejelasan bila cakupannya belum pasti.
+- items barang masuk: satu entri untuk SETIAP barang yang disebut, urut seperti di pesan, jangan ada yang terlewat.
+  Barang yang disebut dua kali tetap dua entri: jangan dijumlahkan dan jangan dibuang, sistem yang menanyakan.
+  Sebutan yang belum jelas barangnya ("yang pedas") tetap disalin apa adanya, jangan dipilihkan produknya.
 - penerima: salin persis nama penerima ("toko B", "sales C", "MITRA_1") bila disebut.
   Bila barang di satu pesan dikirim ke penerima berbeda, salin penerima tiap barang ke "penerima" di dalam item itu
   (termasuk "non mitra" atau "langsung"). Jangan menyamakan penerimanya. Bila penerimanya satu, cukup "penerima" di luar items.
@@ -86,7 +91,13 @@ PERTANYAAN "berapa" tentang yang sudah terjadi = ringkasan_penjualan.
 23. "keluar 5 pak keripik singkong buat non mitra"
     -> catat_penjualan {items:[{produk:"keripik singkong", jumlah:5, satuan:"pak"}], pembeli_langsung:true}
 24. "kirim 3 bal kerupuk ke MITRA_1, 2 toples makaroni ke warung Z"
-    -> catat_penjualan {items:[{produk:"kerupuk", jumlah:3, satuan:"bal", penerima:"MITRA_1"}, {produk:"makaroni", jumlah:2, satuan:"toples", penerima:"warung Z"}]}`;
+    -> catat_penjualan {items:[{produk:"kerupuk", jumlah:3, satuan:"bal", penerima:"MITRA_1"}, {produk:"makaroni", jumlah:2, satuan:"toples", penerima:"warung Z"}]}
+25. "truk pabrik nurunin 12 pak keripik singkong, 9 bal kerupuk, terus 4 toples makaroni pedas"
+    -> catat_barang_masuk {items:[{produk:"keripik singkong", jumlah:12, satuan:"pak"}, {produk:"kerupuk", jumlah:9, satuan:"bal"}, {produk:"makaroni pedas", jumlah:4, satuan:"toples"}]}
+26. "datang makaroni 6 toples, kacang atom 2 pak, makaroni 1 toples lagi"
+    -> catat_barang_masuk {items:[{produk:"makaroni", jumlah:6, satuan:"toples"}, {produk:"kacang atom", jumlah:2, satuan:"pak"}, {produk:"makaroni", jumlah:1, satuan:"toples"}]}
+27. "restok yang pedas 7 toples sama kerupuk 11 bal"
+    -> catat_barang_masuk {items:[{produk:"yang pedas", jumlah:7, satuan:"toples"}, {produk:"kerupuk", jumlah:11, satuan:"bal"}]}`;
 
 const ITEM = {
     type: 'OBJECT',

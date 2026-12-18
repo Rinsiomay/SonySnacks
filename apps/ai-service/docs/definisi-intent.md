@@ -4,6 +4,7 @@
 **Revisi 9 Des 2026** Ketua tim memutuskan menambah intent `catat_barang_masuk` (lihat Q-AI-7 di §5). Keputusan ini merevisi batas jumlah intent pada Q-AI-1; isi Q-AI-1 selebihnya tetap berlaku.
 **Revisi 14 Des 2026** Ketua tim mengesahkan penerjemah bot di Express yang memanggil Gemini langsung, menyimpang dari rekomendasi mentoring; FastAPI menjadi cadangan penerjemah dan penyaji peramalan. Intent `tanya_ringkasan` (rekap penjualan yang sudah terjadi), `daftar_mitra`, dan `bantuan` disahkan, merevisi Q-AI-1 secara terbatas; perkiraan dan koreksi tetap dashboard. Riwayat ke Gemini hanya pesan pengelola yang nama mitranya disamarkan, balasan bot berangka dilarang ikut terkirim. Penanganan diskon bot belum final saat itu, lihat Q-AI-4 di §5.
 **Revisi 16 Des 2026** Q-AI-4 diputuskan ketua tim, opsi A: bot mencatat diskon dan harga khusus dengan benar lewat WhatsApp, bukan diarahkan ke web. Format yang didukung dan pagarnya ada di Q-AI-4 §5.
+**Revisi 18 Des 2026** Ketua tim memutuskan satu pesan `catat_barang_masuk` boleh berisi beberapa produk dan dibukukan sebagai satu transaksi batch (FR-05, FR-16, kontrak §5 dan §12). Aturan lama satu produk per pesan dicabut.
 **Dasar** PRD FR-16, kontrak API §12, `apps/ai-service/AGENTS.md`.
 **Dataset contoh** [`../data/intent_dataset_v0.jsonl`](../data/intent_dataset_v0.jsonl). Nama produk di dataset memakai produk dummy dari seed (`apps/api/prisma/seed.js`), dan nama mitra memakai label generik (`toko A`, `toko B`, `sales C`). Tidak ada identitas toko atau sales asli.
 
@@ -14,7 +15,7 @@ Label intent dikunci oleh kontrak API §12. Dokumen ini tidak menambah label bar
 | Intent | Arti | Data yang diambil dari pesan | Sumber jawaban |
 |---|---|---|---|
 | `catat_penjualan` | Pemilik ingin mencatat barang keluar ke pembeli. | `items[]` (produk, jumlah, satuan) dan `partner_name_raw` | Express menyusun draf dan meminta konfirmasi. Tidak ada penyimpanan sebelum pemilik setuju. |
-| `catat_barang_masuk` | Pemilik ingin mencatat barang masuk dari pabrik. | `items[]` (produk, jumlah, satuan) | Express menyusun draf dan meminta konfirmasi. Tidak ada penyimpanan sebelum pemilik setuju. Sumber selalu `pabrik`, tanggal selalu `business_date`. |
+| `catat_barang_masuk` | Pemilik ingin mencatat barang masuk dari pabrik, satu atau beberapa produk. | `items[]` (produk, jumlah, satuan) | Express menyusun satu draf untuk seluruh item dan meminta konfirmasi. Tidak ada penyimpanan sebelum pemilik setuju. Sumber selalu `pabrik`, tanggal selalu `business_date`. |
 | `cek_stok` | Pemilik menanyakan sisa stok satu atau beberapa produk. | `items[]` (produk saja) | Stok terkini dibaca dari PostgreSQL (hanya baca), Express menyusun balasannya. |
 | `tanya_ringkasan` | Pemilik menanyakan rekap penjualan yang sudah terjadi: jumlah terjual, omzet, laba, bisa per toko, per produk, per periode. | `period` dari ungkapan waktu pemilik | Angka dihitung Express dari PostgreSQL dengan rumus yang sama dengan rekap §9. Perkiraan dan koreksi tetap dashboard. |
 | `daftar_mitra` | Pemilik menanyakan mitra yang terdaftar. | – | Nama mitra aktif saja, tanpa kontak. |
@@ -44,6 +45,11 @@ Kata kunci yang biasa muncul: `masuk`, `datang`, `kiriman`, `restok`, `dari pabr
 
 - **Produk**: sama seperti `catat_penjualan`. Nama dicocokkan ke katalog resmi lewat kamus nama; yang tidak dikenali tidak ditebak (`matched=false`, `product_id=null`).
 - **Jumlah**: angka dari pesan, termasuk angka berbentuk kata. Validasi bilangan bulat `> 0` dilakukan Express.
+- **Beberapa produk** dalam satu pesan masuk sebagai beberapa entri `items[]`, satu entri per sebutan dan urut seperti di pesan. Seluruhnya menjadi satu ringkasan konfirmasi dan satu transaksi.
+- **Produk yang sama disebut dua kali** tetap dikembalikan sebagai dua entri. Penerjemah tidak menjumlahkan dan tidak membuang; Express menolak dan meminta pesan diperbaiki.
+- **Sebutan ambigu** ("yang pedas", "keripik") disalin apa adanya dengan `matched=false`, tidak dipilihkan produknya.
+- **Satuan**: `pak`, `toples`, atau `bal`. Satuan lain (`dus`, `karton`) dikembalikan sebagai `unit=null`; Express memeriksa teks asli dan menolaknya supaya "20 dus" tidak tercatat sebagai 20 bal.
+- **Semua atau tidak sama sekali**: satu item tidak dikenal, ambigu, terarsip, duplikat, salah satuan, salah jumlah, atau kurang data membuat seluruh pesan ditolak tanpa draf. Baris yang hilang saat diterjemahkan juga menahan seluruh batch (`missing_fields` memuat `produk`).
 - **Tanpa penerima dan tanpa harga**: `partner_name_raw` selalu `null`. Harga beli tidak dibaca dari pesan; pembukuan memakai harga beli tetap produk.
 - **Tanggal**: hanya `business_date` yang dibukukan. Pesan yang menyebut tanggal lain (misalnya "kemarin masuk 20 bal") dikenali sebagai intent ini, tetapi Express tidak membukukannya dan mengarahkan pemilik mencatat lewat web, mengikuti pola Q-AI-3.
 - **Batas dengan penjualan**: pesan barang masuk tidak punya penerima dan tidak mengurangi stok. Bila ada penerima atau kata kerja penjualan, maksudnya `catat_penjualan`.
@@ -91,6 +97,8 @@ Mencakup dua jenis pesan:
 | "ambil 5 bal basreng" | `catat_penjualan` + `missing_fields: [penerima]` | Ada kata kerja penjualan dan jumlah. |
 | "toko B mau 10 bal kerupuk, stoknya cukup?" | `catat_penjualan` | Maksud akhirnya mencatat penjualan. Kecukupan stok dicek Express saat menyusun draf. |
 | "masuk 20 bal basreng dari pabrik" | `catat_barang_masuk` | Pencatatan barang masuk dari pabrik (revisi 9 Des 2026). |
+| "masuk 10 bal basreng sama 5 bal kerupuk" | `catat_barang_masuk` dengan dua `items[]` | Satu kiriman beberapa produk, satu transaksi batch (revisi 18 Des 2026). |
+| "masuk 10 bal basreng, basreng 3 bal lagi" | `catat_barang_masuk`, tidak dibukukan | Produk sama disebut dua kali; tidak dijumlahkan diam-diam. |
 | "kemarin masuk 20 bal basreng" | `catat_barang_masuk`, tidak dibukukan | Tanggal selain `business_date` diarahkan ke web (pola Q-AI-3). |
 | "ambil 20 bal basreng buat toko B" | `catat_penjualan` | Ada penerima, jadi barang keluar, bukan barang masuk. |
 | "batalin penjualan tadi" | `di_luar_konteks` | Koreksi hanya lewat web. |

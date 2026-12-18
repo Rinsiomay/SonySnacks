@@ -87,21 +87,19 @@ flowchart TD
 
     H -- catat_barang_masuk --> M0{Tanggal pesan = business_date?}
     M0 -- tidak --> M0x([Bot: barang masuk lewat bot hanya hari ini, catat lewat web])
-    M0 -- ya --> M1{Ada produk tidak dikenal?}
-    M1 -- ya --> M1x([Bot: produk X tidak dikenal, catat lewat web])
-    M1 -- tidak --> M2{Produk dan jumlah lengkap?}
+    M0 -- ya --> M1{Ada produk tidak dikenal, ambigu, atau terarsip?}
+    M1 -- ya --> M1x([Bot: produk X tidak dikenal, perbaiki pesan atau catat lewat web])
+    M1 -- tidak --> M2{Produk dan jumlah semua item lengkap?}
     M2 -- tidak --> M2x([Bot: tanya produk / jumlah, atau catat lewat web])
-    M2 -- ya --> M3{Hanya satu produk?}
-    M3 -- tidak --> M3x([Bot: barang masuk lewat bot satu produk per pesan])
-    M3 -- ya --> M4{Jumlah bulat dan satuan cocok katalog?}
+    M2 -- ya --> M4{Semua item: jumlah bulat, produk tidak dobel, satuan cocok katalog?}
     M4 -- tidak --> M4x([Bot: sebutkan yang salah, catat lewat web])
     M4 -- ya --> M5{Nomor terikat ke akun admin?}
     M5 -- tidak --> M5x([Bot: nomor belum terikat akun admin, catat lewat web])
-    M5 -- ya --> M6[Simpan draf barang masuk, berlaku 10 menit]
-    M6 --> M7([Bot: ringkasan barang masuk: produk, jumlah, stok sebelum dan sesudah. Balas YA atau BATAL])
+    M5 -- ya --> M6[Simpan satu draf barang masuk berisi seluruh item, berlaku 10 menit]
+    M6 --> M7([Bot: satu ringkasan barang masuk: tiap produk, jumlah, satuan, stok sebelum dan sesudah. Balas YA atau BATAL, atau polling])
 ```
 
-Catatan barang masuk: sumber selalu `pabrik`, tanpa penerima, dan harga tidak dibaca dari pesan. Pembukuan memakai harga beli tetap produk seperti penerimaan manual di kontrak §5.
+Catatan barang masuk: satu pesan boleh berisi beberapa produk dan dibukukan sebagai satu transaksi batch (diputuskan ketua tim 18 Des 2026). Satu item bermasalah menolak seluruh pesan tanpa draf, jadi YA tidak pernah menyimpan sebagian. Sumber selalu `pabrik`, tanpa penerima, dan harga tidak dibaca dari pesan. Pembukuan memakai harga beli tetap produk seperti penerimaan manual di kontrak §5.
 
 ## 3. Alur diskon dan harga khusus (FS-08, Q-AI-4 opsi A)
 

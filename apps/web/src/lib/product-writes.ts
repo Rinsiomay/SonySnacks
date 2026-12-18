@@ -2,7 +2,8 @@ import { readApiProblem } from "./api-problem";
 import { optionPath, productPath } from "./product-paths";
 import type {
   CreatedProduct, CreateProductInput, PageResult, Product, ProductOption, ProductOptionKind,
-  StockAdjustmentDetail, StockAdjustmentInput, StockReceiptDetail, StockReceiptInput, UpdateProductInput,
+  StockAdjustmentDetail, StockAdjustmentInput, StockReceiptDetail, StockReceiptError,
+  StockReceiptInput, UpdateProductInput,
 } from "./product-types";
 
 type Problem = NonNullable<Awaited<ReturnType<typeof readApiProblem>>>;
@@ -99,20 +100,31 @@ export async function deleteProductOption(kind: ProductOptionKind, name: string)
   return "problem" in result ? writeError(result.problem) : undefined;
 }
 
+const receiptFormatMessages = {
+  product_id: "Pilih produk lain.",
+  quantity: "Masukkan bilangan bulat lebih dari 0 sesuai batas jumlah.",
+  transaction_date: "Pilih tanggal yang valid hingga hari ini.",
+};
+
+// Validator skema API membalas dalam bahasa Inggris, jadi pesannya diganti. Pesan aturan bisnis diteruskan apa adanya.
+function receiptErrors(problem: Problem): StockReceiptError[] {
+  const schemaError = problem.detail === "Body permintaan tidak valid.";
+  return (problem.errors ?? []).flatMap(({ path, message }): StockReceiptError[] => {
+    if (path === "/transaction_date") {
+      return [{ field: "transaction_date", message: schemaError ? receiptFormatMessages.transaction_date : message }];
+    }
+    const match = /^\/items\/(\d+)\/(product_id|quantity)$/.exec(path);
+    if (!match) return [];
+    const field = match[2] as "product_id" | "quantity";
+    return [{ item: Number(match[1]), field, message: schemaError ? receiptFormatMessages[field] : message }];
+  });
+}
+
 export async function saveStockReceipt(input: StockReceiptInput, key: string) {
   const result = await request<StockReceiptDetail>("/stock-in", json("POST", input, key));
   if (!("problem" in result)) return result.data;
-  const { problem, status } = result;
-  if (status === 422 && problem.code === "VALIDATION_ERROR") {
-    const quantity = problem.errors?.find(error => error.path === "/quantity");
-    if (quantity && problem.detail === "Stok melebihi batas maksimum.") return { code: "STOCK_LIMIT_EXCEEDED" } as const;
-    if (quantity) return { code: "VALIDATION_ERROR", field: "quantity", message: "Masukkan bilangan bulat lebih dari 0 sesuai batas jumlah." } as const;
-
-    const date = problem.errors?.find(error => error.path === "/transaction_date");
-    if (date) return { code: "VALIDATION_ERROR", field: "transaction_date", message: "Pilih tanggal yang valid hingga hari ini." } as const;
-  }
-  if (problem.code === "NOT_FOUND" || problem.code === "IDEMPOTENCY_KEY_REUSED") return { code: problem.code } as const;
-  return { code: "VALIDATION_ERROR" } as const;
+  if (result.problem.code === "IDEMPOTENCY_KEY_REUSED") return { code: "IDEMPOTENCY_KEY_REUSED" } as const;
+  return { code: "VALIDATION_ERROR", errors: receiptErrors(result.problem) } as const;
 }
 
 export async function saveStockAdjustment(id: string, input: StockAdjustmentInput, key: string) {

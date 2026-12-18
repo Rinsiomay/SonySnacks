@@ -180,9 +180,11 @@ Jalankan `npm run build` dan `npm run start` dari `apps/web`.
 1. Buka `/dashboard/produk/barang-masuk` di jendela privat, lalu masuk melalui layar Login. Dari Dashboard atau daftar **Produk & Stok**, pilih **Barang masuk**. Keduanya membuka **Pilih produk**. Dari Detail Produk, tombol yang sama membuka **Jumlah & tanggal** dengan produk sudah terpilih. Gunakan **Kembali** pada langkah pertama untuk kembali ke asal. Pencarian, kategori, dan halaman daftar ikut dipulihkan.
 2. Masukkan jumlah `2,5` untuk melihat validasi, lalu ganti dengan bilangan bulat positif. Tanggal penerimaan memakai zona WIB dan maksimal hari ini. Catatan opsional.
 3. Periksa jumlah, tanggal, dan perkiraan stok. Gunakan **Ubah** untuk kembali ke produk atau penerimaan. Simpan dan cek nomor transaksi, stok sebelumnya, dan stok terbaru. **Lihat produk** membuka detail dengan stok terkini dan penerimaan berlabel **Pabrik** di riwayatnya.
-4. Kembali ke Dashboard. Cocokkan nomor transaksi dan jumlah di **Aktivitas terbaru**. Data bertahan setelah refresh dan login ulang pada proses Next.js yang sama. Bila belum ada produk aktif, wizard menawarkan **Tambah produk**.
+4. Kembali ke Dashboard. Cocokkan nomor transaksi dan jumlah di **Aktivitas terbaru**. Bila belum ada produk aktif, wizard menawarkan **Tambah produk**.
 
-Penerimaan, stok, dan mutasi dicatat bersama di inventori akun demo dalam `src/lib/products.ts`. Pengiriman ulang permintaan yang sama memakai kunci idempotensi dan menghasilkan satu transaksi. Nomor `BM-…` adalah konvensi tampilan mock dan memakai penghitung bersama stok awal. `POST /stock-in` sudah didefinisikan dalam kontrak §5 dan belum ada di Express.
+Wizard menyimpan lewat `POST /stock-in` (`src/lib/product-writes.ts`) dengan `items[]` dan satu `Idempotency-Key`. Pengiriman ulang permintaan yang sama menghasilkan satu transaksi. `saveStockReceipt` mengembalikan galat per item sebagai `{ item, field, message }`, dengan `item` berisi indeks baris.
+
+Wizard masih satu baris produk. Wizard multi-baris (PRD FR-05, 18 Desember 2026) menunggu Node ID Pencil. Penerimaan batch dari bot atau API sudah tampil lengkap di Riwayat, Detail Transaksi, Koreksi Transaksi, dan Aktivitas terbaru: tiap produk memakai blok yang sama dengan penerimaan satu produk.
 
 | Keadaan build produksi | Desktop | HP |
 | --- | --- | --- |

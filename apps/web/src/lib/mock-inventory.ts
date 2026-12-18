@@ -32,6 +32,8 @@ interface StockWrite<Detail extends StockTransactionDetail> {
   savedAt: number;
 }
 
+type ReceiptWrite = Omit<StockWrite<StockReceiptDetail>, "movement"> & { movements: StockMovement[] };
+
 interface SaleWrite {
   detail: SaleDetail;
   key: string;
@@ -45,7 +47,7 @@ interface DemoInventory {
   options: Record<ProductOptionKind, Set<string>>;
   productWrites: ProductWrite[];
   adjustments: StockWrite<StockAdjustmentDetail>[];
-  receipts?: StockWrite<StockReceiptDetail>[];
+  receipts?: ReceiptWrite[];
   corrections?: CorrectionRecord[];
   sales?: SaleWrite[];
   nextMovementSequence: number;
@@ -395,11 +397,12 @@ export function getInventoryTransactions(): InventoryTransactionDetail[] {
 export function getProductStockMovements(id: string, pagination: Pagination = {}): PageResult<StockMovement> {
   const opening = openingForProduct(id);
   const fixture = getFixtureStockMovements(id);
-  const recent = [...inventory.adjustments, ...receipts]
-    .flatMap(({ detail, movement }) => detail.items[0].product_id === id ? [movement] : []);
+  const adjusted = inventory.adjustments.flatMap(({ detail, movement }) => detail.items[0].product_id === id ? [movement] : []);
+  const received = receipts.flatMap(({ detail, movements }) =>
+    movements.filter((_, index) => detail.items[index].product_id === id));
   const corrected = corrections.flatMap(({ ledger }) => ledger.flatMap(entry => entry.productId === id ? [entry.movement] : []));
   const sold = sales.flatMap(({ ledger }) => ledger.flatMap(entry => entry.productId === id ? [entry.movement] : []));
-  const rows = [...(opening ? [opening.movement] : fixture), ...recent, ...sold, ...corrected];
+  const rows = [...(opening ? [opening.movement] : fixture), ...adjusted, ...received, ...sold, ...corrected];
   const sorted = rows.toSorted((a, b) => {
     const aSequence = BigInt(a.sequence);
     const bSequence = BigInt(b.sequence);
@@ -555,22 +558,27 @@ export function updateProduct(id: string, input: UpdateProductInput, sessionId: 
 
 export function saveStockReceipt(input: StockReceiptInput, key: string, admin: OpeningStock["recorded_by"]) {
   const now = Date.now();
-  if (!input || typeof input.product_id !== "string" || typeof input.transaction_date !== "string"
-    || !isReceiptQuantity(input.quantity) || !isReceiptDate(input.transaction_date, businessDate.format(new Date(now)))
+  const productIds = new Set(input?.items?.map(item => item.product_id));
+  if (!productIds.size || productIds.size !== input.items.length || typeof input.transaction_date !== "string"
+    || !input.items.every(item => typeof item.product_id === "string" && isReceiptQuantity(item.quantity))
+    || !isReceiptDate(input.transaction_date, businessDate.format(new Date(now)))
     || (input.note !== undefined && typeof input.note !== "string")) {
     return { code: "VALIDATION_ERROR" as const };
   }
-  const { product_id, quantity, transaction_date } = input;
+  const { transaction_date } = input;
   const note = input.note?.trim() || null;
-  const fingerprint = createHash("sha256").update(JSON.stringify([product_id, quantity, transaction_date, note])).digest("hex");
+  const lines = input.items.map(({ product_id, quantity }) => ({ product_id, quantity }));
+  const fingerprint = createHash("sha256").update(JSON.stringify([lines, transaction_date, note])).digest("hex");
   const replay = receipts.find(write => write.key === key && write.detail.recorded_by.id === admin.id
     && now - write.savedAt < demoLifetime);
   if (replay) return replay.fingerprint === fingerprint ? replay.detail : { code: "IDEMPOTENCY_KEY_REUSED" as const };
 
-  const product = getProduct(product_id);
-  if (!product?.active) return { code: "NOT_FOUND" as const };
-  const stock_change = { before: product.stock, after: product.stock + quantity };
-  if (stock_change.after > maxStock) return { code: "STOCK_LIMIT_EXCEEDED" as const };
+  const entries = lines.flatMap(({ product_id, quantity }) => {
+    const product = getProduct(product_id);
+    return product?.active ? [{ product, quantity, stock_change: { before: product.stock, after: product.stock + quantity } }] : [];
+  });
+  if (entries.length !== lines.length) return { code: "NOT_FOUND" as const };
+  if (entries.some(({ stock_change }) => stock_change.after > maxStock)) return { code: "STOCK_LIMIT_EXCEEDED" as const };
 
   const sequence = inventory.nextMovementSequence;
   const id = randomUUID();
@@ -579,18 +587,20 @@ export function saveStockReceipt(input: StockReceiptInput, key: string, admin: O
   const detail: StockReceiptDetail = {
     id, number, type: "barang_masuk", transaction_date, created_at, recorded_by: admin, revision: 1,
     buyer: null, source: "pabrik", channel: "dashboard", note, discount: null, totals: null,
-    items: [{
+    items: entries.map(({ product, quantity, stock_change }) => ({
       id: randomUUID(), ...productItem(product, quantity), purchase_price: product.purchase_price,
       stock_change, original_stock_change: stock_change,
-    }],
+    })),
   };
-  const movement: StockMovement = {
-    movement_id: randomUUID(), sequence: String(sequence), transaction_id: id, transaction_number: number, correction_id: null,
+  const movements = entries.map(({ quantity, stock_change }, index): StockMovement => ({
+    movement_id: randomUUID(), sequence: String(sequence + index), transaction_id: id, transaction_number: number, correction_id: null,
     direction: "in", quantity, stock_before: stock_change.before, stock_after: stock_change.after, created_at,
-  };
-  receipts.push({ detail, movement, key, fingerprint, savedAt: now });
-  inventory.products.set(product_id, { ...product, stock: stock_change.after, updated_at: created_at });
-  inventory.nextMovementSequence += 1;
+  }));
+  receipts.push({ detail, movements, key, fingerprint, savedAt: now });
+  for (const { product, stock_change } of entries) {
+    inventory.products.set(product.id, { ...product, stock: stock_change.after, updated_at: created_at });
+  }
+  inventory.nextMovementSequence += entries.length;
   return detail;
 }
 
