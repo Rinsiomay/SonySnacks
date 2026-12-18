@@ -54,7 +54,7 @@ export async function ProductDetail({ id, inDialog = false }: { id: string; inDi
       <p className={styles.detailDescription}>{product.description || emptyDescription}</p>
       {isCatalogDemo() && <p className={styles.note}>{demoNotice}</p>}
       <p className={styles.note}>
-        {contact ? "Harga dan ketentuan pemesanan dibicarakan langsung, karena bisa berbeda untuk tiap pembeli." : "Nomor WhatsApp Sony Snack belum tersedia."}
+        {contact ? "Penasaran sama produk kami? Cus langsung chat Mas Sony😋" : "Nomor WhatsApp Sony Snack belum tersedia."}
       </p>
       <ContactAction href={href} className={buttonClassName({ className: `w-full text-[15px] ${styles.ctaButton}` })}>
         <MessageCircle size={18} aria-hidden="true" /> Tanya {product.name} via WhatsApp
