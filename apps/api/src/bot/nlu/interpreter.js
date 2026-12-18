@@ -9,7 +9,7 @@ import { AiServiceError } from '../../clients/ai-service.js';
 import { DIRECT_BUYER, isDirectBuyer, maskPartners, mentionedRecipients } from '../recipients.js';
 import { createCatalog, normalizeUnits } from './catalog.js';
 import { findPeriod, mentionedDate } from './dates.js';
-import { LlmError, UNITS } from './llm.js';
+import { FOREIGN_UNITS, LlmError, UNITS } from './llm.js';
 
 export const PROFILE_NOT_READY = 'Maaf, informasi profil usaha dan SOP belum tersedia di bot. '
     + 'Silakan cek dashboard atau hubungi pengelola.';
@@ -36,6 +36,14 @@ const NOT_PRODUCT = new Set(['berapa', 'brp', 'berapaan', 'apa', 'apa aja', 'apa
     'semuanya', 'sisa', 'stok', 'stock', 'laku', 'terjual', 'penjualan']);
 function cleanQuantity(q) {
     return typeof q === 'number' && Number.isFinite(q) ? q : null;
+}
+const FOREIGN_UNIT_PREFIX_RE = new RegExp(`^(?:${FOREIGN_UNITS})\\s+`, 'i');
+// "3 toples makaroni" yang jumlahnya dilupakan model: angkanya dibaca dari pesan sekarang, hanya bila tertulis
+// tepat di depan nama produk dengan satuan katalog dan hanya satu kali. Selain itu pemilik yang ditanya.
+function writtenAmount(message, name) {
+    const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const found = [...message.matchAll(new RegExp(`(?<![\\d.,/-])(\\d+)\\s*(${UNITS.join('|')})\\s+${escaped}(?![a-z0-9])`, 'g'))];
+    return found.length === 1 ? { quantity: Number(found[0][1]), unit: found[0][2] } : null;
 }
 
 // profileAnswerer: RAG profil usaha dan SOP (bot/knowledge/rag.js). Tanpa itu, tanya_profil menjawab belum tersedia.
@@ -131,11 +139,22 @@ export function createLocalInterpreter({ prisma, chooser, profileAnswerer = null
                     recipientFromItems ??= raw;
                     return null;
                 }
-                const m = matchName(entry?.produk);
+                let m = matchName(entry?.produk);
+                // "4 dus basreng" yang disalin sebagai produk "dus basreng": kemasannya bukan bagian nama.
+                if (m && !m.matched) {
+                    const bare = matchName(m.product_name_raw.replace(FOREIGN_UNIT_PREFIX_RE, ''));
+                    if (bare?.matched) m = bare;
+                }
                 if (!m) return null;
                 const { product, ...item } = m;
                 const unit = spoken(entry.satuan);
-                return { ...item, quantity: cleanQuantity(entry.jumlah), unit: UNITS.includes(unit) ? unit : null };
+                const quantity = cleanQuantity(entry.jumlah);
+                const written = quantity === null ? writtenAmount(spoken(text), spoken(item.product_name_raw)) : null;
+                return {
+                    ...item,
+                    quantity: quantity ?? written?.quantity ?? null,
+                    unit: UNITS.includes(unit) ? unit : written?.unit ?? null,
+                };
             }).filter(Boolean);
             const missing = [];
             // Barang masuk dibukukan sebagai satu batch: baris yang tidak terbaca menahan semuanya, supaya pemilik

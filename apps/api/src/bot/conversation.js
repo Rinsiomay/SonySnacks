@@ -5,6 +5,7 @@ import { summarizeSales } from '../utils/sales-summary.js';
 import { mentionsOtherDate } from './date-mention.js';
 import { messageIdempotencyKey } from './idempotency-key.js';
 import { mentionedRecipients } from './recipients.js';
+import { FOREIGN_UNITS } from './nlu/llm.js';
 import { isPricingScopeAnswer, mentionsSalePricing, parseSalePricing } from './sale-pricing.js';
 // Inti percakapan bot, tidak bergantung kanal (Kapso sekarang, Telegram nanti).
 // Alur: apps/ai-service/docs/flowchart-percakapan.md §1–2, definisi-intent.md, dan kontrak §12.
@@ -69,7 +70,7 @@ const MAX_INT = 2147483647;
 // Satuan kemasan yang tidak dipakai katalog. Penerjemah hanya mengenal satuan katalog dan mengosongkan yang lain,
 // jadi "20 dus basreng" akan terbaca 20 bal bila teks aslinya tidak diperiksa.
 const FOREIGN_UNIT_RE = new RegExp('(?:\\d|\\b(?:satu|dua|tiga|empat|lima|enam|tujuh|delapan|sembilan|sepuluh|sebelas|belas|puluh|ratus)|\\bse)'
-    + '\\s*(dus|dos|kardus|karton|box|karung|sak|kg|kilo|gram|lusin|kodi|renceng|pcs|biji|bungkus|bks|ikat|kaleng|botol)\\b', 'i');
+    + `\\s*(${FOREIGN_UNITS})\\b`, 'i');
 const unknownProductsReply = (names) =>
     `Produk tidak dikenal: ${names.join(', ')}. Tolong sebutkan nama yang ada di katalog.`;
 const duplicateProductReply = (name) =>

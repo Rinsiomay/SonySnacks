@@ -6,6 +6,8 @@
 import axios from 'axios';
 
 export const UNITS = ['pak', 'toples', 'bal'];
+// Satuan kemasan yang tidak dipakai katalog (potongan regex, dipakai interpreter.js dan conversation.js).
+export const FOREIGN_UNITS = 'dus|dos|kardus|karton|box|karung|sak|kg|kilo|gram|lusin|kodi|renceng|pcs|biji|bungkus|bks|ikat|kaleng|botol';
 
 export const SYSTEM_PROMPT = `Kamu memilih SATU tool untuk pesan terakhir pemilik gudang camilan Sony Snack.
 Riwayat hanya berisi pesan pengelola dalam urutan waktu. Jika masukan berupa JSON, proses "pesan_terakhir"

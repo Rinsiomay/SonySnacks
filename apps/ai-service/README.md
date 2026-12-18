@@ -117,7 +117,7 @@ Grid order lengkap (MAE / RMSE harian Validation, n = 84, dihitung ulang dengan 
 - Interval 80% mingguan mencakup 7 dari 9 minggu Test.
 
 **Bot** (klasifikasi intent, metrik F1): lihat §3.
-- Gemini tidak dilatih dengan dataset ini, jadi semua 163 pesan adalah data uji.
+- Gemini tidak dilatih dengan dataset ini, jadi semua 193 pesan adalah data uji.
 - Catatan jujur: aturan prompt dan pagar kode disusun sambil melihat kesalahan di dataset yang sama. Jadi angka ini paling tepat dibaca sebagai uji regresi (CI gagal bila turun), bukan perkiraan akurasi pada pesan yang benar-benar baru. Pesan sungguhan dari uji Telegram terus ditambahkan ke dataset.
 
 ### Serving
@@ -157,13 +157,14 @@ Pagar yang dipegang **kode, bukan model**:
 - Produk, toko, atau periode yang tidak pernah ditulis pemilik dibuang.
 - Produk dicocokkan ke katalog lewat kamus dan tidak pernah ditebak.
 - Tanggal dan periode dibaca dengan aturan.
+- Jumlah yang dilupakan model diisi dari pesan, hanya bila angkanya tertulis tepat di depan satuan dan nama produk.
 - Nama toko disamarkan (`MITRA_n`) sebelum dikirim ke Gemini.
 - Stok, harga, omzet, dan laba **tidak pernah** dikirim ke model atau ditulis olehnya.
 
 **Prompt terstruktur** ([`apps/api/src/bot/nlu/llm.js`](../api/src/bot/nlu/llm.js)):
 1. **Template instruksi sistem:** peran, pilihan tool, dan aturan pengisian parameter.
 2. **Definisi tool:** skema parameter bertipe.
-3. **16 contoh *few-shot*:** pesan pemilik beserta tool dan parameter yang benar. Termasuk **pasangan kontras**,
+3. **27 contoh *few-shot*:** pesan pemilik beserta tool dan parameter yang benar. Termasuk **pasangan kontras**,
    misalnya "tadi pagi MITRA_2 ambil keripik singkong 6 pak" (catat) dibanding "MITRA_2 tadi pagi ambil keripik
    berapa?" (rekap), dan contoh percakapan bersambung.
 
@@ -187,7 +188,7 @@ Pengaruh *few-shot* pada dataset evaluasi yang sama:
 
 ### Evaluasi bot
 
-163 pesan berlabel di [`apps/api/eval/dataset.jsonl`](../api/eval/dataset.jsonl), termasuk 10 percakapan
+193 pesan berlabel di [`apps/api/eval/dataset.jsonl`](../api/eval/dataset.jsonl), termasuk 14 percakapan
 bersambung dan pesan dari uji Telegram. Jawaban model direkam supaya CI bisa memutarnya ulang tanpa jaringan.
 Laporan: [`apps/api/eval/hasil-eval.md`](../api/eval/hasil-eval.md).
 
@@ -195,18 +196,20 @@ Metriknya klasifikasi: precision, recall, dan F1 per intent (label = jawaban ben
 
 | Intent | Jumlah | Precision | Recall | F1 |
 |---|---:|---:|---:|---:|
-| catat_penjualan | 46 | 1,000 | 1,000 | 1,000 |
-| catat_barang_masuk | 16 | 1,000 | 1,000 | 1,000 |
-| cek_stok | 28 | 1,000 | 1,000 | 1,000 |
-| tanya_ringkasan | 23 | 1,000 | 1,000 | 1,000 |
+| catat_penjualan | 65 | 1,000 | 1,000 | 1,000 |
+| catat_barang_masuk | 24 | 1,000 | 1,000 | 1,000 |
+| cek_stok | 29 | 1,000 | 1,000 | 1,000 |
+| tanya_ringkasan | 25 | 1,000 | 1,000 | 1,000 |
 | tanya_profil | 19 | 1,000 | 1,000 | 1,000 |
 | bantuan | 7 | 1,000 | 1,000 | 1,000 |
 | di_luar_konteks | 20 | 1,000 | 1,000 | 1,000 |
 | daftar_mitra | 4 | 1,000 | 1,000 | 1,000 |
-| **Total** | **163** | | akurasi **100%** | **macro F1 1,000**, benar penuh (produk, jumlah, penerima) 163/163 |
+| **Total** | **193** | | akurasi **100%** | **macro F1 1,000**, benar penuh (produk, jumlah, penerima) 192/193 |
 
-Jawaban direkam dari konfigurasi produksi: `gemini-3.5-flash-lite` menjawab 117 pesan, cadangan
-`gemini-3.1-flash-lite` 46 pesan (saat model utama terkena batas kuota). Angka 100% berlaku untuk dataset ini,
+Jawaban direkam 18 Desember 2026, setelah barang masuk batch, dari konfigurasi produksi: `gemini-3.5-flash-lite`
+menjawab 172 pesan, cadangan `gemini-3.1-flash-lite` 21 pesan (saat model utama terkena batas kuota). Jawaban mentah
+model benar penuh di 189 pesan. Dari empat sisanya, tiga dibetulkan pagar kode yang ditulis setelah kesalahannya terlihat: jumlah
+yang terlewat (2 pesan) dan kata "dus" yang ikut tersalin ke nama produk (1 pesan). Angka 100% berlaku untuk dataset ini,
 yang dipakai sebagai uji regresi. Angka itu **bukan** jaminan semua pesan baru akan benar; pesan sungguhan dari
 Telegram terus ditambahkan ke dataset.
 
