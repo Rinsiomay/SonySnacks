@@ -299,7 +299,8 @@ dan 50% `MA56 Kalender 4-Fase DOW`.
   dievaluasi. Karena itu angka Test dan backtest 2025 tidak sepenuhnya bebas dari pengaruh pemilihan model, dan
   kemungkinan sedikit optimistis. Orde SARIMAX Stage 1 dan level UC sendiri dipilih dari Validation.
 - **Parameter** disimpan ringan di [`hasil/models/champion_params.json`](hasil/models/champion_params.json)
-  (`< 4 KB`). Versi model terlatih utuh dalam satu file `.joblib` (`46 MB`) dibuat oleh
+  (`< 4 KB`). Versi model terlatih siap pakai dalam satu file `.joblib` (`4 KB`, tanpa seri omzet harian maupun objek
+  statsmodels) dibuat oleh
   [`scripts/export_model_joblib.py`](scripts/export_model_joblib.py) dan diunggah ke Google Drive (tautan di
   [README root](../README.md#model-machine-learning)); file itu tidak di-commit agar repo tetap ringan.
 
@@ -380,7 +381,7 @@ python -m venv .venv
 # 5. Perkiraan dinamis untuk data dan tanggal tertentu (--model hybrid | sarimax)
 .\.venv\Scripts\python.exe scripts\predict_forecast.py --input hasil\handoff\historical_daily_revenue.csv --as-of 2025-10-12 --model hybrid
 
-# 6. Ekspor model terpilih ke satu file .joblib (46 MB, tidak di-commit), lalu uji muat ulang
+# 6. Ekspor model terpilih ke satu file .joblib (4 KB, tidak di-commit), lalu uji muat ulang
 .\.venv\Scripts\python.exe scripts\export_model_joblib.py
 .\.venv\Scripts\python.exe scripts\export_model_joblib.py --load hasil\models\sony_snack_forecast_hybrid.joblib
 ```

@@ -150,7 +150,7 @@ Ada dua jenis model yang dipakai:
      ```
 
    - Di aplikasi, model yang sama dilayani `apps/ai-service` lewat `POST /internal/forecast`.
-   - **File model terlatih (`.joblib`, 46 MB): [unduh dari folder Google Drive](https://drive.google.com/drive/folders/0AI7RYRBSaIafUk9PVA).** File ini dibuat oleh [`data-science/scripts/export_model_joblib.py`](data-science/scripts/export_model_joblib.py) dari seluruh data Blok 1 (31 Juli 2023 s.d. 12 Oktober 2025) dan tidak di-commit karena ukurannya. Simpan di `data-science/hasil/models/sony_snack_forecast_hybrid.joblib`, lalu muat dengan:
+   - **File model terlatih (`.joblib`, 4 KB): [unduh dari folder Google Drive](https://drive.google.com/drive/folders/0AI7RYRBSaIafUk9PVA).** File ini dibuat oleh [`data-science/scripts/export_model_joblib.py`](data-science/scripts/export_model_joblib.py) dari seluruh data Blok 1 (31 Juli 2023 s.d. 12 Oktober 2025). Isinya hanya angka untuk meramal: matriks ruang keadaan SARIMAX, koefisien kalender, keadaan terakhir model (17 angka), level dasar MA-56, faktor fase, dan faktor hari. Seri omzet harian pelatihan dan objek statsmodels tidak ikut disimpan. Simpan di `data-science/hasil/models/sony_snack_forecast_hybrid.joblib`, lalu muat dengan:
 
      ```bash
      cd data-science
@@ -168,7 +168,7 @@ Ada dua jenis model yang dipakai:
      print(perkiraan.sum())                             # 49.239.411, sama dengan predict_forecast.py
      ```
 
-     Memuat file ini butuh versi library yang sama dengan `data-science/requirements.txt` (statsmodels 0.15.0, pandas 3.1.2). Bila file tidak bisa diunduh, buat ulang dengan `.venv/bin/python scripts/export_model_joblib.py` (sekitar 10 detik).
+     File ini hanya berisi dict, angka, dan array numpy, jadi memuatnya cukup dengan joblib dan numpy; meramal memakai `pandas` dan kalender di `data-science/dataset/referensi/`. Bila file tidak bisa diunduh, buat ulang dengan `.venv/bin/python scripts/export_model_joblib.py` (sekitar 10 detik).
 2. **Model bahasa (tidak dilatih sendiri):** Gemini `gemini-3.5-flash-lite` (cadangan `gemini-3.1-flash-lite`) untuk bot pemilik, dan `gemini-embedding-001` + FAISS untuk RAG profil usaha. Dipakai lewat API [Google AI Studio](https://ai.google.dev), cukup isi `GEMINI_API_KEY`.
 
 Penjelasan lengkap eksperimen dan evaluasi ada di [`data-science/README.md`](data-science/README.md) dan [`apps/ai-service/README.md`](apps/ai-service/README.md).
