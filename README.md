@@ -133,7 +133,7 @@ Lalu buka:
 
 Mau lihat tampilan web saja tanpa backend? Kosongkan `SONY_SNACK_API_ORIGIN`, isi `SONY_SNACK_CATALOG_DEMO=1` di `apps/web/.env.local`, lalu `npm run dev`. Katalog akan memakai enam produk contoh.
 
-Bot WhatsApp/Telegram butuh nomor atau token sungguhan dan alamat HTTPS publik. Caranya ada di [`apps/api/README.md`](apps/api/README.md) bagian Webhook WhatsApp dan di [`deploy/README.md`](deploy/README.md).
+Bot WhatsApp berjalan lewat WAHA dan butuh nomor WhatsApp sungguhan serta alamat HTTPS publik. Caranya ada di [`apps/api/README.md`](apps/api/README.md) bagian Webhook WhatsApp (WAHA) dan di [`deploy/RUNBOOK-GCP.md`](deploy/RUNBOOK-GCP.md).
 
 ## Model Machine Learning
 
@@ -150,7 +150,7 @@ Ada dua jenis model yang dipakai:
      ```
 
    - Di aplikasi, model yang sama dilayani `apps/ai-service` lewat `POST /internal/forecast`.
-   - **File model terlatih (`.joblib`, 46 MB): [unduh dari Google Drive](TAUTAN_GOOGLE_DRIVE_DI_SINI).** File ini dibuat oleh [`data-science/scripts/export_model_joblib.py`](data-science/scripts/export_model_joblib.py) dari seluruh data Blok 1 (31 Juli 2023 s.d. 12 Oktober 2025) dan tidak di-commit karena ukurannya. Simpan di `data-science/hasil/models/sony_snack_forecast_hybrid.joblib`, lalu muat dengan:
+   - **File model terlatih (`.joblib`, 46 MB): [unduh dari folder Google Drive](https://drive.google.com/drive/folders/0AI7RYRBSaIafUk9PVA).** File ini dibuat oleh [`data-science/scripts/export_model_joblib.py`](data-science/scripts/export_model_joblib.py) dari seluruh data Blok 1 (31 Juli 2023 s.d. 12 Oktober 2025) dan tidak di-commit karena ukurannya. Simpan di `data-science/hasil/models/sony_snack_forecast_hybrid.joblib`, lalu muat dengan:
 
      ```bash
      cd data-science

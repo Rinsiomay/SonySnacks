@@ -135,12 +135,15 @@ test('answerer: Gemini gagal -> kutip bagian kuat, atau belum ada info bila tida
 });
 
 test('dokumen berstatus DRAF: jawaban diberi tanda belum disetujui, "belum ada info" tidak', async () => {
-    assert.equal(isDraft(readKnowledgeFile()), true);
+    assert.equal(isDraft(readKnowledgeFile()), false); // profil-sop.md sudah disetujui Mas Sony
+    assert.equal(isDraft('# x\nStatus: DRAF, menunggu persetujuan Mas Sony.\n\n## A\nisi'), true);
     assert.equal(isDraft('# x\nStatus: disetujui Mas Sony 20 Des 2026\n\n## A\nisi'), false);
     const composer = { compose: async () => ({ ada_jawaban: true, jawaban: 'Tidak ada.', sumber: ['tutup-buku'] }) };
-    const answered = await createProfileAnswerer({ sections, composer }).answer('ada tutup buku ga');
+    const answered = await createProfileAnswerer({ draft: true, sections, composer }).answer('ada tutup buku ga');
     assert.ok(answered.answer_text.endsWith(`\n${DRAFT_NOTE}`));
-    const none = await createProfileAnswerer({ sections, composer }).answer('berdiri tahun berapa');
+    const approved = await createProfileAnswerer({ sections, composer }).answer('ada tutup buku ga');
+    assert.ok(!approved.answer_text.includes(DRAFT_NOTE));
+    const none = await createProfileAnswerer({ draft: true, sections, composer }).answer('berdiri tahun berapa');
     assert.equal(none.answer_text, PROFILE_NOT_FOUND_REPLY);
 });
 

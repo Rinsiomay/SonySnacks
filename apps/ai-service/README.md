@@ -5,7 +5,7 @@ Layanan FastAPI milik divisi Gen AI. Ada dua kemampuan AI yang dipakai aplikasi:
 | Kemampuan | Jenis | Dipakai oleh | Kode |
 |---|---|---|---|
 | **Perkiraan omzet** minggu dan bulan berikutnya | Model deret waktu yang dilatih (SARIMAX + MA-56 kalender) | Dashboard Analitik, lewat job harian di apps/api | `POST /internal/forecast`, [`app/forecast.py`](app/forecast.py) |
-| **Bot pemilik** di Telegram/WhatsApp: catat penjualan dan barang masuk, cek stok, rekap per toko | Gen AI: Gemini *function calling* + pagar kode | Webhook di apps/api | [`apps/api/src/bot/nlu`](../api/src/bot/nlu), `POST /internal/interpret` (jalur lama) |
+| **Bot pemilik** di WhatsApp (WAHA): catat penjualan dan barang masuk, cek stok, rekap per toko | Gen AI: Gemini *function calling* + pagar kode | Webhook di apps/api | [`apps/api/src/bot/nlu`](../api/src/bot/nlu), `POST /internal/interpret` (jalur lama) |
 | **RAG profil usaha dan SOP** untuk pertanyaan pengelola | Embedding Gemini + vector database FAISS (ambil), Gemini (susun jawaban) | Bot, intent `tanya_profil` | `POST /internal/profile/search`, [`app/rag.py`](app/rag.py), [`apps/api/src/bot/knowledge`](../api/src/bot/knowledge) |
 
 Dokumentasi API yang bisa dicoba langsung (Swagger/OpenAPI):
@@ -321,13 +321,13 @@ pesan pengelola ─▶ Express: pilih tool info_usaha (Gemini)
                    Express: + bagian teratas kata kunci (hibrida, maks 5) ─▶ Gemini susun jawaban JSON + sumber
                      │  ai-service/embedding gagal: kata kunci saja      │  Gemini gagal: kutip bagian yang cocok kuat
                      ▼                                                    ▼
-                   balasan bot dengan judul sumber (dan tanda draf selama dokumen belum disetujui)
+                   balasan bot dengan judul sumber
 ```
 
 
 1. **Dokumen:** [`profil-sop.md`](../api/src/bot/knowledge/profil-sop.md), 16 bagian, ditambah bagian alamat dan
    kontak dari konfigurasi `PUBLIC_*` yang sama dengan katalog publik (satu sumber). Isinya hanya fakta yang sudah
-   pasti dari PRD dan keputusan tim. Statusnya **draf sampai disetujui Mas Sony**. Jam buka, cara pesan, cara bayar,
+   pasti dari PRD dan keputusan tim, dan **sudah disetujui Mas Sony**. Jam buka, cara pesan, cara bayar,
    aturan retur, dan asal pabrik belum diketahui, jadi sengaja tidak ditulis.
 2. **Ambil, vektor** ([`app/rag.py`](app/rag.py)): tiap bagian diubah menjadi embedding Gemini
    `gemini-embedding-001` (768 dimensi, task `RETRIEVAL_DOCUMENT`, dinormalkan) lalu disimpan di indeks FAISS
@@ -344,8 +344,8 @@ pesan pengelola ─▶ Express: pilih tool info_usaha (Gemini)
 5. **Pagar:** bila Gemini menyatakan tidak ada, bot menjawab "info itu belum ada" dan tidak menebak. Bila Gemini
    gagal atau kuota habis, bot mengutip bagian teratas apa adanya, tetapi hanya bila bagian itu cocok kuat dengan
    pertanyaan. Stok, harga, omzet, dan laba tidak ada di dokumen dan tidak pernah dikirim ke model.
-   Selama baris `Status:` di dokumen masih DRAF, setiap jawaban diberi tanda "Catatan ini masih draf dan belum
-   disetujui Mas Sony."; tanda itu hilang sendiri setelah statusnya diganti.
+   Bila baris `Status:` di dokumen memuat kata DRAF (misalnya saat isinya diubah dan menunggu persetujuan lagi),
+   setiap jawaban diberi tanda "Catatan ini masih draf dan belum disetujui Mas Sony."
 
 Evaluasi ([`eval/hasil-eval-rag.md`](../api/eval/hasil-eval-rag.md), `node eval/run-eval-rag.mjs`): 28 pertanyaan,
 19 ada jawabannya di dokumen dan 9 sengaja tidak ada (jam buka, hari libur, minimal order, *prompt injection*, angka
@@ -445,13 +445,13 @@ CI GitHub Actions:
 | Gemini (`gemini-3.5-flash-lite`, cadangan `gemini-3.1-flash-lite`) | Google AI Studio API, [ai.google.dev](https://ai.google.dev) | Memilih tool bot |
 | statsmodels, pandas, numpy, scipy | PyPI (versi sama dengan `data-science/requirements.txt`) | Model SARIMAX |
 | FastAPI, Pydantic, Uvicorn | PyPI | REST API dan Swagger |
-| Telegram Bot API | [core.telegram.org/bots/api](https://core.telegram.org/bots/api) | Kanal bot |
+| WAHA (WhatsApp HTTP API) | [waha.devlike.pro](https://waha.devlike.pro) | Kanal bot WhatsApp |
 
 ## 7. Belum dikerjakan
 
 - **RAG profil usaha dan SOP:** sudah jalan (embedding Gemini + FAISS di ai-service, susun jawaban di Express)
-  dengan dokumen draf. Yang tersisa: persetujuan isi oleh Mas Sony, isi yang belum diketahui (jam buka, cara pesan,
+  dengan dokumen yang sudah disetujui Mas Sony. Yang tersisa: isi yang belum diketahui (jam buka, cara pesan,
   cara bayar, retur, asal pabrik), rekaman eval tahap vektor dan susun, dan `POST /internal/interpret` (mesin
   cadangan) yang masih menjawab `tanya_profil` dengan "belum tersedia".
 - **Rekap barang masuk lewat bot:** belum didukung; bot menolak dengan sopan dan mengarahkan ke web.
-- **WhatsApp (WAHA):** Kapso resmi dinyatakan tidak dapat dipakai pada 15 Desember 2026, jadi WAHA jalur produksi WhatsApp dan Telegram fallback terakhir (kontrak §12). Adaptor WAHA sudah ada di `apps/api/src/controllers/waha-webhook.js` (`POST /webhooks/waha`, H-05, PR #57) dan deploy-nya di `deploy/compose.gcp.yml`; kode Kapso lama tidak dipakai di produksi.
+- **WhatsApp (WAHA):** Kapso resmi dinyatakan tidak dapat dipakai pada 15 Desember 2026, jadi bot berjalan penuh lewat WAHA. Adaptor WAHA sudah ada di `apps/api/src/controllers/waha-webhook.js` (`POST /webhooks/waha`, H-05, PR #57) dan deploy-nya di `deploy/compose.gcp.yml`; kode Kapso lama tidak dipakai di produksi.
