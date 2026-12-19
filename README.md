@@ -150,6 +150,25 @@ Ada dua jenis model yang dipakai:
      ```
 
    - Di aplikasi, model yang sama dilayani `apps/ai-service` lewat `POST /internal/forecast`.
+   - **File model terlatih (`.joblib`, 46 MB): [unduh dari Google Drive](TAUTAN_GOOGLE_DRIVE_DI_SINI).** File ini dibuat oleh [`data-science/scripts/export_model_joblib.py`](data-science/scripts/export_model_joblib.py) dari seluruh data Blok 1 (31 Juli 2023 s.d. 12 Oktober 2025) dan tidak di-commit karena ukurannya. Simpan di `data-science/hasil/models/sony_snack_forecast_hybrid.joblib`, lalu muat dengan:
+
+     ```bash
+     cd data-science
+     .venv/bin/python scripts/export_model_joblib.py --load hasil/models/sony_snack_forecast_hybrid.joblib
+     ```
+
+     Atau dari Python:
+
+     ```python
+     import joblib
+     from scripts.export_model_joblib import forecast_from_bundle
+
+     model = joblib.load("hasil/models/sony_snack_forecast_hybrid.joblib")
+     perkiraan = forecast_from_bundle(model, steps=7)   # omzet harian 13-19 Oktober 2025
+     print(perkiraan.sum())                             # 49.239.411, sama dengan predict_forecast.py
+     ```
+
+     Memuat file ini butuh versi library yang sama dengan `data-science/requirements.txt` (statsmodels 0.15.0, pandas 3.1.2). Bila file tidak bisa diunduh, buat ulang dengan `.venv/bin/python scripts/export_model_joblib.py` (sekitar 10 detik).
 2. **Model bahasa (tidak dilatih sendiri):** Gemini `gemini-3.5-flash-lite` (cadangan `gemini-3.1-flash-lite`) untuk bot pemilik, dan `gemini-embedding-001` + FAISS untuk RAG profil usaha. Dipakai lewat API [Google AI Studio](https://ai.google.dev), cukup isi `GEMINI_API_KEY`.
 
 Penjelasan lengkap eksperimen dan evaluasi ada di [`data-science/README.md`](data-science/README.md) dan [`apps/ai-service/README.md`](apps/ai-service/README.md).
