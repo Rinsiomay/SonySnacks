@@ -1,6 +1,6 @@
 # Catatan profil usaha dan SOP pengelola Sony Snack
 
-Status: DRAF, menunggu persetujuan Mas Sony. Dibaca bot untuk intent `tanya_profil` (RAG, PRD FR-16).
+Status: disetujui Mas Sony. Dibaca bot untuk intent `tanya_profil` (RAG, PRD FR-16).
 
 Aturan menulis catatan ini:
 

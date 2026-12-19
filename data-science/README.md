@@ -299,7 +299,9 @@ dan 50% `MA56 Kalender 4-Fase DOW`.
   dievaluasi. Karena itu angka Test dan backtest 2025 tidak sepenuhnya bebas dari pengaruh pemilihan model, dan
   kemungkinan sedikit optimistis. Orde SARIMAX Stage 1 dan level UC sendiri dipilih dari Validation.
 - **Parameter** disimpan ringan di [`hasil/models/champion_params.json`](hasil/models/champion_params.json)
-  (`< 4 KB`). Artefak `.joblib` besar (`91,5 MB`) tidak dipakai agar repo tetap ringan.
+  (`< 4 KB`). Versi model terlatih utuh dalam satu file `.joblib` (`46 MB`) dibuat oleh
+  [`scripts/export_model_joblib.py`](scripts/export_model_joblib.py) dan diunggah ke Google Drive (tautan di
+  [README root](../README.md#model-machine-learning)); file itu tidak di-commit agar repo tetap ringan.
 
 **Keterbatasan**
 
@@ -342,8 +344,8 @@ panduan serah terima bagian 3, bersama tiga hal yang masih terbuka di bagian 4.
 
 ## 8. Pemeriksaan ketepatan dan reproduksi
 
-- **Pengujian otomatis**: `python -m pytest tests -q` menjalankan `10` pengujian (`7` di
-  `test_pipeline_and_leakage.py`, `3` di `test_dataset_v1.py`). Cakupannya: tidak ada kebocoran data
+- **Pengujian otomatis**: `python -m pytest tests -q` menjalankan `11` pengujian (`7` di
+  `test_pipeline_and_leakage.py`, `3` di `test_dataset_v1.py`, `1` di `test_export_model_joblib.py`). Cakupannya: tidak ada kebocoran data
   masa depan pada Hybrid dan model MA kalender, kolom privasi dan jumlah baris, hari nol dan hari
   kosong, kontrak Prisma dan batas `insufficient_data`, kalender dan empat fase, JSON ketat, serta
   tidak adanya kode toko atau angka per toko di dokumen. Seluruhnya lolos pada 6 Desember 2026.
@@ -377,6 +379,10 @@ python -m venv .venv
 
 # 5. Perkiraan dinamis untuk data dan tanggal tertentu (--model hybrid | sarimax)
 .\.venv\Scripts\python.exe scripts\predict_forecast.py --input hasil\handoff\historical_daily_revenue.csv --as-of 2025-10-12 --model hybrid
+
+# 6. Ekspor model terpilih ke satu file .joblib (46 MB, tidak di-commit), lalu uji muat ulang
+.\.venv\Scripts\python.exe scripts\export_model_joblib.py
+.\.venv\Scripts\python.exe scripts\export_model_joblib.py --load hasil\models\sony_snack_forecast_hybrid.joblib
 ```
 
 Membangun ulang dataset `v1` dari `v0` hanya bisa dilakukan oleh pemegang `v0` (lokal, tidak di repo):
