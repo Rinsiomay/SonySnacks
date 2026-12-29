@@ -274,7 +274,7 @@ Uji modul mock di Node.js 24 dengan `node --disable-warning=MODULE_TYPELESS_PACK
 ## Demo FS-05
 
 1. Masuk dengan akun demo. Buka **Mitra** dari sidebar desktop atau **Menu** di HP. Daftar berisi toko dan sales fiktif, termasuk satu mitra tanpa kontak.
-2. Cari nama mitra dan ganti filter **Semua**, **Toko**, atau **Sales**. Untuk hasil tanpa kecocokan, cari `tidak ditemukan 99`, lalu pilih **Hapus kriteria**. Buka `/dashboard/mitra?page_size=2` untuk mencoba paginasi. Pencarian baru kembali ke halaman pertama.
+2. Cari nama mitra dan ganti filter **Semua**, **Toko**, atau **Sales**. Untuk hasil tanpa kecocokan, cari `tidak ditemukan 99`, lalu pilih **Hapus kriteria**. Buka `/dashboard/mitra?page_size=2` untuk mencoba paginasi. Pencarian atau filter baru kembali ke halaman pertama.
 3. Buka `/dashboard/mitra?demo=empty` untuk mulai dari daftar kosong. Pilih **Tambah mitra**, isi nama dan jenis, lalu simpan. Detail menampilkan kode yang dibuat otomatis. Edit profil, kosongkan kontak, dan muat ulang untuk memeriksa hasilnya. Nama yang sama setelah trim dan pencocokan tanpa beda kapital ditolak.
 4. Buka **Toko A**, pilih **Kelola harga acuan**, lalu ubah harga **Keripik Pisang** dan tambahkan **Kacang Bawang**. Produk pada baris lama terkunci dan satuan produk baru muncul otomatis. Kosongkan harga di baris baru lalu simpan untuk melihat pesan pada baris terkait. Jika dibatalkan, detail tetap menampilkan harga awal. Ulangi dengan harga yang valid, termasuk `0`, dan periksa kedua perubahan tersimpan sekaligus. **Toko B** menunjukkan detail tanpa harga acuan.
 
