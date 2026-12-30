@@ -1,10 +1,10 @@
 "use client";
 
-import { ListFilter, Search, X } from "lucide-react";
+import { Search, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
 
-import { SelectField, TextField } from "@/components/shared/field";
+import { TextField } from "@/components/shared/field";
 import type { ProductQuery } from "@/lib/products";
 
 import { productsUrl } from "./product-url";
@@ -18,15 +18,11 @@ const statuses = [
 
 export function ProductFilters({
   q,
-  category,
   status,
-  categories,
   pageSize,
 }: {
   q: string;
-  category: string;
   status: NonNullable<ProductQuery["status"]>;
-  categories: readonly string[];
   pageSize: number;
 }) {
   const router = useRouter();
@@ -43,17 +39,12 @@ export function ProductFilters({
     if (input instanceof HTMLInputElement && document.activeElement !== input) input.value = q;
   }, [q]);
 
-  useEffect(() => {
-    const select = formRef.current?.elements.namedItem("category");
-    if (select instanceof HTMLSelectElement) select.value = category;
-  }, [category]);
 
   function apply(form: HTMLFormElement) {
     window.clearTimeout(timer.current);
     const data = new FormData(form);
     router.replace(productsUrl({
       q: String(data.get("q") ?? "").trim(),
-      category: String(data.get("category") ?? ""),
       status: selected.current,
       page_size: pageSize,
     }), { scroll: false });
@@ -86,7 +77,7 @@ export function ProductFilters({
         ref={formRef}
         role="search"
         aria-label="Cari produk"
-        className="grid min-w-0 gap-asah-10 min-[810px]:grid-cols-[minmax(0,1fr)_218px]"
+        className="grid min-w-0 gap-asah-10"
         onSubmit={event => {
           event.preventDefault();
           apply(event.currentTarget);
@@ -126,21 +117,6 @@ export function ProductFilters({
             </button>
           )}
         />
-        <SelectField
-          label="Kategori"
-          name="category"
-          defaultValue={category}
-          leading={<ListFilter size={20} />}
-          fieldClassName={fieldClassName}
-          controlClassName="border-asah-line!"
-          onChange={event => {
-            if (event.currentTarget.form) apply(event.currentTarget.form);
-          }}
-        >
-          <option value="">Semua kategori</option>
-          {category && !categories.includes(category) && <option value={category}>{category}</option>}
-          {categories.map(option => <option key={option} value={option}>{option}</option>)}
-        </SelectField>
       </form>
     </>
   );

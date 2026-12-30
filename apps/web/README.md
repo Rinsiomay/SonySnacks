@@ -80,7 +80,7 @@ Jalankan Express dengan database lokal khusus demo sesuai [panduan API](../api/R
 2. Di **Periksa & simpan**, pasang diskon transaksi 10%. Pratinjau dari API menampilkan penjualan bersih **Rp85.500**, modal **Rp76.000**, dan laba **Rp9.500**.
 3. Simpan dan buka **Lihat transaksi** untuk memeriksa detail yang tersimpan. Ikuti nomor dari server, misalnya `TRX-001` pada database seed baru. Cocokkan nomor itu di **Aktivitas terbaru** Dashboard dan periksa stok Basreng **50 → 45** serta Kerupuk **40 → 37**.
 4. Jika respons simpan putus, gunakan **Coba simpan ulang** di wizard. Web mengirim payload dan kunci yang sama agar Express dapat mengembalikan hasil simpan awal.
-5. Dari **Detail Produk**, tekan **Catat penjualan**. Wizard tetap mulai dari **Mitra & tanggal**, dan produk itu sudah ada di **Item penjualan**. **Kembali** pada langkah pertama membuka lagi Detail Produk dengan pencarian, kategori, dan halaman daftar yang sama. Dari daftar **Produk & Stok**, tombol yang sama kembali ke daftar itu dengan pencarian, kategori, tab, dan halaman yang sama. Tombol nonaktif untuk produk yang tidak aktif. Screenshot: Detail Produk [1280 px](docs/fs-06-catat-penjualan/detail-produk-1280.png), item terpilih [1280 px](docs/fs-06-catat-penjualan/dari-detail-produk-1280.png) dan [390 px](docs/fs-06-catat-penjualan/dari-detail-produk-390.png).
+5. Dari **Detail Produk**, tekan **Catat penjualan**. Wizard tetap mulai dari **Mitra & tanggal**, dan produk itu sudah ada di **Item penjualan**. **Kembali** pada langkah pertama membuka lagi Detail Produk dengan pencarian dan halaman daftar yang sama. Dari daftar **Produk & Stok**, tombol yang sama kembali ke daftar itu dengan pencarian, tab, dan halaman yang sama. Tombol nonaktif untuk produk yang tidak aktif. Screenshot: Detail Produk [1280 px](docs/fs-06-catat-penjualan/detail-produk-1280.png), item terpilih [1280 px](docs/fs-06-catat-penjualan/dari-detail-produk-1280.png) dan [390 px](docs/fs-06-catat-penjualan/dari-detail-produk-390.png).
 
 **Lihat transaksi** di konfirmasi membuka detail penjualan di Riwayat. Penjualan tersimpan juga tersedia di riwayat Detail Produk dan Rekap pada tanggal transaksi.
 
@@ -89,13 +89,14 @@ Jalankan `node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --test tests/*.tes
 ## Demo FS-04
 
 1. Masuk dengan sesi demo, lalu pilih **Produk & Stok** di sidebar desktop atau **Stok** di navigasi HP.
-2. Cari `pisang` atau pilih kategori **Keripik** untuk menyaring daftar. Gunakan kata kunci `keripik mangga` untuk melihat hasil kosong. **Hapus pencarian** mengosongkan kata kunci dan mempertahankan kategori.
+2. Cari `pisang` untuk menyaring daftar berdasarkan nama. Gunakan kata kunci `keripik mangga` untuk melihat hasil kosong, lalu **Hapus pencarian** untuk mengosongkan kata kunci.
 3. Gunakan `/dashboard/produk?page_size=2` untuk memeriksa paginasi dengan produk demo. Coba **Sebelumnya**, **Berikutnya**, dan tombol nomor di desktop. Buka **Ke halaman** di desktop atau gunakan tombol halaman aktif di HP, lalu masukkan **2** dan pilih **Buka**. Angka di luar rentang memunculkan pesan pada kolom nomor halaman.
-4. Buka Detail **Keripik Pisang**. Penjualan `TRX-024` tampil sebagai satu baris `−4 pak` setelah koreksi jumlah dari 5 menjadi 4. Buka **Kacang Bawang** untuk melihat stok nol dan riwayat kosong. Tautan **Produk & Stok** di Detail mengembalikan pencarian, kategori, dan halaman sebelumnya.
+4. Periksa ringkasan **Total nilai stok** dan **Stok tersedia** di atas daftar: keduanya dihitung dari seluruh produk aktif lintas paginasi, stok dirinci per satuan, dan angkanya tidak berubah saat mencari nama atau berpindah ke tab **Arsip**. Nilai stok tiap baris adalah stok dikali harga beli per satuan. Tautan lama berparameter `category` harus membuka daftar tanpa penyaringan kategori.
+5. Klik baris **Keripik Pisang** untuk membuka Detailnya. Penjualan `TRX-024` tampil sebagai satu baris `−4 pak` setelah koreksi jumlah dari 5 menjadi 4. Buka **Kacang Bawang** untuk melihat stok nol dan riwayat kosong. Tautan **Produk & Stok** di Detail mengembalikan pencarian dan halaman sebelumnya.
 
 `src/lib/products.ts` menyediakan mock daftar produk dan opsi, Detail Produk, dan mutasi stok. Detail Produk membaca riwayat lewat `src/lib/transactions.ts`. Daftar dan Detail menampilkan foto produk bila tersedia. Tombol **Tambah produk** dan **Barang masuk** membuka wizard masing-masing. **Detail transaksi** membuka transaksi lengkap di Riwayat. Akses ke mutasi stok menunggu keputusan Q-06.
 
-Daftar memuat 20 produk per halaman secara bawaan. Paginasi muncul bila jumlah hasil pencarian dan filter melebihi ukuran halaman. Jika ruang desktop terbatas, daftar nomor menampilkan halaman pertama, terakhir, dan nomor di sekitar halaman aktif. Nomor yang dilewati ditandai dengan elipsis dan tetap bisa dibuka lewat **Ke halaman**. Pencarian atau filter baru kembali ke halaman pertama.
+Daftar memuat 20 produk per halaman secara bawaan. Paginasi muncul bila jumlah hasil pencarian dan filter melebihi ukuran halaman. Jika ruang desktop terbatas, daftar nomor menampilkan halaman pertama, terakhir, dan nomor di sekitar halaman aktif. Nomor yang dilewati ditandai dengan elipsis dan tetap bisa dibuka lewat **Ke halaman**. Pencarian baru kembali ke halaman pertama.
 
 | Referensi tampilan | Desktop | HP |
 | --- | --- | --- |
@@ -112,7 +113,7 @@ Daftar memuat 20 produk per halaman secara bawaan. Paginasi muncul bila jumlah h
 
 Jalankan `npm run build` dan `npm run start` dari `apps/web` untuk mencoba alur ini di build produksi. Demo berjalan tanpa backend.
 
-1. Masuk dengan sesi demo. Dari **Produk & Stok**, pilih **Tambah produk**. Tautan **Kembali** pada langkah pertama memulihkan pencarian, kategori, dan halaman daftar sebelumnya.
+1. Masuk dengan sesi demo. Dari **Produk & Stok**, pilih **Tambah produk**. Tautan **Kembali** pada langkah pertama memulihkan pencarian dan halaman daftar sebelumnya.
 2. Isi nama dan kategori. Deskripsi dan foto boleh dikosongkan. Foto bisa berupa JPEG, PNG, atau WebP hingga 5 MiB.
 3. Di **Stok dan modal**, pilih satuan, isi stok awal dan harga beli per satuan. Stok awal boleh 0 dan harga jual normal opsional. Coba `2,5` pada stok awal untuk melihat validasi bilangan bulat.
 4. Di **Periksa & simpan**, gunakan **Ubah** untuk kembali ke bagian yang ingin diperbaiki. **Simpan produk** menolak nama duplikat, termasuk jika kapital atau spasi di tepinya berbeda.
@@ -134,7 +135,7 @@ Produk baru dan foto yang sudah tersimpan memakai inventori akun demo di memori 
 
 Jalankan `npm run build` dan `npm run start` dari `apps/web`, lalu masuk dengan akun demo.
 
-1. Di **Produk & Stok**, isi pencarian dan filter kategori. Buka **Edit** dari daftar, lalu coba **Batal** untuk memeriksa bahwa filter dan halaman dipulihkan. Buka **Detail Produk** dan pilih **Edit produk**. **Batal** dari sini kembali ke detail.
+1. Di **Produk & Stok**, isi pencarian nama. Klik baris produk (desktop) atau ketuk kartu produk (HP) untuk membuka **Detail Produk**, lalu pilih **Edit produk**. **Batal** dari sini kembali ke detail, dan kembali ke daftar memulihkan pencarian dan halaman sebelumnya. Daftar tidak lagi menampilkan kategori, filter kategori, atau kolom Aksi; kategori tetap tampil di Detail dan terpakai di formulir Edit.
 2. Ubah nama, kategori, deskripsi, atau harga dalam satu formulir. SKU, satuan, dan stok hanya ditampilkan. Coba harga beli negatif atau nama yang sudah dipakai. Harga beli `0` valid dan mengosongkan harga jual normal akan menghapus nilai sebelumnya.
 3. Coba unggah, ganti, atau hapus foto opsional. Foto lama dipertahankan jika unggahan pengganti ditolak. **Simpan perubahan** membuka **Detail Produk** dengan pemberitahuan. Setelah muat ulang, perubahan tetap tampil dan harga pada transaksi lama tetap sama.
 4. Untuk menguji kategori yang hilang, buat kategori baru tanpa produk melalui **Kelola pilihan produk**. Pilih kategori itu di formulir Edit. Hapus kategorinya dari sesi lain, lalu simpan formulir pertama. Formulir meminta kategori lain dan mempertahankan isian, sementara data produk tetap sama sampai simpan berhasil.
@@ -152,7 +153,7 @@ Perubahan dan foto yang tersimpan memakai inventori akun demo di `src/lib/produc
 
 Alur ini memerlukan `apps/api` (`SONY_SNACK_API_ORIGIN`). Produk tidak pernah dihapus permanen, arsip hanya menyembunyikannya.
 
-1. Di **Produk & Stok**, pilih tab **Arsip**. Tab ini memakai `GET /products?status=archived` dengan pencarian dan filter kategori yang sama. Alamatnya memuat `status=archived`, sehingga tab tetap sama setelah muat ulang dan saat kembali dari Detail atau Edit.
+1. Di **Produk & Stok**, pilih tab **Arsip**. Tab ini memakai `GET /products?status=archived` dengan pencarian nama yang sama, tanpa filter kategori. Alamatnya memuat `status=archived`, sehingga tab tetap sama setelah muat ulang dan saat kembali dari Detail atau Edit.
 2. Buka Detail produk aktif, lalu pilih **Arsipkan produk**. Panel peringatan muncul di bawah tombol. **Batal** menutupnya tanpa perubahan. Konfirmasi memanggil `POST /products/{id}/archive`, lalu membuka tab **Arsip**. Baris sisa stok hanya tampil bila stok lebih dari 0.
 3. Buka produk itu dari tab **Arsip**. Detail diberi penanda **Arsip** dan hanya menawarkan **Aktifkan kembali** dan **Edit produk**. Foto diganti gambar pengganti, karena API tidak menyajikan foto produk arsip.
 4. **Aktifkan kembali** langsung memanggil `POST /products/{id}/restore` dan tetap di Detail. Stok, harga, foto, dan riwayat tampil seperti sebelum diarsipkan.
@@ -177,7 +178,7 @@ Kedua panggilan aman diulang. Bila gagal, pesan tampil di tempat yang sama dan t
 
 Jalankan `npm run build` dan `npm run start` dari `apps/web`.
 
-1. Buka `/dashboard/produk/barang-masuk` di jendela privat, lalu masuk melalui layar Login. Dari Dashboard atau daftar **Produk & Stok**, pilih **Barang masuk**. Keduanya membuka **Produk & jumlah** dengan satu baris kosong. Dari Detail Produk, baris pertama sudah terisi produk itu dan masih bisa diganti. Gunakan **Kembali** pada langkah pertama untuk kembali ke asal. Pencarian, kategori, dan halaman daftar ikut dipulihkan.
+1. Buka `/dashboard/produk/barang-masuk` di jendela privat, lalu masuk melalui layar Login. Dari Dashboard atau daftar **Produk & Stok**, pilih **Barang masuk**. Keduanya membuka **Produk & jumlah** dengan satu baris kosong. Dari Detail Produk, baris pertama sudah terisi produk itu dan masih bisa diganti. Gunakan **Kembali** pada langkah pertama untuk kembali ke asal. Pencarian dan halaman daftar ikut dipulihkan.
 2. Pilih produk dan isi jumlahnya. **Tambah produk lain** menambah baris, **Hapus** membuang baris. Baris terakhir tidak dapat dihapus, dan produk yang sudah dipilih tidak ditawarkan di baris lain. Jumlah `2,5` atau `0` ditolak di barisnya.
 3. Isi **Tanggal & catatan**. Keduanya berlaku untuk seluruh penerimaan. Tanggal memakai zona WIB dan maksimal hari ini. Catatan opsional.
 4. Periksa semua produk beserta stok sebelum dan sesudahnya. Gunakan **Ubah** untuk kembali ke produk atau penerimaan. Simpan sekali, lalu cek nomor transaksi dan stok terbaru tiap produk. **Lihat transaksi** membuka rinciannya di Riwayat.
@@ -252,7 +253,7 @@ Contoh laporan panjang memakai 84 baris data uji untuk menghasilkan empat halama
 
 1. Jalankan `npm run build` dan `npm run start` dari `apps/web`. Masuk ke dashboard, buka **Produk & Stok** lalu **Kelola pilihan produk**.
 2. Tambah kategori **Biskuit** dan satuan **dus**. Coba tambah ` DUS ` untuk melihat validasi nama duplikat. Ubah nama dan hapus pilihan dengan 0 produk. Pilihan yang sedang dipakai memiliki ikon gembok dan aksi nonaktif.
-3. Keluar lalu masuk lagi. Pilih **Biskuit** di filter daftar. Buka **Tambah produk** dan pilih kategori serta satuan baru. Setelah produk disimpan, kedua pilihan terkunci.
+3. Keluar lalu masuk lagi. Buka **Tambah produk** dan pilih kategori **Biskuit** serta satuan baru. Setelah produk disimpan, kedua pilihan terkunci.
 4. Dari Detail Produk, pilih **Sesuaikan stok**. Coba hasil hitung desimal atau sama dengan stok tercatat. Isi jumlah bulat yang berbeda, pilih alasan, lalu tekan **Periksa** dan **Simpan penyesuaian**. Di Detail Produk, cek nomor `PS-…`, selisih, dan stok sebelum serta sesudah dalam riwayat.
 5. Untuk menguji stok berubah, buka wizard produk yang sama di dua sesi. Sampai di **Periksa** pada masing-masing sesi, lalu simpan sesi kedua lebih dulu. Simpan di sesi pertama menampilkan stok terbaru dan meminta hitung ulang. Isi hasil hitung, periksa lagi, dan simpan.
 

@@ -12,7 +12,8 @@ import { PageData } from "@/components/shared/page-data";
 import { PageDataSnapshot } from "@/components/shared/page-data-cache";
 import { PageBackLink, PageHeader } from "@/components/shared/page-header";
 import { pageDataKey } from "@/lib/page-data-key";
-import { getAllProductStockMovements, getProduct, getProductOptions, getProducts, type ProductQuery } from "@/lib/products";
+import { getActiveProducts, getAllProductStockMovements, getProduct, getProductOptions, getProducts, type ProductQuery } from "@/lib/products";
+import { summarizeStock } from "@/lib/stock-value";
 import { getCurrentSession } from "@/lib/session";
 import { getAllProductTransactions } from "@/lib/transactions";
 
@@ -31,7 +32,7 @@ export default async function InventoryPage({ searchParams }: { searchParams: Pr
   const params = await searchParams;
   const query: ProductQuery = {
     q: first(params.q)?.trim(),
-    category: first(params.category)?.trim(),
+    // Parameter category tautan lama diabaikan: daftar tidak lagi menyaring kategori (FR-03).
     status: first(params.status) === "archived" ? "archived" : undefined,
     page: Number(first(params.page)),
     page_size: Number(first(params.page_size)),
@@ -67,7 +68,10 @@ async function InventoryData({ cacheKey, query, productId, manage, edited }: {
   manage: boolean;
   edited: boolean;
 }) {
-  const result = await getProducts(query);
+  const [result, activeProducts] = await Promise.all([
+    getProducts(query),
+    productId || manage ? Promise.resolve(null) : getActiveProducts(),
+  ]);
   const lastPage = Math.max(1, Math.ceil(result.total / result.page_size));
   const listQuery = { ...query, page: Math.min(result.page, lastPage), page_size: result.page_size };
 
@@ -109,14 +113,13 @@ async function InventoryData({ cacheKey, query, productId, manage, edited }: {
   }
 
   if (manage) {
-    const category = listQuery.category && result.options.categories.includes(listQuery.category) ? listQuery.category : undefined;
     const [categories, units] = await Promise.all([getProductOptions("category"), getProductOptions("unit")]);
     return (
       <PageDataSnapshot cacheKey={cacheKey}>
         <ProductOptionsPanel
           categories={categories}
           units={units}
-          backHref={productsUrl({ ...listQuery, category })}
+          backHref={productsUrl(listQuery)}
         />
       </PageDataSnapshot>
     );
@@ -126,7 +129,7 @@ async function InventoryData({ cacheKey, query, productId, manage, edited }: {
 
   return (
     <PageDataSnapshot cacheKey={cacheKey}>
-      <ProductsList result={result} query={listQuery} />
+      <ProductsList result={result} query={listQuery} summary={summarizeStock(activeProducts ?? [])} />
     </PageDataSnapshot>
   );
 }

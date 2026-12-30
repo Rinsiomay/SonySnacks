@@ -1,9 +1,9 @@
-import { ArrowRight, Ellipsis, Package, Pencil } from "lucide-react";
+import { ChevronRight, Ellipsis, Package, Pencil } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 
-import { buttonClassName } from "@/components/shared/button";
 import type { Product } from "@/lib/products";
+import { formatRupiah, stockValue } from "@/lib/stock-value";
 
 export interface InventoryProduct {
   name: string;
@@ -133,11 +133,10 @@ export function InventoryCard({ product, editHref }: InventoryCardProps) {
 }
 
 const stockCell = "border-b border-asah-line px-asah-10 py-asah-12";
-const rowActionClass = "border-asah-line! px-asah-8! text-xs! whitespace-nowrap";
 
-type StockProductProps = { product: Product; detailHref: string; editHref: string };
+type StockProductProps = { product: Product; detailHref: string };
 
-function StockProductIdentity({ product, mobile = false }: { product: Product; mobile?: boolean }) {
+function StockProductIdentity({ product }: { product: Product }) {
   return (
     <div className="flex min-w-0 items-center gap-asah-12">
       {product.active && product.photo_url ? (
@@ -145,33 +144,8 @@ function StockProductIdentity({ product, mobile = false }: { product: Product; m
       ) : <InventoryPhotoPlaceholder />}
       <div className="min-w-0">
         <p className="font-bold wrap-break-word">{product.name}</p>
-        <p className="text-xs font-normal wrap-break-word text-asah-text-secondary">
-          {mobile ? `${product.category} · ${product.sku}` : product.sku}
-        </p>
+        <p className="text-xs font-normal wrap-break-word text-asah-text-secondary">{product.sku}</p>
       </div>
-    </div>
-  );
-}
-
-function StockProductActions({ product, detailHref, editHref }: StockProductProps) {
-  return (
-    <div className="grid grid-cols-2 gap-asah-6 min-[810px]:flex min-[810px]:flex-wrap min-[810px]:justify-end min-[1050px]:grid">
-      <Link
-        href={detailHref}
-        aria-label={`Lihat detail ${product.name}`}
-        className={buttonClassName({ variant: "secondary", size: "sm", className: rowActionClass })}
-      >
-        <ArrowRight aria-hidden="true" size={14} className="text-asah-action-strong" />
-        Lihat detail
-      </Link>
-      <Link
-        href={editHref}
-        aria-label={`Edit produk ${product.name}`}
-        className={buttonClassName({ variant: "secondary", size: "sm", className: rowActionClass })}
-      >
-        <Pencil aria-hidden="true" size={14} className="text-asah-action-strong" />
-        Edit produk
-      </Link>
     </div>
   );
 }
@@ -180,33 +154,45 @@ function StockQuantity({ product }: { product: Product }) {
   return <span className={product.stock === 0 ? "text-asah-error" : undefined}>{numberFormat.format(product.stock)} {product.unit}</span>;
 }
 
-export function StockProductRow({ product, detailHref, editHref }: StockProductProps) {
+const detailLinkClass = "absolute inset-0 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-asah-action-strong";
+
+export function StockProductRow({ product, detailHref }: StockProductProps) {
   return (
-    <tr className="text-[13px] last:[&>*]:border-b-0">
-      <th scope="row" className={`${stockCell} text-left`}><StockProductIdentity product={product} /></th>
-      <td className={stockCell}>{product.category}</td>
+    <tr className="relative text-[13px] last:[&>*]:border-b-0 hover:bg-asah-surface">
+      <th scope="row" className={`${stockCell} text-left`}>
+        <StockProductIdentity product={product} />
+        <Link href={detailHref} aria-label={`Lihat detail ${product.name}`} className={detailLinkClass} />
+      </th>
       <td className={`${stockCell} font-semibold`}><StockQuantity product={product} /></td>
       <td className={`${stockCell} font-semibold`}>{formatInventoryPrice(product.purchase_price)} / {product.unit}</td>
-      <td className={stockCell}><StockProductActions product={product} detailHref={detailHref} editHref={editHref} /></td>
+      <td className={`${stockCell} font-semibold`}>{formatRupiah(stockValue(product))}</td>
+      <td className={`${stockCell} text-right`}><ChevronRight aria-hidden="true" size={18} className="inline text-asah-action-strong" /></td>
     </tr>
   );
 }
 
-export function StockProductCard({ product, detailHref, editHref }: StockProductProps) {
+export function StockProductCard({ product, detailHref }: StockProductProps) {
   return (
-    <article className="grid min-w-0 gap-asah-10 rounded-2xl border border-asah-line bg-asah-white p-asah-12 text-[13px]">
-      <StockProductIdentity product={product} mobile />
-      <dl className="grid grid-cols-2 gap-asah-8">
-        <div>
+    <article className="relative grid min-w-0 gap-asah-10 rounded-2xl border border-asah-line bg-asah-white p-asah-12 text-[13px] hover:bg-asah-surface">
+      <div className="flex min-w-0 items-center justify-between gap-asah-8">
+        <StockProductIdentity product={product} />
+        <ChevronRight aria-hidden="true" size={18} className="shrink-0 text-asah-action-strong" />
+      </div>
+      <dl className="grid grid-cols-3 gap-asah-8">
+        <div className="min-w-0">
           <dt className="text-xs text-asah-text-secondary">Stok</dt>
-          <dd className="font-semibold"><StockQuantity product={product} /></dd>
+          <dd className="font-semibold wrap-break-word"><StockQuantity product={product} /></dd>
         </div>
-        <div>
+        <div className="min-w-0">
           <dt className="text-xs text-asah-text-secondary">Harga beli / satuan</dt>
-          <dd className="font-semibold">{formatInventoryPrice(product.purchase_price)} / {product.unit}</dd>
+          <dd className="font-semibold wrap-break-word">{formatInventoryPrice(product.purchase_price)} / {product.unit}</dd>
+        </div>
+        <div className="min-w-0">
+          <dt className="text-xs text-asah-text-secondary">Nilai stok</dt>
+          <dd className="font-semibold wrap-break-word">{formatRupiah(stockValue(product))}</dd>
         </div>
       </dl>
-      <StockProductActions product={product} detailHref={detailHref} editHref={editHref} />
+      <Link href={detailHref} aria-label={`Lihat detail ${product.name}`} className={detailLinkClass} />
     </article>
   );
 }

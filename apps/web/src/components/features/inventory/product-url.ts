@@ -1,7 +1,7 @@
 import { inventoryHref, salesHref } from "@/components/features/navigation/navigation-link";
 import type { ProductQuery } from "@/lib/products";
 
-function inventoryUrl(path: string, { q, category, status, page, page_size, product, manage, fromDashboard, fromDetail, fromList, edited }: ProductQuery & {
+function inventoryUrl(path: string, { q, status, page, page_size, product, manage, fromDashboard, fromDetail, fromList, edited }: ProductQuery & {
   product?: string;
   manage?: boolean;
   fromDashboard?: boolean;
@@ -11,7 +11,7 @@ function inventoryUrl(path: string, { q, category, status, page, page_size, prod
 }) {
   const params = new URLSearchParams();
   if (q) params.set("q", q);
-  if (category) params.set("category", category);
+  // Parameter kategori tautan lama sengaja tidak diteruskan: daftar Produk & Stok tidak lagi menyaring kategori (FR-03).
   if (status === "archived") params.set("status", status);
   if (page && page !== 1) params.set("page", String(page));
   if (page_size && page_size !== 20) params.set("page_size", String(page_size));

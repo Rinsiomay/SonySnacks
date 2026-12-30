@@ -5,13 +5,14 @@ import { buttonClassName } from "@/components/shared/button";
 import { FeedbackState } from "@/components/shared/feedback-state";
 import { PageHeader } from "@/components/shared/page-header";
 import type { ProductList, ProductQuery } from "@/lib/products";
+import { formatRupiah, type StockSummary } from "@/lib/stock-value";
 
 import { StockProductCard, StockProductRow } from "./inventory-product";
 import { ProductFilters } from "./product-filters";
-import { addProductUrl, editProductUrl, listSaleUrl, productsUrl, stockReceiptUrl } from "./product-url";
+import { addProductUrl, listSaleUrl, productsUrl, stockReceiptUrl } from "./product-url";
 import { ProductsPagination } from "./products-pagination";
 
-const columns = ["Foto & nama", "Kategori", "Stok", "Harga beli / satuan", "Aksi"];
+const columns = ["Foto & nama", "Stok", "Harga beli / satuan", "Nilai stok", ""];
 
 export function ProductsHeading() {
   return (
@@ -26,16 +27,48 @@ export function ProductsHeading() {
 
 function emptyDescription(q: string, archived: boolean) {
   if (archived) return q
-    ? `Tidak ada produk arsip dengan nama “${q}”. Coba kata kunci lain, ubah kategori, atau buka tab Aktif.`
-    : "Tidak ada produk arsip dalam kategori ini. Coba pilih kategori lain atau buka tab Aktif.";
+    ? `Tidak ada produk arsip dengan nama “${q}”. Coba kata kunci lain atau buka tab Aktif.`
+    : "Tidak ada produk arsip. Produk yang diarsipkan akan tampil di sini.";
   return q
-    ? `Tidak ada produk dengan nama “${q}”. Coba kata kunci lain atau ubah kategori.`
-    : "Tidak ada produk dalam kategori ini. Coba pilih kategori lain.";
+    ? `Tidak ada produk dengan nama “${q}”. Coba kata kunci lain.`
+    : "Belum ada produk aktif. Tambah produk pertama untuk mulai mengelola stok.";
 }
 
-export function ProductsList({ result, query }: { result: ProductList; query: ProductQuery }) {
-  const { data, options, total, page_size } = result;
-  const { q = "", category = "", status = "active" } = query;
+function StockSummaryCards({ summary }: { summary: StockSummary }) {
+  const numberFormat = new Intl.NumberFormat("id-ID");
+  return (
+    <div className="grid gap-asah-12 min-[810px]:grid-cols-2">
+      <div className="rounded-xl bg-asah-cream p-asah-14">
+        <p className="text-xs text-asah-text-secondary">Total nilai stok (seluruh produk aktif)</p>
+        <p className="mt-asah-4 text-2xl font-bold tracking-tight">{formatRupiah(summary.totalValue)}</p>
+        <p className="mt-asah-4 text-xs leading-[1.45] text-asah-text-secondary">
+          Nilai stok adalah modal yang tertanam di stok tersisa, bukan pemasukan.
+        </p>
+      </div>
+      <div className="rounded-xl bg-asah-cream p-asah-14">
+        <p className="text-xs text-asah-text-secondary">Stok tersedia (seluruh produk aktif)</p>
+        {summary.stockByUnit.length > 0 ? (
+          <ul className="mt-asah-8 flex flex-wrap gap-asah-6" aria-label="Stok tersedia per satuan">
+            {summary.stockByUnit.map(({ unit, stock }) => (
+              <li key={unit} className="rounded-full border border-asah-line bg-asah-white px-asah-10 py-asah-4 text-[13px] font-semibold">
+                {numberFormat.format(stock)} {unit}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="mt-asah-4 text-2xl font-bold tracking-tight">0</p>
+        )}
+        <p className="mt-asah-8 text-xs leading-[1.45] text-asah-text-secondary">
+          Dirinci per satuan, tidak dijumlah lintas satuan.
+        </p>
+      </div>
+    </div>
+  );
+}
+
+export function ProductsList({ result, query, summary }: { result: ProductList; query: ProductQuery; summary: StockSummary }) {
+  const { data, total, page_size } = result;
+  const { q = "", status = "active" } = query;
   const archived = status === "archived";
   const activeQuery = { ...query, status: undefined };
   const detailUrl = (id: string) => productsUrl({ ...query, product: id });
@@ -61,18 +94,19 @@ export function ProductsList({ result, query }: { result: ProductList; query: Pr
       <section aria-labelledby="products-heading" className="grid min-w-0 gap-asah-12 rounded-2xl border border-asah-line bg-asah-white p-asah-14 min-[810px]:p-asah-16">
         <div className="flex items-baseline justify-between gap-asah-8">
           <h2 id="products-heading" className="text-xl font-bold tracking-tight">Daftar produk</h2>
-          <p role="status" className="text-xs text-asah-text-secondary">{count} {q || category ? "hasil" : "produk"}</p>
+          <p role="status" className="text-xs text-asah-text-secondary">{count} {q ? "hasil" : "produk"}</p>
         </div>
-        <ProductFilters q={q} category={category} status={status} categories={options.categories} pageSize={page_size} />
+        <StockSummaryCards summary={summary} />
+        <ProductFilters q={q} status={status} pageSize={page_size} />
         {data.length > 0 ? (
           <>
             <table aria-labelledby="products-heading" className="hidden w-full border-separate border-spacing-0 text-left min-[810px]:table min-[1050px]:table-fixed">
               <colgroup>
                 <col />
-                <col className="min-[1050px]:w-[108px]" />
-                <col className="min-[1050px]:w-[98px]" />
-                <col className="min-[1050px]:w-[146px]" />
-                <col className="min-[1050px]:w-[234px]" />
+                <col className="min-[1050px]:w-[120px]" />
+                <col className="min-[1050px]:w-[170px]" />
+                <col className="min-[1050px]:w-[150px]" />
+                <col className="min-[1050px]:w-[44px]" />
               </colgroup>
               <thead className="bg-asah-cream text-xs">
                 <tr>
@@ -82,16 +116,16 @@ export function ProductsList({ result, query }: { result: ProductList; query: Pr
                 </tr>
               </thead>
               <tbody>
-                {data.map(product => <StockProductRow key={product.id} product={product} detailHref={detailUrl(product.id)} editHref={editProductUrl(product.id, query)} />)}
+                {data.map(product => <StockProductRow key={product.id} product={product} detailHref={detailUrl(product.id)} />)}
               </tbody>
             </table>
             <ul className="grid min-w-0 gap-asah-8 min-[810px]:hidden">
               {data.map(product => (
-                <li key={product.id}><StockProductCard product={product} detailHref={detailUrl(product.id)} editHref={editProductUrl(product.id, query)} /></li>
+                <li key={product.id}><StockProductCard product={product} detailHref={detailUrl(product.id)} /></li>
               ))}
             </ul>
           </>
-        ) : archived && !q && !category ? (
+        ) : archived && !q ? (
           <FeedbackState
             state="empty"
             variant="embedded"
@@ -106,9 +140,9 @@ export function ProductsList({ result, query }: { result: ProductList; query: Pr
             icon={Search}
             title={archived ? "Produk arsip tidak ditemukan" : "Produk tidak ditemukan"}
             description={emptyDescription(q, archived)}
-            action={q || category ? {
-              label: q ? "Hapus pencarian" : "Hapus filter",
-              href: productsUrl({ category: q ? category : undefined, status, page_size }),
+            action={q ? {
+              label: "Hapus pencarian",
+              href: productsUrl({ status, page_size }),
               icon: X,
               appearance: "outlined",
             } : undefined}
